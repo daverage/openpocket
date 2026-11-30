@@ -1064,6 +1064,49 @@ static inline float ad_tick(px_ad *d, float x)
     d->lvl += (d->lvl_t - d->lvl) * d->kl;
     return (dry + (w - dry) * d->blend) * d->lvl;
 }
+/* v99: SIGNATURE's colour core is the Xotic EP Booster V2's JFET stage (Aion FX trace, 2023: MMBF5457, VA about 8.4 V, drain 8k2, source 4k7 bypassed by
+ * 10 uF through the 10k GAIN rheostat; 1k + 15k into 3n3 (3 kHz) after it). The JFET's numbers are not on the trace: IDSS 3 mA, Vp -1.5 V are typical MMBF5457
+ * values (an assumption). In the audio band the 10 uF is a short, so the stage is memoryless with Rac = 4k7 || GAIN; its drain is solved per gate volt here
+ * (outside the sample loop, only when RICHNESS changes) and the sample loop interpolates the table. RICHNESS 0..100 is the GAIN pot 10k .. 100 ohm (log). */
+#define SIG_EP_VA 8.4f
+#define SIG_EP_RD 8200.0f
+#define SIG_EP_RS 4700.0f
+#define SIG_EP_IDSS 3e-3f
+#define SIG_EP_VP (-1.5f)
+#define SIG_EP_VMAX 2.0f                                /* the table's gate range, volts (+-) */
+static float sig_ep_id(float vgs, float vds)          /* square-law JFET, saturation and triode regions */
+{
+    const float beta = SIG_EP_IDSS / (SIG_EP_VP * SIG_EP_VP), vov = vgs - SIG_EP_VP;
+    if (vov <= 0.0f) return 0.0f;
+    if (vds < 0.0f) vds = 0.0f;
+    return vds >= vov ? beta * vov * vov : beta * vds * (2.0f * vov - vds);
+}
+static float sig_ep_solve(float vg, float vs0, float id0, float rac)   /* the drain current: bisection (monotonic), 40 steps */
+{
+    float lo = 0.0f, hi = (SIG_EP_VA - vs0 + id0 * rac) / (SIG_EP_RD + rac);
+    for (int k = 0; k < 40; k++) {
+        const float m = 0.5f * (lo + hi), vs = vs0 + (m - id0) * rac;
+        if (m < sig_ep_id(vg - vs, SIG_EP_VA - m * SIG_EP_RD - vs)) lo = m; else hi = m;
+    }
+    return 0.5f * (lo + hi);
+}
+static void sig_ep_table(px_signature *s, int rich)
+{
+    float lo = 0.0f, hi = SIG_EP_IDSS;                 /* the bias: Id = f(Vgs = -Id Rs) */
+    for (int k = 0; k < 40; k++) {
+        const float m = 0.5f * (lo + hi);
+        if (m < sig_ep_id(-m * SIG_EP_RS, SIG_EP_VA - m * (SIG_EP_RD + SIG_EP_RS))) lo = m; else hi = m;
+    }
+    const float id0 = 0.5f * (lo + hi), vs0 = id0 * SIG_EP_RS;
+    const float rg = 10000.0f * powf(10.0f, -0.02f * (float)rich), rac = SIG_EP_RS * rg / (SIG_EP_RS + rg);
+    const float gm = 2.0f * (SIG_EP_IDSS / (SIG_EP_VP * SIG_EP_VP)) * (-vs0 - SIG_EP_VP), a = SIG_EP_RD * gm / (1.0f + gm * rac);   /* the small-signal gain */
+    for (int i = 0; i < PX_SIG_EP_N; i++) {
+        const float vg = SIG_EP_VMAX * (2.0f * (float)i / (float)(PX_SIG_EP_N - 1) - 1.0f);
+        s->ep[i] = (sig_ep_solve(vg, vs0, id0, rac) - id0) * SIG_EP_RD / a;   /* the drain's AC, un-inverted, at unity small-signal gain */
+    }
+    s->ep_gain = rich >= 10 ? 1.0f : 0.1f * (float)rich;
+    s->ep_q = rich;
+}
 static void signature_set(px_signature *s, float sr, const uint8_t *q)
 {
     const float body = f01(q[0]), focus = f01(q[1]);
@@ -1071,12 +1114,16 @@ static void signature_set(px_signature *s, float sr, const uint8_t *q)
     bq_peak(&s->mid, sr, 650.0f, 0.7f, 4.0f * focus);   /* v99: the Rangemaster's mid hump (our RANGEMASTER: +2 dB at 400-700 Hz re 1 kHz, the bass rolled off); FOCUS 100: -7.7 dB at 80 Hz, +3.9 at 700, +4.8 at 8 kHz */
     bq_peak(&s->body, sr, 350.0f, 0.65f, 8.0f * (body - 0.5f));
     bq_highshelf(&s->definition, sr, 2800.0f, 4.8f * focus);
-    s->color_k = onepole_k(sr, 1.0f / (2.0f * PI_F * 4000.0f));
+    s->color_k = onepole_k(sr, 1.0f / (2.0f * PI_F * 6000.0f));   /* v99: anti-alias before the JFET curve (was 4 kHz) */
+    s->post_k = onepole_k(sr, 1.0f / (2.0f * PI_F * 3000.0f));    /* v99: the V2's 16k / 3n3 RC (BRIGHT off) */
     s->dc_k = onepole_k(sr, 1.0f / (2.0f * PI_F * 20.0f));
     s->fast_k = onepole_k(sr, 0.003f);
     s->slow_k = onepole_k(sr, 0.070f);
     s->glide_k = onepole_k(sr, 0.010f);
-    s->richness_target = 1.15f * f01(q[2]);             /* v98: on a level-normalised drive (signature_tick): -17 dB of 2nd at 100 at any level */
+    const int rich = q[2] > 100 ? 100 : (int)q[2];
+    if (s->level == 0.0f) s->ep_q = -1;
+    if (rich != s->ep_q) sig_ep_table(s, rich);
+    s->richness_target = s->ep_gain;
     s->punch_target = 2.0f * f01(q[3]);                 /* v98: up to ~+8 dB on the pick (0.90: ~+5, heard as nothing) */
     s->env_k = onepole_k(sr, 0.030f);
     s->level_target = db2lin(24.0f * (f01(q[4]) - 0.5f));
@@ -1090,26 +1137,27 @@ static void signature_set(px_signature *s, float sr, const uint8_t *q)
 static inline float signature_tick(px_signature *s, float x)
 {
     float y = bq_run(&s->body, bq_run(&s->mid, bq_run(&s->low, x)));
-    /* The AC-coupled quadratic residual of a common-source JFET, with unity
-     * small-signal gain. Low-pass the drive and bound the color on hot inputs. */
+    /* v99: the EP Booster V2's JFET stage, driven at a reference playing level: the drive follows the playing level (v98) so the stage sees a solid pick
+     * (0.3 V peak of pickup EMF, mean |x| 0.0955 engine units at 2 V per unit) at any level; a pick above the running level goes further into the curve */
     s->color_lp[0] += s->color_k * (y - s->color_lp[0]);
     s->color_lp[1] += s->color_k * (s->color_lp[0] - s->color_lp[1]);
-    /* v98: the drive normalised to the playing level (a DI guitar at 0.05 had -30 dB of 2nd at RICHNESS 100: inaudible);
-     * the residual scaled back, so the colour is the same at any level */
     /* v99: the floor 0.003 -> 0.0006 and the cap 12 -> 1000: a re-amp at about -55 dBFS RMS (engine units) got 15 % of the colour on the pedal
-     * (docs/SIGNATURE.md); now the same from -20 to about -65 dBFS. On -80 dBFS noise the colour is about -35 dB below the noise */
+     * (docs/SIGNATURE.md); now the same from -20 to about -65 dBFS */
     const float ay = px_abs(y);
     s->env += s->env_k * (ay - s->env);
-    float gn = 0.35f / (s->env + 0.0006f); if (gn > 1000.0f) gn = 1000.0f; if (gn < 1.0f) gn = 1.0f;
-    const float u = s->color_lp[1] * gn;
-    const float square = u * u;
-    const float bounded = square < 0.25f ? square : 0.25f;
-    const float color = bounded * (1.0f - 2.0f * bounded) / gn;
-    s->color_dc += s->dc_k * (color - s->color_dc);
+    float gn = 0.0955f / (s->env + 0.0003f); if (gn > 1000.0f) gn = 1000.0f; if (gn < 1.0f) gn = 1.0f;
+    const float vg = s->color_lp[1] * gn * 2.0f;        /* gate volts (2 V of pickup EMF per engine unit, PXP_EMF_PER_UNIT) */
+    float t = (vg + SIG_EP_VMAX) * ((float)(PX_SIG_EP_N - 1) / (2.0f * SIG_EP_VMAX));
+    if (t < 0.0f) t = 0.0f; if (t > (float)(PX_SIG_EP_N - 1) - 0.001f) t = (float)(PX_SIG_EP_N - 1) - 0.001f;
+    const int i = (int)t; const float fr = t - (float)i;
+    const float drain = s->ep[i] + fr * (s->ep[i + 1] - s->ep[i]);   /* beyond +-2 V: the clipped drain stays where it is */
+    const float color = (drain - vg) * (0.5f / gn);     /* what the stage adds, back in engine units at the playing level */
+    s->post += s->post_k * (color - s->post);
+    s->color_dc += s->dc_k * (s->post - s->color_dc);
     s->richness += s->glide_k * (s->richness_target - s->richness);
-    y += s->richness * (color - s->color_dc);
+    y += s->richness * (s->post - s->color_dc);
 
-    /* Add up to 2.3 dB on a rising envelope. The floor suppresses gain
+    /* Lift the pick on a rising envelope. The floor suppresses gain
      * modulation on very quiet inputs and the slow envelope catches up on sustain. */
     const float magnitude = px_abs(y);
     s->fast += s->fast_k * (magnitude - s->fast);

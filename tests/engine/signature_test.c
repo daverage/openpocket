@@ -70,7 +70,7 @@ int main(void)
     const float colored = sustained(&preset, 440.0f);
     const float second = magnitude(880.0f, SAMPLES - RATE / 5, RATE / 5);
     CHECK(second > clean_second * 10.0f && second / colored > 0.02f &&
-          second / colored < 0.15f && fabsf(colored / clean - 1.0f) < 0.01f,
+          second / colored < 0.17f && fabsf(colored / clean - 1.0f) < 0.03f,   /* v99: the EP V2 core, -17 dB of 2nd at 100; the fundamental within 0.25 dB (the stage's own compression) */
           "RICHNESS adds second harmonic while preserving the fundamental");
     q[4] = 100;
     const float boosted = sustained(&preset, 440.0f);
@@ -107,6 +107,18 @@ int main(void)
         q[3] = 100; render(&preset, 900.0f, onset); lift[k] = magnitude(900.0f, onset, attack_window) / a0;
     }
     CHECK(logf(lift[1]) > 0.5f * logf(lift[0]), "PUNCH keeps at least half its lift (in dB) on a quiet input");   /* v99: +4.6 of +8.8 dB; v99: about +2 */
+    amplitude = 0.12f;
+
+    /* v99: the EP Booster V2 core: RICHNESS 0 is clean, 2nd harmonic rises with RICHNESS, and a hot pick reaches the circuit's one-sided clipping (3rd harmonic) */
+    q[1] = 0; q[3] = 0; q[4] = 50;
+    float h2[3];
+    const uint8_t rv[3] = {0, 50, 100};
+    for (int k = 0; k < 3; k++) { q[2] = rv[k]; const float f = sustained(&preset, 440.0f); h2[k] = magnitude(880.0f, SAMPLES - RATE / 5, RATE / 5) / f; }
+    CHECK(h2[0] < 1e-4f && h2[1] > 0.03f && h2[2] > h2[1] * 1.5f, "RICHNESS: clean at 0, more 2nd harmonic as it rises");
+    q[2] = 100;
+    amplitude = 0.12f; float f1 = sustained(&preset, 440.0f); const float soft3 = magnitude(1320.0f, SAMPLES - RATE / 5, RATE / 5) / f1;
+    amplitude = 0.5f;  f1 = sustained(&preset, 440.0f);       const float hot3 = magnitude(1320.0f, SAMPLES - RATE / 5, RATE / 5) / f1;
+    CHECK(soft3 < 0.01f && hot3 > 0.1f, "RICHNESS: odd harmonics only when the stage clips on a hot input");
     amplitude = 0.12f;
 
     if (!failures) puts("signature_test: ok");

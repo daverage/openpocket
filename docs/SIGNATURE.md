@@ -110,8 +110,19 @@ Still open:
 1. Read the input level on diagnostics page 2 while playing normally. A guitar plugged in directly may be hotter than this re-amp.
 2. Re-record the four takes as WAV after flashing, to confirm on the pedal.
 3. ~~The Rangemaster-style midrange in FOCUS~~ done (option A): a bell at 650 Hz, Q 0.7, +4 dB × FOCUS, after the low shelf. FOCUS 100 vs 0: −7.7 dB at 80 Hz, +1.8 at 400, +3.9 at 700, +2.9 at 1 kHz, +1.8 at 1.5–2 kHz, +4.8 at 8 kHz. On the DI it is +2.1 dB RMS louder at 100 (it was +1.0) and +0.6 dB at the default 55. New test: FOCUS pushes 700 Hz.
-4. The traced EP Booster core for RICHNESS.
+4. ~~The traced EP Booster core for RICHNESS~~ done. The stage, from the Aion FX trace: MMBF5457, VA ≈ 8.4 V, Rd 8k2, Rs 4k7, 10 µF bypass through the 10k GAIN, then 1k + 15k / 3n3 (3 kHz). Solved offline at bias Id 0.23 mA, Vgs −1.08 V, Vd 6.5 V (1.9 V of headroom upward, so it clips on one side). RICHNESS = GAIN 10k → 100 Ω (log); the curve is solved into a 65-point table in `signature_set` when RICHNESS changes; per sample, one interpolation and the 3 kHz RC on the added part. The drive follows the playing level (reference 0.3 V EMF peak).
+
+   | RICHNESS | H2 / H3 re H1 at sine peak 0.002 / 0.02 / 0.15 / 0.5 (engine units) |
+   |---|---|
+   | 0 | clean |
+   | 25 | −38/−63, −35/−57, −34/−56, −18/−27 |
+   | 50 | −29/−54, −26/−47, −26/−47, −14/−19 |
+   | 100 | −20/−54, −17/−47, −17/−47, −18/−13 (clips) |
+
+   On the DI, RICHNESS 100 adds −15 to −17 dB from −20 to −60 dBFS. On hiss: −35 dB at −80 dBFS, flutter p99 +0.6 dB. Host cost +16 % over the floor-fix version (one more biquad, the interpolation and the RC); pedal load still to measure. Listening renders (DI at −40 dBFS, level-matched): `My Audio/signature v99/`.
 5. The DSP load against the 5 % target (`node tools/op.mjs dsp`).
+
+**Order A/B renders** (Valve → SIGNATURE vs SIGNATURE → Valve, scratch build, level-matched): `My Audio/order A-B/`. The two orders differ by −42 dB at −40 dBFS input with DRIVE 25–50 (inaudible), −30 dB at −30 dBFS and DRIVE 50, and −19 dB at −30 dBFS and DRIVE 75: order only matters when the Valve is driven hard.
 
 **Rangemaster reference (our model, low level, re. 1 kHz):**
 

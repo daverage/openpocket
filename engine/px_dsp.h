@@ -136,9 +136,13 @@ void        px_preset_factory(px_preset_t *p, int idx);
 typedef struct { float b0, b1, b2, a1, a2, z1, z2; } px_bq;
 /* v76: ACOUSTIC PREAMP (BST): low cut, de-quack (a static dip and shelf, and a dip that follows the pick attack), body, a feedback notch, level */
 typedef struct { px_bq hp, dq1, dq2, dyn, b1, b2, nt; float ef, es, tr, kef, kes, kta, ktr, amt, lvl, lvl_t, kl; int nt_on; } px_ap;
+#define PX_SIG_EP_N 65
 typedef struct {
     px_bq low, mid, body, definition;                  /* v99: mid, FOCUS's Rangemaster-style hump */
-    float color_lp[2], color_dc, color_k, dc_k;
+    float color_lp[2], color_dc, color_k, dc_k, post, post_k;   /* v99: post = the EP Booster V2's 3 kHz output RC on the added harmonics */
+    float ep[PX_SIG_EP_N];                             /* v99: the traced EP Booster V2's JFET stage, normalised drain AC per gate volt (-2..+2 V), solved for RICHNESS's GAIN */
+    float ep_gain;                                     /* v99: 1 below RICHNESS 10, fading the core in from clean */
+    int ep_q;                                          /* the RICHNESS the table was solved for (-1: none) */
     float fast, slow, fast_k, slow_k;
     float richness, punch, level, richness_target, punch_target, level_target, glide_k;
     float env, env_k;                                  /* v98: RICHNESS follows the playing level */
