@@ -80,17 +80,17 @@ let failed = 0;
 const ok = (c, what) => { console.log(`${what.padEnd(64)} ${c ? "ok" : "FAIL"}`); if (!c) failed++; };
 {
   const latest = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  const packages = ["PocketX", "BlackBox"].map((model) => ({ model, product: `${model}_998`, file: `${model}_998.fwsc` }));
-  await latest.route("**/firmware/manifest.json", (route) => route.fulfill({ json: { version: 98, packages } }));
+  const packages = ["PocketX", "BlackBox"].map((model) => ({ model, product: `${model}_999`, file: `${model}_999.fwsc` }));
+  await latest.route("**/firmware/manifest.json", (route) => route.fulfill({ json: { version: 99, packages } }));
   await latest.goto(url);
-  await latest.waitForFunction(() => document.getElementById("pkgver").textContent === "v98 · build 998");
-  ok(await latest.isVisible("#build998"), "build 998 shows POG OCTAVE HQ");
+  await latest.waitForFunction(() => document.getElementById("pkgver").textContent === "v99 · build 999");
+  ok(await latest.isVisible("#build999"), "build 999 shows the v99 notes");
   await latest.click("#pkgfiles summary");
   const downloads = await latest.locator("#pkgdownloads a").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-  ok(downloads.join() === "firmware/PocketX_998.fwsc,firmware/BlackBox_998.fwsc", "downloads follow both model entries in the manifest");
-  const notes = await latest.request.get(url + "WHATS-NEW-v98.md");
-  ok(notes.ok() && (await notes.text()).includes("POG OCTAVE HQ"), "the build 998 release notes are available");
-  await latest.screenshot({ path: join(OUT, "page_v98.png"), fullPage: true });
+  ok(downloads.join() === "firmware/PocketX_999.fwsc,firmware/BlackBox_999.fwsc", "downloads follow both model entries in the manifest");
+  const notes = await latest.request.get(url + "WHATS-NEW-v99.md");
+  ok(notes.ok() && (await notes.text()).includes("DRIVE / FUZZ"), "the build 999 release notes are available");
+  await latest.screenshot({ path: join(OUT, "page_v99.png"), fullPage: true });
   await latest.close();
 }
 await page.goto(url);
@@ -155,7 +155,7 @@ cpSync(join(FIX, "firmware"), join(SITE, "firmware", "midi-test"), { recursive: 
   await ch.waitForFunction(() => /midi-test/.test(document.getElementById("pkgver").textContent), null, { timeout: 5000 });
   ok(await ch.isVisible("#testchan"), "test channel: the banner says it is a test build");
   ok(/\(midi-test\)/.test(await ch.textContent("#pkgver")), "test channel: the packages come from firmware/midi-test/");
-  ok(!(await ch.isVisible("#build998")), "test channel stays separate from the build 998 feature notes");
+  ok(!(await ch.isVisible("#build999")), "test channel stays separate from the build 999 feature notes");
   await ch.goto(url + "?channel=../../etc");
   await ch.waitForFunction(() => document.getElementById("pkgver").textContent !== "…", null, { timeout: 5000 });
   ok((await ch.textContent("#pkgver")) === "—", "test channel: a path in the name is cleaned (firmware/etc/ is asked for, nothing outside firmware/)");

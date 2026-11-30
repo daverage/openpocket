@@ -1,4 +1,4 @@
-# OpenPocket v99 (not released yet)
+# OpenPocket v99 · build 999
 
 - **A new block layout.** DELAY and REVERB are gone; their two places are two new blocks, **DRIVE / FUZZ** and **FILTER**. The ten blocks are now NOISE GATE, BOOST / PREAMP, DYNAMICS (was COMPRESSOR), PITCH (was OCTAVE), SYNTH, FILTER, DRIVE / FUZZ, SPECIAL FX, EQUALIZER and MODULATION, plus VALVE INPUT outside the chain.
 - **Seven effects moved, with the same sound** (bit for bit on the PC): FUZZ FACE (from BOOST), POLY OCT FUZZ (from SYNTH) and ACOUSTIC DRIVE (from SPECIAL FX) are DRIVE / FUZZ; FIXED WAH (from BOOST), ENVELOPE WAH and AUTO WAH (from SPECIAL FX) are FILTER; SQUARE SYNTH (from SPECIAL FX) is a SYNTH type.
