@@ -40,9 +40,9 @@ EXPORT(px_reset) void px_reset(void)
     px_engine_set(&g_eng, &preset);
     a_nan = 0;
 }
-EXPORT(px_globals) void px_globals(int hpf, int eq0, int eq1, int eq2, int eq3, int eq4, int lim, int tails)
+EXPORT(px_globals) void px_globals(int hpf, int eq0, int eq1, int eq2, int eq3, int eq4, int lim)
 {
-    global = (px_global_t){hpf, {eq0, eq1, eq2, eq3, eq4}, lim, tails};
+    global = (px_global_t){hpf, {eq0, eq1, eq2, eq3, eq4}, lim};
     a_has_global = 1;
     px_engine_globals(&g_eng, &global);
 }

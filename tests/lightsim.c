@@ -45,10 +45,10 @@ static uint8_t want_of(int b)                   /* the light a block alone shoul
 {
     for (int i = 0; i < UI_NFX; i++) if (UI_FXB[i] == b) return 1u << W_FX;
     switch (b) {
-    case PX_B_SYN: return 1u << W_AMP;            /* v70: AMP is SYNTH, CAB is OCTAVE */
+    case PX_B_SYN: return 1u << W_AMP;            /* v70: AMP is SYNTH, CAB is PITCH */
     case PX_B_MOD: return 1u << W_MOD;
-    case PX_B_DELAY: return 1u << W_DLY;
-    case PX_B_REVERB: return 1u << W_REV;
+    case PX_B_DRIVE: return 1u << W_DLY;
+    case PX_B_FILTER: return 1u << W_REV;
     case PX_B_PITCH: return 1u << W_CAB;
     }
     return 0u;

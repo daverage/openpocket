@@ -14,12 +14,12 @@ static int poly_oct_fuzz_level_failed(int level)
     px_engine_init(&e, (float)sample_rate);
     px_preset_factory(&preset, 0);
     memset(preset.on, 0, sizeof preset.on);
-    preset.on[PX_B_SYN] = 1;
-    preset.type[PX_B_SYN] = PX_SYN_OCT_FUZZ;
-    preset.p[PX_B_SYN][0] = preset.p[PX_B_SYN][1] = 0;
-    preset.p[PX_B_SYN][2] = 50;
-    preset.p[PX_B_SYN][3] = 70;
-    preset.p[PX_B_SYN][4] = (uint8_t)level;
+    preset.on[PX_B_DRIVE] = 1;
+    preset.type[PX_B_DRIVE] = PX_DRV_OCTFUZZ;
+    preset.p[PX_B_DRIVE][0] = preset.p[PX_B_DRIVE][1] = 0;
+    preset.p[PX_B_DRIVE][2] = 50;
+    preset.p[PX_B_DRIVE][3] = 70;
+    preset.p[PX_B_DRIVE][4] = (uint8_t)level;
     preset.patch_volume = 50;
     px_engine_set(&e, &preset);
 

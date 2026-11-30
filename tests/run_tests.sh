@@ -2,7 +2,7 @@
 # OpenPocket host tests (Linux / macOS, or in the container: tools/op.mjs test; no pedal, no JieLi toolchain needed):
 #   tests/run_tests.sh [PocketX_016.fwsc]
 #  - engine: every block x model x extreme knob, signal / silence / overload, with the pedal's own libm (px_math.c):
-#    no NaN; long runs (3 s pluck, then silence): check output bounds and decay, allowing analog feedback to self-oscillate at FDBK 100
+#    no NaN; long runs (3 s pluck, then silence): check output bounds and decay
 #  - (not run here, it needs the git history: tests/equiv.sh REF, this tree's engine against commit REF's, bit for bit)
 #  - changes without clicks (v38): knob changes glide to exactly where a full set goes, blocks on / off fade, fewer clicks
 #  - Synth2: POLY OCTAVE HQ and POLY OCT FUZZ bit for bit against the last v73 source (tests/protected.sh)
@@ -51,8 +51,6 @@ $CC -O2 -Iengine tests/engine/long.c engine/px_dsp.c firmware/px_math.c -lm -o b
 run_summary 1 build/long
 $CC -O2 -Iengine -Ifirmware tests/engine/change_test.c firmware/px_math.c -lm -o build/change_test
 run_summary 1 build/change_test
-$CC -O2 -Iengine tests/engine/wet_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/wet_test
-run_summary 1 build/wet_test
 # Synth2: the SYNTH block's ids (tombstones bypassed, POLY OCT FUZZ running)
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/syn_ids_test.c firmware/px_math.c -lm -o build/syn_ids && build/syn_ids
 # The waveform-following synths (engine/px_banksyn.h, BANK ORGAN): bounds, silence, lead pitch, call-size independence.
@@ -83,8 +81,6 @@ $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/global_test.c fi
 run_summary 1 build/global_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/triode_test.c firmware/px_math.c -lm -o build/triode_test
 build/triode_test
-$CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/tails_test.c firmware/px_math.c -lm -o build/tails_test
-run_summary 1 build/tails_test
 for runs in 0 1; do
   $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/suppressor_test.c firmware/px_math.c -lm -o build/suppressor_test
   build/suppressor_test

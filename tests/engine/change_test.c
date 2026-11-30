@@ -77,7 +77,7 @@ int main(void)
         px_engine_init(&A, 44100.0f); px_engine_set(&A, &p);
         px_preset_t q = p; CHECK(px_engine_change(&A, &q) == PX_CH_NONE, "same preset");
         q = p; q.p[PX_B_EQ][1] ^= 3; CHECK(px_engine_change(&A, &q) == PX_CH_KNOBS, "a knob");
-        q = p; q.on[PX_B_DELAY] ^= 1; CHECK(px_engine_change(&A, &q) == PX_CH_KNOBS, "a block on / off");
+        q = p; q.on[PX_B_DRIVE] ^= 1; CHECK(px_engine_change(&A, &q) == PX_CH_KNOBS, "a block on / off");
         q = p; q.type[PX_B_MOD] = (uint8_t)((q.type[PX_B_MOD] + 1) % PX_MOD_COUNT); CHECK(px_engine_change(&A, &q) == PX_CH_FULL, "a type");
         q = p; uint8_t t = q.order[3]; q.order[3] = q.order[4]; q.order[4] = t; CHECK(px_engine_change(&A, &q) == PX_CH_FULL, "the order");
     }

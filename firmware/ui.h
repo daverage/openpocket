@@ -956,9 +956,9 @@ static void save_confirm(void)
  * v42: a fourth row, USB AUDIO (docs/USB-AUDIO.md): the row shows mi_ua, and the setting (px_ua_on) follows only on
  * leaving, because a change takes the pedal off USB for a second. */
 #if OP_UAUDIO
-enum { MI_CHAN, MI_SEND, MI_CLOCK, MI_UAUDIO, MI_ROWS };
+enum { MI_CHAN, MI_SEND, MI_UAUDIO, MI_ROWS };   /* (v99: CLOCK > DELAY removed) */
 #else
-enum { MI_CHAN, MI_SEND, MI_CLOCK, MI_ROWS };
+enum { MI_CHAN, MI_SEND, MI_ROWS };
 #endif
 static uint32_t mi_row, mi_shown_hash = ~0u;
 static uint8_t mi_orig, mi_ua;
@@ -980,16 +980,15 @@ static void midi_draw(void)
     if (h == mi_shown_hash) return;
     mi_shown_hash = h;
 #if OP_UAUDIO
-    static const char *const NAME[MI_ROWS] = {"CHANNEL", "SEND", "CLOCK > DELAY", "USB AUDIO"};
+    static const char *const NAME[MI_ROWS] = {"CHANNEL", "SEND", "USB AUDIO"};
 #else
-    static const char *const NAME[MI_ROWS] = {"CHANNEL", "SEND", "CLOCK > DELAY"};
+    static const char *const NAME[MI_ROWS] = {"CHANNEL", "SEND"};
 #endif
     char v[MI_ROWS][8];
     if (mid_cfg.chan) { v[0][0] = (char)(mid_cfg.chan >= 10 ? '0' + mid_cfg.chan / 10 : ' '); v[0][1] = (char)('0' + mid_cfg.chan % 10); v[0][2] = 0; }
     else { v[0][0] = 'O'; v[0][1] = 'M'; v[0][2] = 'N'; v[0][3] = 'I'; v[0][4] = 0; }
-    v[1][0] = v[2][0] = 0;
+    v[1][0] = 0;
     b_str(v[1], mid_cfg.send ? "ON" : "OFF");
-    b_str(v[2], mid_cfg.clock ? "ON" : "OFF");
 #if OP_UAUDIO
     v[MI_UAUDIO][0] = 0;
     b_str(v[MI_UAUDIO], mi_ua ? "ON" : "OFF");
@@ -1027,7 +1026,6 @@ static void midi_knob(int dd)
 {
     if (mi_row == MI_CHAN) mid_cfg.chan = (uint8_t)((mid_cfg.chan + 17u + (uint32_t)(dd > 0 ? 1 : 16)) % 17u);
     else if (mi_row == MI_SEND) mid_cfg.send ^= 1u;
-    else if (mi_row == MI_CLOCK) mid_cfg.clock ^= 1u;
     else mi_ua ^= 1u;
 }
 static void midi_push(void) { if (++mi_row >= MI_ROWS) midi_close(); }
@@ -1310,13 +1308,10 @@ static void diag_dsp(void)             /* page 1: the load against the guard, ea
     }
     uint8_t top[DG_BLK];
     int n = dg_top(top, DG_BLK);
-    h = dg_mix(2166136261u, a_wcut);
+    h = 2166136261u;
     for (int i = 0; i < n; i++) h = dg_mix(dg_mix(h, top[i]), a_pf[top[i]]);
     if (dg_changed(3, dg_mix(h, (uint32_t)n))) {
         ft_box(DG_X, 143, 140, "CPU PER BLOCK %", &FT_SM, UI_DIM, UI_BG, 0);
-        b[0] = 0;
-        if (a_wcut) { b_str(b, "CUT "); b_num(b, a_wcut > 9999u ? 9999u : a_wcut); }   /* v39: wet blocks cut short */
-        ft_box(148, 143, 84, b, &FT_SM, RED, UI_BG, 2);
         for (int i = 0; i < DG_BLK; i++) {                   /* sorted, the heaviest in amber */
             uint32_t y = 160u + (uint32_t)i * 15u;
             if (i >= n) { lcd_rect(0, y, 240, 15, UI_BG); continue; }
@@ -1459,12 +1454,12 @@ static void ui_stomp_toggle(void)
 /* holding footswitch i, a block button or FX assigns it (FX steps through every block, BYPASS, nothing) */
 static void ui_fs_assign(int i, int b)
 {
-    static const uint8_t BLK_OF[5] = {PX_B_MOD, PX_B_SYN, PX_B_PITCH, PX_B_DELAY, PX_B_REVERB};   /* MOD AMP CAB DLY REV */
+    static const uint8_t BLK_OF[5] = {PX_B_MOD, PX_B_SYN, PX_B_PITCH, PX_B_DRIVE, PX_B_FILTER};   /* MOD AMP CAB DLY REV (v99: DLY is DRIVE, REV FILTER) */
     uint32_t t;
     if (b == UB_FX) {
         /* v70: every block (v75: ten, BST last), then BYPASS, then nothing */
-        static const uint8_t STEP[] = {PX_VALVE_ACTION, PX_B_GATE, PX_B_BST, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_SFX, PX_B_EQ, PX_B_MOD,
-                                       PX_B_DELAY, PX_B_REVERB, UI_FS_BYP, UI_FS_NONE};
+        static const uint8_t STEP[] = {PX_VALVE_ACTION, PX_B_GATE, PX_B_BST, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_FILTER, PX_B_DRIVE, PX_B_SFX,
+                                       PX_B_EQ, PX_B_MOD, UI_FS_BYP, UI_FS_NONE};
         uint32_t cur = ui_fs_get(i); int k = 0;
         for (unsigned q = 0; q < sizeof STEP; q++) if (STEP[q] == cur) { k = (int)q + 1; break; }
         t = STEP[(unsigned)k % sizeof STEP];
@@ -1473,7 +1468,7 @@ static void ui_fs_assign(int i, int b)
 }
 static void ui_action(int a)
 {
-    static const uint8_t BLK_OF[5] = {PX_B_MOD, PX_B_SYN, PX_B_PITCH, PX_B_DELAY, PX_B_REVERB};
+    static const uint8_t BLK_OF[5] = {PX_B_MOD, PX_B_SYN, PX_B_PITCH, PX_B_DRIVE, PX_B_FILTER};
     switch (ui_mode) {
     case M_SAVE: if (a == UB_PUSH) save_confirm(); else if (a == UB_HOME) save_close(); return;
     case M_MIDI: if (a == UB_PUSH) midi_push(); else if (a == UB_HOME) midi_close(); return;

@@ -122,7 +122,6 @@ static int32_t bat_raw[5] = {612, 1, 0, 3, 91};   /* bat_read's raw values (the 
 static int bat_pct = -1;                /* (-1: the gauge from bat_mv) */
 static int a_level_db(int ch) { return ch ? -84 : -62; }
 static uint8_t a_pf[PX_NBLK + 1] = {0};   /* v38: CPU per block (the tuner's footer) */
-static uint32_t a_wcut;                    /* v39: wet blocks cut short */
 static volatile uint8_t a_tmute;
 static float tuner_hz;
 #include "../firmware/px_midi.h"          /* (ui.h's MIDI page, #10) */
@@ -293,7 +292,7 @@ static void status(void)
            (double)tuner_hz, writes_ok, fb_gen, ed_load(), ed_flags() & 1u, ed_flags() >> 1 & 1u);
     json_str(last_press);
     printf(",\"stomp\":%u,\"bypass\":%u,\"fs\":[%u,%u]", ui_stomp, ui_byp, ui_fs_get(0), ui_fs_get(1));   /* v48 */
-    printf(",\"global\":{\"hpf\":%u,\"lim\":%u,\"tails\":%u,\"hush\":%u,\"eq\":", a_gl.hpf, a_gl.lim, a_gl.tails, 0);
+    printf(",\"global\":{\"hpf\":%u,\"lim\":%u,\"hush\":%u,\"eq\":", a_gl.hpf, a_gl.lim, 0);
     json_list(a_gl.eq, 5);
     printf(",\"lights\":%u}", st_cfg.lights);
     printf(",\"presses\":%u,\"knob\":%d,\"held\":[", n_press, knob_pos);

@@ -49,7 +49,7 @@ export class PxEngine {
     view.set(bytes);
     this.x.px_apply();
   }
-  globals(g) { this.x.px_globals(g.hpf, ...g.eq, g.lim, g.tails); }
+  globals(g) { this.x.px_globals(g.hpf, ...g.eq, g.lim); }
   volume(master) { this.x.px_volume(master); }
   bypass(on) { this.x.px_bypass(on ? 1 : 0); }
   tunerMute(on) { this.x.px_tuner_mute(on ? 1 : 0); }

@@ -45,10 +45,10 @@ static uint8_t lights_of(const px_preset_t *p, int tuner, int bypass, uint32_t n
     if (p->valve_on) v |= 1u << LT_FX;
     for (int i = 0; i < UI_NFX; i++)
         if (p->on[UI_FXB[i]]) v |= 1u << LT_FX;
-    if (p->on[PX_B_SYN]) v |= 1u << LT_AMP;           /* v70: the AMP button is SYNTH, CAB is OCTAVE */
+    if (p->on[PX_B_SYN]) v |= 1u << LT_AMP;           /* v70: the AMP button is SYNTH, CAB is PITCH; v99: DLY is DRIVE, REV FILTER */
     if (p->on[PX_B_MOD]) v |= 1u << LT_MOD;
-    if (p->on[PX_B_DELAY]) v |= 1u << LT_DLY;
-    if (p->on[PX_B_REVERB]) v |= 1u << LT_REV;
+    if (p->on[PX_B_DRIVE]) v |= 1u << LT_DLY;
+    if (p->on[PX_B_FILTER]) v |= 1u << LT_REV;
     if (p->on[PX_B_PITCH]) v |= 1u << LT_CAB;
     return v;
 }

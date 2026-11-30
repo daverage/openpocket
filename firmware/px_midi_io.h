@@ -13,7 +13,6 @@
 #pragma once
 
 static px_midi_tx_t mid_tx;
-static px_midi_clock_t mid_clk;
 
 static void midi_persist(void)                  /* the page's HOME: save the settings (the sound is not touched) */
 {
@@ -40,17 +39,9 @@ static void px_midi_ble_write(const uint8_t *p, uint32_t n)
 /* one received event packet, from either road; *touched: the sound changed */
 static void px_midi_in(uint32_t pkt, uint32_t ms, int free_ui, int *touched)
 {
+    (void)ms;
     px_midi_msg_t m = px_midi_decode(&mid_cfg, pkt);
     if (m.type == PXM_IGNORE) return;
-    if (m.type == PXM_CLOCK) {
-        uint32_t q = mid_cfg.clock && free_ui ? px_midi_clock_tick(&mid_clk, ms) : 0u;
-        if (q) {
-            int v = px_dly_value_for_ms(PRESET.type[PX_B_DELAY], (float)q);
-            if (PRESET.p[PX_B_DELAY][0] != v) { PRESET.p[PX_B_DELAY][0] = (uint8_t)v; *touched = 1; }
-        }
-        return;
-    }
-    if (m.type == PXM_START || m.type == PXM_STOP) { px_midi_clock_reset(&mid_clk); return; }
     mid_last[0] = m.type; mid_last[1] = m.d1; mid_last[2] = m.d2;
     if (m.type == PXM_PC) {
         if (free_ui && m.d1 < px_preset_count()) {

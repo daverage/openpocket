@@ -65,7 +65,7 @@ const refreshed = await ed.catalog();
 globalThis.localStorage.getItem = () => null;
 ok(refreshed.blocks[1].types.length === 5 && refreshed.blocks[1].types.at(-1).name === "", "catalogue refreshes a cached build with fewer compressor types");
 const ntypes = cat.blocks.reduce((n, b) => n + b.types.length, 0);
-ok(cat.blocks.length === 10 && cat.blocks.map((b) => b.label).join() === "GT,CMP,OCT,SYN,SFX,EQ,MOD,DLY,REV,BST", `catalogue: 10 blocks, ${ntypes} types (${Date.now() - t0} ms)`);
+ok(cat.blocks.length === 10 && cat.blocks.map((b) => b.label).join() === "GT,DYN,PIT,SYN,SFX,EQ,MOD,DRV,FLT,BST", `catalogue: 10 blocks, ${ntypes} types (${Date.now() - t0} ms)`);
 ok(cat.blocks[3].name === "SYNTH" && cat.blocks[3].color === "#ff6500", `catalogue: the SYNTH block and its tile colour (${cat.blocks[3].color})`);
 ok(cat.blocks[2].types.some((t) => t.name === "POLY SHIFTER") &&
    !cat.blocks[2].types.some((t) => t.name === "DROP TUNE"), "Catalogue: Poly Shifter available and Drop Tune retired");
@@ -191,7 +191,7 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   const missing = [];
   for (const B of cat.blocks) if (B.label !== "GT") for (const t of B.types) if (t.name && !(`${B.label}:${t.name}` in COST)) missing.push(`${B.label}:${t.name}`);
   ok(missing.length === 0, `pxcost.js covers every live type (missing: ${missing.join(", ") || "none"})`);
-  ok(costPct("SYN", "POLY OCT FUZZ") > 40 && costPct("SYN", "POLY OCT FUZZ") > costPct("MOD", "CE CHORUS") * 3 && costPct("GT", "NOISE GATE") === 0, "pxcost.js: POLY OCT FUZZ is the heavy one, a chorus light, the gate unlisted");
+  ok(costPct("DRV", "POLY OCT FUZZ") > 40 && costPct("DRV", "POLY OCT FUZZ") > costPct("MOD", "CE CHORUS") * 3 && costPct("GT", "NOISE GATE") === 0, "pxcost.js: POLY OCT FUZZ is the heavy one, a chorus light, the gate unlisted");
 }
 // v75: the factory bank through the editor: 52 presets, none with a block the pedal could not carry (the estimated processor share of what is on, docs/pxcost.js, under 80 %)
 {
@@ -303,6 +303,18 @@ ok(odd.warn.length === 2 && odd.preset.p[amp][0] === 1, "file: unknown type and 
 const legacyValve = presetFromJSON({ blocks: [{ block: "CMP", on: true, type: "VALVE", params: [96] }] }, cat, q);
 ok(legacyValve.preset.valveOn && legacyValve.preset.valveDrive === 96 && legacyValve.preset.valveLevel === 24 && !legacyValve.preset.on[comp],
   "imports migrate the old CMP VALVE at unity Level");
+{ // v99: a file of the DELAY / REVERB layout: the delay and reverb dropped (reported), the moved types in DRIVE / FILTER / SYNTH with their settings
+  const lbl = (l) => cat.blocks.findIndex((b) => b.label === l);
+  const v98 = presetFromJSON({ v: 82, name: "OLD", blocks: [
+      { block: "BST", on: true, type: "FUZZ FACE", params: [70, 40, 30, 60, 0] }, { block: "SFX", on: true, type: "ENVELOPE WAH", params: [61, 52, 43, 34, 0] },
+      { block: "DLY", on: true, type: "MEMORY MAN", params: [30, 30, 25, 50, 0] }, { block: "OCT", on: true, type: "WHAMMY", params: [75, 50, 35, 0, 0] }],
+    order: ["GT", "BST", "CMP", "OCT", "SYN", "SFX", "EQ", "MOD", "DLY", "REV"] }, cat, q);
+  const P = v98.preset, drv = lbl("DRV"), flt = lbl("FLT");
+  ok(P.on[drv] && cat.blocks[drv].types[P.type[drv]].name === "FUZZ FACE" && P.p[drv].join() === "70,40,30,60,0", "v99 import: FUZZ FACE from BST lands in DRIVE with its settings");
+  ok(P.on[flt] && cat.blocks[flt].types[P.type[flt]].name === "ENVELOPE WAH" && P.p[flt][0] === 61, "v99 import: ENVELOPE WAH from SFX lands in FILTER");
+  ok(P.on[lbl("PIT")] && cat.blocks[lbl("PIT")].types[P.type[lbl("PIT")]].name === "WHAMMY", "v99 import: OCT is read as PIT");
+  ok(v98.warn.some((w) => /delay and reverb were removed/.test(w)) && new Set(P.order).size === 10, `v99 import: the dropped delay is reported, the order is whole (${v98.warn.join("; ")})`);
+}
 // Patch volume is independent of the gate and is carried by wire and JSON.
 const volumeBefore = clonePreset((await ed.state()).preset);
 await ed.setParam(11, 0, 68);
@@ -314,12 +326,12 @@ await ed.setParam(11, 0, volumeBefore.patchVolume);
 // v75 (protocol 9): GLOBAL (the settings outside the presets) and TUNER
 {
   const g0 = await ed.global();
-  ok(ed.hasGlobal && g0.tuner === 440 && g0.hpf === 0 && g0.eq.every((d) => d === 0) && g0.lim === 0 && g0.tails === true && g0.tunerLights === 1 && g0.lightsOff === false, "GLOBAL: the defaults (flat, no limiter, tails on, the tuner's needle (v76), lights on)");
-  const g1 = await ed.global({ tuner: 432, hpf: 80, eq: [3, -1.5, 0, 6, -12], lim: -3, tails: false, hush: 40, tunerLights: 2, lightsOff: true });
-  ok(g1.tuner === 432 && g1.hpf === 80 && g1.eq.join() === "3,-1.5,0,6,-12" && g1.lim === -3 && g1.tails === false && g1.tunerLights === 2 && g1.lightsOff === true, `GLOBAL set: read back as set (${JSON.stringify(g1)})`);
-  const g2 = await ed.global({ tuner: 440, hpf: 0, eq: [50, -50, 0, 0, 0], lim: -99, tails: true, hush: 500 });
+  ok(ed.hasGlobal && g0.tuner === 440 && g0.hpf === 0 && g0.eq.every((d) => d === 0) && g0.lim === 0  && g0.tunerLights === 1 && g0.lightsOff === false, "GLOBAL: the defaults (flat, no limiter, the tuner's needle (v76), lights on)");
+  const g1 = await ed.global({ tuner: 432, hpf: 80, eq: [3, -1.5, 0, 6, -12], lim: -3, hush: 40, tunerLights: 2, lightsOff: true });
+  ok(g1.tuner === 432 && g1.hpf === 80 && g1.eq.join() === "3,-1.5,0,6,-12" && g1.lim === -3  && g1.tunerLights === 2 && g1.lightsOff === true, `GLOBAL set: read back as set (${JSON.stringify(g1)})`);
+  const g2 = await ed.global({ tuner: 440, hpf: 0, eq: [50, -50, 0, 0, 0], lim: -99, hush: 500 });
   ok(g2.tuner === 440 && g2.eq[0] === 12 && g2.eq[1] === -12 && g2.lim === -12, "GLOBAL set: out-of-range values are clamped");
-  await ed.global({ tuner: 466, hpf: 25, eq: [0, 0, 1, 0, 0], lim: 0, tails: true, hush: 25, tunerLights: 1, lightsOff: false });
+  await ed.global({ tuner: 466, hpf: 25, eq: [0, 0, 1, 0, 0], lim: 0, hush: 25, tunerLights: 1, lightsOff: false });
   const tu = await ed.tuner();
   ok(tu.hz === 0 && tu.open === false && tu.ref === 466, `TUNER: no note, the page closed, the reference A (${JSON.stringify(tu)})`);
   s.raw("#hz 110.25"); await sleep(80);
@@ -350,7 +362,7 @@ list = await ed.list();
   let u = await ed.usbAudio();
   ok(u.on && u.rc === 0, "USB audio: still on after a power cycle");
   const gp = await ed.global();
-  ok(gp.tuner === 466 && gp.hpf === 25 && gp.eq[2] === 1 && gp.tails === true && gp.tunerLights === 1, `GLOBAL: still set after a power cycle (${JSON.stringify(gp)})`);
+  ok(gp.tuner === 466 && gp.hpf === 25 && gp.eq[2] === 1  && gp.tunerLights === 1, `GLOBAL: still set after a power cycle (${JSON.stringify(gp)})`);
   ok(!u.recording && !u.playing && Object.keys(u.counts).length === 20, "USB audio: the streams' state and 20 counts");
   u = await ed.usbAudio(false);
   ok(!u.on && u.rc === 0 && !(await ed.usbAudio()).on, "USB audio: switched off again");

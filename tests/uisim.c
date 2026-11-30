@@ -39,7 +39,6 @@ static int st_save_fs(uint32_t k, const px_preset_t *p, uint8_t fs) { return st_
 static void load_preset(uint32_t i);
 static int a_level_db(int ch) { return ch ? -84 : -62; }
 static uint8_t a_pf[PX_NBLK] = {0, 0, 0, 64, 0, 3, 0, 5, 7};   /* v38: CPU per block (the tuner's footer) */
-static uint32_t a_wcut = 2;                            /* v39: wet blocks cut short */
 static volatile uint8_t a_tmute;
 static int bat_mv = 3920, bat_usb_mv = 0;
 static int32_t bat_raw[5] = {612, 1, 0, 3, 91};   /* bat_read's raw values (the tuner page shows them) */
@@ -51,7 +50,7 @@ static int midi_saved;
 static void midi_persist(void) { midi_saved++; }
 #include "ui_text.h"
 #include "ui.h"
-static struct { px_global_t g; uint8_t lights; } st_cfg = {{0, {24, 24, 24, 24, 24}, 0, 1}, 1};
+static struct { px_global_t g; uint8_t lights; } st_cfg = {{0, {24, 24, 24, 24, 24}, 0}, 1};
 static void audio_globals(const px_global_t *g) { (void)g; }
 static int st_commit(void) { return 0; }
 #include "ui_global.h"
@@ -167,7 +166,7 @@ static int diagnostics(const char *d)
     {
         uint8_t top[DG_BLK];
         int n = dg_top(top, DG_BLK);
-        CHECK(n == 4 && top[0] == PX_B_SYN && top[1] == PX_B_REVERB && top[2] == PX_B_DELAY && top[3] == PX_B_EQ, "diag: CPU per block, costliest first");
+        CHECK(n == 4 && top[0] == PX_B_SYN && top[1] == PX_B_FILTER && top[2] == PX_B_DRIVE && top[3] == PX_B_EQ, "diag: CPU per block, costliest first");
         CHECK(count_col(52, 165, 148, 5, UI_ACC) && !count_col(52, 180, 148, 5, UI_ACC), "diag: the heaviest block highlighted, the others not");
     }
     CHECK(count_col(2, 122, 76, 18, GRN) && !count_col(2, 122, 76, 18, RED), "diag: no late block: a green chip");
@@ -267,7 +266,7 @@ static int overhaul(const char *d)
     tap(UB_HOME); ui_turn(-1, 0); tap(UB_HOME); CHECK(ui_mode == M_CHAIN && cur_preset == 12, "F8: HOME leaves the list without loading");
     tap(UB_HOME); tap(UB_FSUP); CHECK(ui_mode == M_CHAIN && cur_preset == 13, "F8: a footswitch on the list steps and shows PLAY");
     { const int was = PRESET.on[PX_B_SYN]; tap(UB_HOME); tap(UB_AMP); CHECK(ui_mode == M_BLOCK && ui_blk == PX_B_SYN && PRESET.on[PX_B_SYN] == was, "F8: the AMP button opens SYNTH, without switching it"); }
-    { tap(UB_HOME); tap(UB_CAB); CHECK(ui_mode == M_BLOCK && ui_blk == PX_B_PITCH, "F8: the CAB button opens OCTAVE"); }
+    { tap(UB_HOME); tap(UB_CAB); CHECK(ui_mode == M_BLOCK && ui_blk == PX_B_PITCH, "F8: the CAB button opens PITCH"); }
     ui_home(); full();
     /* F4: one unsaved edit survives a preset change and comes back with its slot */
     load_preset(9); cur_preset = 9; full();
@@ -438,11 +437,11 @@ int main(int argc, char **argv)
     ui_knob(1, 0); ui_knob(1, 0); ui_render(); shot(d, "edit_amp_gain_selected");
     ui_push(); for (int i = 0; i < 8; i++) ui_knob(1, 0); ui_render(); shot(d, "edit_amp_gain_editing");
     ui_push(); ui_home(); poison(); ui_render(); status(); shot(d, "play_edited");
-    ui_enter_block(PX_B_DELAY); poison(); ui_render(); status(); shot(d, "edit_delay");
+    ui_enter_block(PX_B_DRIVE); poison(); ui_render(); status(); shot(d, "edit_drive");
     ui_knob(1, 0); ui_render(); shot(d, "edit_delay_onoff_selected");
-    ui_enter_block(PX_B_DELAY); ui_render(); shot(d, "edit_delay_off");
+    ui_enter_block(PX_B_DRIVE); ui_render(); shot(d, "edit_drive_off");
     ui_home(); ui_blk = PX_B_GATE; ui_mode = M_BLOCK; full(); shot(d, "edit_gate");
-    ui_home(); cur_preset = 13; load_preset(13); ui_blk = PX_B_REVERB; poison(); ui_render(); status(); shot(d, "play_smooth_lead");
+    ui_home(); cur_preset = 13; load_preset(13); ui_blk = PX_B_FILTER; poison(); ui_render(); status(); shot(d, "play_smooth_lead");
     ui_move_start(); ui_knob(-1, 0); ui_render(); shot(d, "play_move");
     ui_move_cancel(); cur_preset = 23; load_preset(23); master_vol = 100; bat_mv = 3640; full(); ui_status("PEAK 97%", UI_ST_BYPASS); ui_render(); shot(d, "play_acoustic_bypass_vol100_bat12");
     bat_usb_mv = 5000; ui_render(); shot(d, "play_usb");
@@ -461,7 +460,7 @@ int main(int argc, char **argv)
     midi_open(); midi_draw(); shot(d, "midi_defaults");
     midi_knob(1); midi_knob(1); midi_draw(); shot(d, "midi_channel_2");
     midi_push(); midi_knob(1); mid_usb_up = 1; mid_last[0] = PXM_CC; mid_last[1] = 25; mid_last[2] = 127; midi_draw(); shot(d, "midi_send_off_host_cc");
-    midi_push(); midi_knob(1); mid_last[0] = PXM_PC; mid_last[1] = 11; midi_draw(); shot(d, "midi_clock_on_pc");
+    mid_last[0] = PXM_PC; mid_last[1] = 11; midi_draw(); shot(d, "midi_last_pc");   /* (v99: the CLOCK > DELAY row removed) */
     mid_c1_off = 2; midi_draw(); shot(d, "midi_core2_off_late"); mid_c1_off = 0; midi_draw();   /* v41: the 2nd core retired */
     /* v42: the fourth row, USB AUDIO: the setting follows the row only when the page is left */
     midi_push(); midi_knob(1); midi_draw(); shot(d, "midi_usb_audio_on");
@@ -471,7 +470,7 @@ int main(int argc, char **argv)
     if (!px_ua_on) { printf("midi: leaving the page must set USB AUDIO as the row showed\n"); return 1; }
     midi_open(); midi_close();
     if (midi_saved != 1) { printf("midi: leaving without a change must not save\n"); return 1; }
-    midi_open(); midi_push(); midi_push(); midi_push(); midi_knob(-1); midi_close();
+    midi_open(); midi_push(); midi_push(); midi_knob(-1); midi_close();
     if (midi_saved != 2 || px_ua_on) { printf("midi: USB AUDIO off again must save once more\n"); return 1; }
     mid_cfg.chan = 16; midi_open(); midi_knob(1); midi_draw(); shot(d, "midi_channel_wraps_to_omni");
     if (mid_cfg.chan != 0) { printf("midi: channel 16 + 1 must wrap to omni\n"); return 1; }

@@ -1,11 +1,12 @@
 /* OpenPocket — guitar sound engine for the Donner Pocket X / M-Vave (JieLi AC791N)
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * px_dsp.h — v3: a preset = 11 blocks; each block has a TYPE, an ON/OFF state and 5 settings 0..100.
+ * px_dsp.h — a preset = 10 blocks; each block has a TYPE, an ON/OFF state and 5 settings 0..100.
  * The UI and the engine share exactly this structure.
  *
- *   default order: IN -> GATE -> BST -> COMP -> OCTAVE (PITCH) -> SYNTH -> SFX -> EQ -> MOD -> DELAY -> REVERB -> OUT
+ *   default order: IN -> GATE -> BOOST -> DYNAMICS -> PITCH -> SYNTH -> FILTER -> DRIVE -> SPECIAL FX -> EQ -> MOD -> OUT
  *   v29: each preset carries its own block order (order[]). v70: no amp, cabinet, drive or NAM. v75: 10 blocks (BST, the pre / boost block, after the gate by default).
+ *   v99: DELAY and REVERB removed; their two places are DRIVE / FUZZ and FILTER (px_preset_from_v98 converts a preset of the old layout).
  *
  * Models are voiced from published circuit analyses (ElectroSmash, Electric Druid, Rob Robinette,
  * Duncan Amps, Celestion/Jensen datasheets, Boss/Roland/Ampeg manuals...) — see docs/SOUNDS-AND-CONTROLS.md.
@@ -32,11 +33,13 @@ extern "C" {
 #define PX_MAX_BLOCK 64
 
 /* --------------------------------------------------------------- blocks --- */
-/* v70 (OpenPocket Synth): the blocks, listed by id (the preset's order[] gives the signal order; v75 appended BST, so older presets keep their
- * indices). The pedal groups them: INPUT (GATE, BST, COMP), OCTAVE (PITCH), SYNTH (SYN), TONE (SFX, EQ), MOD, DELAY, REVERB. */
-enum { PX_B_GATE, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_SFX, PX_B_EQ, PX_B_MOD, PX_B_DELAY, PX_B_REVERB,
+/* the blocks, listed by id (the preset's order[] gives the signal order). v75 appended BST; v99 gave DELAY's and REVERB's ids (7, 8) to
+ * DRIVE / FUZZ and FILTER, so a preset is still 10 blocks. */
+enum { PX_B_GATE, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_SFX, PX_B_EQ, PX_B_MOD, PX_B_DRIVE, PX_B_FILTER,
        PX_B_BST, PX_NBLK };   /* v75: BST (PRE / BOOST) is appended last, so older presets keep their indices; it is processed where the preset's order puts it (by default after the gate) */
-enum { PX_BST_RANGEMASTER, PX_BST_EPBOOST, PX_BST_MAXIMIZER, PX_BST_VOXWAH, PX_BST_ENHANCE, PX_BST_FUZZFACE, PX_BST_ACOUSTIC, PX_BST_SIGNATURE, PX_BST_COUNT };   /* stored PRE / BOOST type IDs */
+enum { PX_BST_RANGEMASTER, PX_BST_EPBOOST, PX_BST_MAXIMIZER, PX_BST_VOXWAH, PX_BST_ENHANCE, PX_BST_FUZZFACE, PX_BST_ACOUSTIC, PX_BST_SIGNATURE, PX_BST_COUNT };   /* stored BOOST / PREAMP type IDs (v99: VOXWAH and FUZZFACE reserved, moved to FILTER and DRIVE) */
+enum { PX_DRV_FUZZFACE, PX_DRV_OCTFUZZ, PX_DRV_ACOUSTIC, PX_DRV_COUNT };   /* v99 DRIVE / FUZZ: FUZZ FACE (was BST), POLY OCT FUZZ (was SYN), ACOUSTIC DRIVE (was SFX) */
+enum { PX_FLT_VOXWAH, PX_FLT_ENVWAH, PX_FLT_AUTOWAH, PX_FLT_COUNT };      /* v99 FILTER: FIXED WAH (was BST), ENVELOPE WAH, AUTO WAH (were SFX) */
 #define PX_NPAR 5
 
 enum { PX_GATE_NORMAL, PX_GATE_SUPPRESSOR, PX_GATE_COUNT };
@@ -50,14 +53,16 @@ enum { PX_PIT_OCTAVER, PX_PIT_WHAMMY, PX_PIT_HARMONY, PX_PIT_DETUNE, PX_PIT_POLY
 /* Type ids are stored in presets, so they are never renumbered or reused. A RESERVED id belongs to a removed effect (v99: its code is
  * gone): its name is "" (px_type_retired), the engine bypasses it, the UI and MIDI skip it, and a saved preset keeps its stored
  * settings until the user picks a new type. New types are appended before the _COUNT. */
-enum { PX_SFX_AUTOWAH, PX_SFX_LFOWAH, PX_SFX_RING, PX_SFX_CRUSH, PX_SFX_SLICER, PX_SFX_LOFI, PX_SFX_SYNTH,
+enum { PX_SFX_AUTOWAH, PX_SFX_LFOWAH,                /* reserved (v99: FILTER) */
+       PX_SFX_RING, PX_SFX_CRUSH, PX_SFX_SLICER, PX_SFX_LOFI,
+       PX_SFX_SYNTH,                                   /* reserved (v99: SYNTH SQUARE SYNTH) */
        PX_SFX_SYNTH_HQ,                                /* reserved (SQUARE SYNTH HQ) */
        PX_SFX_APPLAUSE,                                /* reserved */
        PX_SFX_ENHANCE, PX_SFX_RANGEMASTER, PX_SFX_EPBOOST, PX_SFX_MAXIMIZER,   /* reserved: v75 moved them to the BST block (px_preset_canonical) */
-       PX_SFX_ACOUSTIC,
+       PX_SFX_ACOUSTIC,                                /* reserved (v99: DRIVE) */
        PX_SFX_PULSE, PX_SFX_CHIP, PX_SFX_CROSS, PX_SFX_FORMANT, PX_SFX_CROSS_SAW, PX_SFX_CROSS_TRI, PX_SFX_CROSS_OSC,   /* reserved */
        PX_SFX_COUNT };
-/* SYNTH block type ids: 0..15 and 17..33 are the reserved catalogue of the removed tracker synths (v29..v97) */
+/* SYNTH block type ids: 0..15 and 17..33 are the reserved catalogue of the removed tracker synths (v29..v97); 16 (POLY OCT FUZZ) is reserved since v99 (DRIVE) */
 enum { PX_SYN_X_ORGAN, PX_SYN_X_CHURCH, PX_SYN_X_STRINGS, PX_SYN_X_CHOIR, PX_SYN_X_MONO, PX_SYN_X_PWM,
        PX_SYN_X_12STR, PX_SYN_X_ACOUSTIC, PX_SYN_X_SITAR, PX_SYN_X_BARI, PX_SYN_X_BRASS, PX_SYN_X_STRINGS_HQ,
        PX_SYN_X_CHOIR_HQ, PX_SYN_X_ORGAN_HQ, PX_SYN_X_CHURCH_HQ, PX_SYN_X_BASS_HQ,
@@ -74,11 +79,12 @@ enum { PX_SYN_X_ORGAN, PX_SYN_X_CHURCH, PX_SYN_X_STRINGS, PX_SYN_X_CHOIR, PX_SYN
        PX_SYN_BS_STRINGS_OCT, PX_SYN_BS_CHOIR_OCT,
        PX_SYN_BS_ARCADE,                               /* v98 ARCADE: a polyphonic chip voice on the bank */
        PX_SYN_HAMMOND,                                 /* v98: BANK ORGAN's drawbars as a tonewheel organ: key click, percussion, valve drive, its own Leslie */
+       PX_SYN_SQUARE,                                  /* v99: SQUARE SYNTH, moved from SPECIAL FX (the same sound) */
        PX_SYN_COUNT };
 /* does this SYNTH type run? (1: a live type; 0: reserved, or an id beyond the catalogue: both are bypassed) */
 static inline int px_syn_runs(int t)
 {
-    return t == PX_SYN_OCT_FUZZ || (t >= PX_SYN_ORGAN && t < PX_SYN_COUNT && !(t >= PX_SYN_X_BS_TWELVE && t <= PX_SYN_X_BS_ANALOG));
+    return (t >= PX_SYN_ORGAN && t < PX_SYN_COUNT && !(t >= PX_SYN_X_BS_TWELVE && t <= PX_SYN_X_BS_ANALOG));
 }
 int         px_type_retired(int blk, int type);        /* 1: a tombstone (the UI skips it, the engine bypasses it) */
 int         px_nlive(int blk);                         /* the types that are not tombstones (MIDI's model slices count only these) */
@@ -87,10 +93,6 @@ int         px_live_index(int blk, int type);          /* a live type's place am
 enum { PX_EQ_5BAND, PX_EQ_GEQ, PX_EQ_PARAM, PX_EQ_COUNT };
 enum { PX_MOD_CHORUS, PX_MOD_DIMENSION, PX_MOD_FLANGER, PX_MOD_PHASE90, PX_MOD_STONE, PX_MOD_UNIVIBE,
        PX_MOD_OPTOTREM, PX_MOD_BIASTREM, PX_MOD_HARMTREM, PX_MOD_ROTARY, PX_MOD_VIBRATO, PX_MOD_COUNT };
-enum { PX_DLY_DIGITAL, PX_DLY_ANALOG, PX_DLY_MEMORY, PX_DLY_TAPE, PX_DLY_SPACE, PX_DLY_REVERSE, PX_DLY_LOFI,
-       PX_DLY_DUAL, PX_DLY_COUNT };
-enum { PX_REV_ROOM, PX_REV_HALL, PX_REV_CATHEDRAL, PX_REV_PLATE, PX_REV_SPRING, PX_REV_SHIMMER, PX_REV_GATED,
-       PX_REV_AMBIENT, PX_REV_COUNT };
 
 /* ---------------------------------------------------------------- preset --- */
 typedef struct {
@@ -110,6 +112,7 @@ int px_valve_drive_db(int control);
 
 void px_preset_base(px_preset_t *p);        /* v75: the blank sound every factory preset starts from (the gate on, the rest off, LEVEL 0 dB), for tests and tools that need a plain starting point */
 void px_preset_canonical(px_preset_t *p);   /* v75: the three pedals that were SFX types move to the BST block (an SFX type that is a tombstone now), then px_block_canonical for every block */
+void px_preset_from_v98(px_preset_t *p);    /* v99: a preset of the old layout (blocks 7, 8 DELAY and REVERB): those dropped, the moved types to DRIVE / FUZZ, FILTER and SYNTH, then canonical */
 void px_order_default(uint8_t *order);
 int  px_order_valid(const uint8_t *order);   /* 1 = a permutation of 0..PX_NBLK-1 */
 
@@ -125,7 +128,6 @@ int         px_nparams(int blk, int type);
 const char *px_param_name(int blk, int type, int k);
 /* text for a knob value when a bare 0..100 says little ("+5TH", "440" ms...); returns 0 = show the number */
 #define PX_PATCH_ACTION 11u             /* editor setting, independent of blocks; 0..100, 50 = unity */
-int         px_dly_value_for_ms(int type, float ms);   /* the TIME value nearest to a delay of ms (MIDI clock sync) */
 int         px_param_text(int blk, int type, int k, int v, char *buf8);
 int         px_preset_count(void);
 void        px_preset_factory(px_preset_t *p, int idx);
@@ -201,18 +203,21 @@ typedef struct {
 } px_erb_octave;
 
 #define PX_PS_N 2048                   /* pitch shifter buffer (46 ms) */
-#define PX_DLY_N 45056                 /* v40: 2.04 s of delay at half rate (22.05 kHz, 16-bit: 88 KB), as the stock */
-#define PX_RV_M 16384                  /* reverb memory: one 16-bit ring (32 KB) at half rate, laid out per type */
 #define PX_GL_MAX 64                   /* v38: the most settings that glide (px_dsp.c: GL_F) */
 
 /* v75: the global settings (outside the presets; docs/SOUNDS-AND-CONTROLS.md, "Global settings"): what the player sets once for the pedal and the room.
  *   hpf     input high-pass: 0 off, else 20 .. 140 Hz (a steady low rumble out of everything after it; 25 Hz and below for bass)
  *   eq[5]   output EQ, the gain of each band in half-dB steps from -12 to +12 dB, 24 = flat (80 Hz shelf, 250 Hz, 1 kHz, 3.5 kHz, 9 kHz shelf)
  *   lim     output limiter: 0 off, else its ceiling is -lim / 2 dB (so 1 .. 24: -0.5 .. -12 dB)
- *   tails   1: a delay or reverb that is switched off, or left by a preset change, plays out instead of stopping (px_engine_set / px_engine_knobs)
  * All zero (eq 24) is the engine as it was: nothing runs. */
+/* the SPECIAL FX family's state (v99: one per block that plays those sounds: SPECIAL FX, FILTER's wahs, SYNTH's SQUARE SYNTH) */
+typedef struct {
+    float lo, bp, env, ph, ph2, inc, ff, prev, g, a, b, c, d, mix, qd;
+    int pat;
+    px_bq f1, f2;
+} px_fxs;
 struct px_engine_s;
-typedef struct { uint8_t hpf, eq[5], lim, tails; } px_global_t;
+typedef struct { uint8_t hpf, eq[5], lim; } px_global_t;   /* (v99: tails, for the delay and reverb, removed) */
 void px_global_default(px_global_t *g);
 void px_engine_globals(struct px_engine_s *e, const px_global_t *g);
 
@@ -256,11 +261,9 @@ typedef struct px_engine_s {
     int erb_pitch_active;
     px_bq oct_lp, oct_lp2, oct_sublp, oct_sublp2, oct_bp, oct_uphp;
     float oct_env, oct_ff, oct_ff2, oct_prev, oct_dry, oct_s1, oct_s2, oct_up;
-    /* special fx */
-    float sfx_lo, sfx_bp, sfx_env, sfx_ph, sfx_ph2, sfx_inc, sfx_ff, sfx_prev, sfx_g;
-    float sfx_a, sfx_b, sfx_c, sfx_d, sfx_mix, sfx_qd, sfx_sync_phase, sfx_sync_inc, sfx_sync_freq, sfx_sync_age;
-    int   sfx_pat, crush_n, crush_k; float crush_v, crush_q;
-    px_bq sfx_f1, sfx_f2;
+    /* special fx (v99: FILTER's wahs and SYNTH's SQUARE SYNTH have their own copy) */
+    px_fxs sfx, flt, sqs;
+    int   crush_n, crush_k; float crush_v, crush_q;
     uint8_t ord[PX_NBLK];
     /* SYNTH block: POLY OCT FUZZ (the only type that runs; Synth2 types are added here) */
     px_bbe bbe;                                        /* SFX MAXIMIZER: three bands, two delay lines (about 1 KB) */
@@ -272,11 +275,14 @@ typedef struct px_engine_s {
     px_ff ff;                                          /* BST FUZZ FACE: the two-transistor circuit, solved per sample (engine/px_pedals.h) */
     px_rm rm;                                          /* SFX RANGEMASTER: the circuit (about 700 bytes), set up by pxp_rm_init like ENHANCE */
     px_enhance enh;                                    /* SFX ENHANCE v4 (about 40 bytes); set up by pxe_init in px_engine_init and when the SFX type or on/off changes */
-    px_hb syn_fuzz_os[4];
-    px_drive_state syn_fuzz;
-    float syn_fuzz_tone;
-    float syn_lvl[3], syn_out;                         /* octave up / down levels, effect level */
-    float syn_lp, syn_lpk; int syn_type;               /* tone low-pass; the type last set up */
+    struct {                                           /* v99 DRIVE POLY OCT FUZZ (was SYNTH): its own octave bank, the Fuzz Face clipper, tone and level */
+        px_erb_octave erb;
+        px_hb os[4];
+        px_drive_state fuzz;
+        float tone, lvl[2], out, lp, lpk;
+        int type;                                      /* the DRIVE type last set up */
+    } ofz;
+    float syn_out, syn_lp, syn_lpk; int syn_type;      /* SYNTH: effect level, tone low-pass; the type last set up */
     px_bsyn bs;                                        /* the waveform-following synths (px_banksyn.h) */
     float ham_drive, ham_mk, ham_click, ham_clp, ham_h, ham_d, ham_hs, ham_ds, ham_ht, ham_dt, ham_buf[512]; uint32_t ham_noise; int ham_w, ham_on, ham_les; px_bq ham_x;   /* v98 HAMMOND */
     float org_bar[5], org_perc_lvl, org_sus, org_fast, org_slow, org_agc, org_gate, org_swell, org_swk, org_perc; int org_since;   /* ORGAN */
@@ -289,41 +295,12 @@ typedef struct px_engine_s {
     px_bq mod_lp;
     float ph_z[4], ph_fb, ph_lo, ph_hi, uv_k[4], uv_lamp, uv_up, uv_dn, trem_g, trem_att, trem_rel;
     float rot_h, rot_d, rot_hs, rot_ds, rot_ht, rot_dt, rot_hk, rot_dk, rot_bal;
-    /* delay */
-    /* v40: the line runs at half rate (22.05 kHz) like the stock firmware's delays: one tick every two samples (the two
-     * inputs averaged in), the output interpolated between the last two ticks; times and depths below are in ticks */
-    int16_t dly_buf[PX_DLY_N + 3];                     /* v98: line sample j at [j + 1]; [0] repeats N - 1, [N + 1], [N + 2] repeat 0, 1 (reads never wrap) */
-    int dly_w, dly_type, dly_heads, rev_start, rev_cnt, dly_tick;
-    float dly_xa, dly_y0, dly_y1, dly_dp;              /* the input kept for the tick, the last two outputs, the last tap */
-    px_hb dly_hbd, dly_hbu, rv_hbd, rv_hbu;            /* v98 PX_HALF_HB: the half-band filters to and from the half rate */
-    float dly_len, dly_tgt, dly_fb, dly_mix, dly_ph, dly_ph2, dly_inc, dly_inc2, dly_wow, dly_flut, dly_mod;
-    float dly_sat, dly_satn, dly_q, dly_hn, dly_hf, rev_xf, dly_env, dly_rq;
-    px_bq dly_lp, dly_hp;
-    /* reverb (v35): pre-delay + early reflections, 4 input diffusers, then either an 8-line feedback delay network
-     * with modulated lines and per-line high-frequency decay, or Dattorro's plate tank (8 units, 2 modulated);
-     * all lines in one 16-bit ring that turns once per sample at 22.05 kHz (+ spring dispersion, shimmer, gate) */
-    int16_t rv_m[PX_RV_M];
-    int   rv_lay, rv_alg;                              /* layout in use (type + 1; 0: none), 0 FDN / 1 plate */
-    int   rv_b[13], rv_n[13], rv_ptr, rv_tick;         /* units: 0 pre-delay, 1..4 diffusers, 5..12 lines / tank */
-    float rv_sr, rv_xa, rv_y0, rv_y1;                  /* half rate: its rate, the input kept, the last two outputs */
-    float rv_d[13], rv_dg[4];                          /* delay of each unit (samples), diffuser gains */
-    int   rv_pd, rv_ner, rv_ert[4]; float rv_erg[4];   /* pre-delay, early reflections (taps, gains) */
-    float rv_g[8], rv_p[8], rv_s[8];                   /* FDN: loop gain (low), damping pole, damping state */
-    float rv_ph1, rv_ph2, rv_inc1, rv_inc2, rv_mdep;   /* modulation: two slow LFOs, depth (samples) */
-    float rv_dec, rv_dd2, rv_damp, rv_bw, rv_fl, rv_fr; /* plate: decay, decay diffusion 2, damping, input band, feedback */
-    int   rv_tap[14];                                  /* plate: output taps (samples into tank units) */
-    float rv_in, rv_out, rv_mix, rv_env, rv_rq, rv_fade;
     float cmp_la[128]; int cmp_lw;                     /* v36: swell look-ahead (128 samples) */
     struct {
         px_hb up, down;
         float cathode_v, output_dc, cathode_step, dc_step, drive, level, mix;
     } triode;
-    float btr[PX_NBLK], patch_g;                        /* v36: per-block level trims, preset level */          /* rv_rq: rounding (0.5), or 0 once the tail is very quiet */
-    int   rv_gate, rv_hold_n, sp_on; float rv_hold, rv_genv, rv_gg, rv_gate_rel;
-    float sp_z[6], sp_a;
-    int16_t sh_buf[PX_PS_N]; int sh_w;                 /* v98: 16-bit (PX_RG_Q a unit): 4 KB, was 8 */
-    float sh_ph, sh_out, sh_lp, sh_k, rv_shim, sh_hp, sh_hk;
-    px_bq rv_tone, rv_hp;
+    float btr[PX_NBLK], patch_g;                        /* v36: per-block level trims, preset level */
     /* v38: changes without clicks. A knob's new values glide there over PX_GLIDE_TICKS blocks (gl_t: where to, gl_left:
      * blocks to go); a block switched on or off fades in or out (bf: its gain now, bfa: at the start of this block, bfd:
      * +1 / -1 while it fades). run: the preset the processing plays, cur with the blocks still fading out kept on. */
@@ -333,22 +310,11 @@ typedef struct px_engine_s {
     uint32_t pf[PX_NBLK];                              /* v38: time spent per block (px_clock ticks) */
     float pfs[PX_NBLK];                                /* v75: each block's time per call, smoothed (ticks): what px_engine_heaviest ranks */
     uint16_t shed;                                     /* v75: blocks switched off by the load safeguard (px_engine_shed): bit b = block b */
-    /* v39: the wet lanes (px_wet_mode below): lane 0 the delay, 1 the reverb, two buffers each (px_dsp.c: px_wl), used
-     * in turn. wl_b: the buffer the chain uses this block (it reads its wet out and writes its sends in); wl_n: how many
-     * samples a buffer holds, wl_w: 1 once they are wet; wl_rd: wet samples the chain may read this block, wl_p: where
-     * it is in the buffer; wl_dlag: the lag, in samples (the delay's taps read that much less far back) */
-    uint8_t wl_on, wl_b, wl_w[2][2];
-    uint16_t wl_n[2][2], wl_rd[2], wl_p[2];
-    float wl_dlag;
-    uint32_t wl_late, wl_pf[2];                        /* wet blocks cut short (out of time); wet time per lane (ticks) */
-    /* v75: the global settings (px_global_t) and what they run: the input high-pass, the output EQ and limiter, the tails of a delay or reverb */
+    /* v75: the global settings (px_global_t) and what they run: the input high-pass, the output EQ and limiter */
     px_global_t glob;
     px_bq g_hp, g_eq[5];
     int g_hp_on, g_eq_n;
     float g_lim_c, g_lim_g;                            /* the ceiling (linear) and the limiter's gain now */
-    int16_t spill[2];                                  /* the delay (0) and reverb (1) tails still playing out: blocks of 64 frames left; 0: not spilling */
-    uint8_t rv_spill_dry;                              /* the reverb dry mix follows spill entry and exit without a step */
-    uint8_t sp_type[2];                                /* the type each had when it was switched off: its derived settings stay as they were while it plays out */
 } px_engine;
 
 /* v98 POG OCTAVE HQ's tuning at CHARACTER 100 (docs/research/POG-OCTAVE.md); CHARACTER scales it. A variable, so that the host
@@ -379,7 +345,7 @@ enum { PX_CH_NONE, PX_CH_KNOBS, PX_CH_FULL };
 int  px_engine_change(const px_engine *e, const px_preset_t *p);
 void px_engine_knobs(px_engine *e, const px_preset_t *p);
 /* v75: load shedding (the firmware's safeguard, firmware/px_audio.h). px_engine_heaviest: the block that costs the most of those playing (the gate
- * and, with the wet lanes on, the delay and reverb excepted: they are not on the chain's deadline), or -1. px_engine_shed: switches it off with the
+ * excepted), or -1. px_engine_shed: switches it off with the
  * usual fade, the preset (what the screen and the editor show) unchanged. It comes back when the block is switched or its type changed (px_engine_knobs),
  * when another preset is set, or at px_engine_unshed. e->shed is the set of shed blocks. */
 int  px_engine_heaviest(const px_engine *e);
@@ -390,21 +356,6 @@ void px_engine_process(px_engine *e, const float *in, float *out, int n);
 enum { PX_PART_ALL };                  /* px_engine_part: the whole chain (the NAM stages are gone) */
 void px_engine_part(px_engine *e, const float *in, float *out, int n, int part);
 extern uint32_t (*px_clock)(void);      /* v38: set by the firmware: px_engine.pf counts each block's time */
-/* v39: wet lanes, as in the stock firmware (docs/STOCK-FIRMWARE.md 7.3). With them on, the DELAY and REVERB blocks no
- * longer process in the chain: at their place the chain sends its signal to the lane and mixes in the lane's wet output
- * of two blocks before (PX_WL_N frames a block); px_wet_run makes that wet output, on whichever core has time, outside
- * the chain's own deadline. The delay's taps read wl_dlag samples less far back, so its echoes keep their time to the
- * sample; the reverb starts lag samples later (5.8 ms at 2 x 128 frames).
- *   px_wet_mode(e, on, lag): on or off (the lanes emptied); lag: the frames between a send and its wet output.
- *   px_wet_swap(e): at each block boundary, nothing running: the buffers change roles.
- *   px_wet_run(e, deadline, stop): makes the wet output of the other buffer's sends, 16 frames at a time. It stops
- *     early (the rest of that block's wet is silence, wl_late counts it) once px_clock() passes deadline (0: none) or
- *     *stop is set (0: none). Returns 1 when it got through. Off the chain's deadline: it may run on the other core
- *     while the chain runs. */
-#define PX_WL_N 128
-void px_wet_mode(px_engine *e, int on, int lag);
-void px_wet_swap(px_engine *e);
-int  px_wet_run(px_engine *e, uint32_t deadline, volatile const uint8_t *stop);
 
 #ifdef __cplusplus
 }

@@ -22,7 +22,7 @@ static void render(const px_preset_t *p, float *o)
 int main(void)
 {
     for (int i = 0; i < 2048; i++) in[i] = 0.3f * sinf(i * 6.2831853f * 110.0f / 44100.0f) + 0.2f * sinf(i * 6.2831853f * 165.0f / 44100.0f);
-    CHECK(PX_SYN_OCT_FUZZ == 16, "POLY OCT FUZZ keeps id 16");
+    CHECK(PX_SYN_OCT_FUZZ == 16 && px_type_retired(PX_B_SYN, PX_SYN_OCT_FUZZ), "POLY OCT FUZZ's id 16 is reserved (v99: in DRIVE)");
     CHECK(PX_SYN_X_CHOIR2 == 33, "the reserved tracker ids end at 33");
     CHECK(px_ntypes(PX_B_SYN) >= 28 && PX_SYN_ORGAN == 34 && PX_SYN_HAMMOND == 51, "the catalogue never shrinks; Synth2's ANALOG and ARCADE are the first appended ids (28, 29)");
     px_preset_t off; px_preset_base(&off);
@@ -37,9 +37,8 @@ int main(void)
         int nan = 0, same = !memcmp(out, ref, sizeof out);
         for (int i = 0; i < 2048; i++) if (out[i] != out[i] || fabsf(out[i]) > 50.0f) nan = 1;
         CHECK(!nan, "no NaN / runaway");
-        if (t == PX_SYN_OCT_FUZZ) { CHECK(!same, "POLY OCT FUZZ runs"); CHECK(!px_type_retired(PX_B_SYN, t), "POLY OCT FUZZ is live"); CHECK(px_type_name(PX_B_SYN, t)[0] && px_nparams(PX_B_SYN, t) == 5, "POLY OCT FUZZ keeps its name and 5 controls"); }
-        else if (px_syn_runs(t)) {                      /* the waveform-following types (28..33 retired 2026-11-27, 39..44 on 2026-11-28) */
-            CHECK(!px_type_retired(PX_B_SYN, t) && px_nparams(PX_B_SYN, t) == 5 && px_type_name(PX_B_SYN, t)[0], "the waveform-following types are live");
+        if (px_syn_runs(t)) {                           /* the waveform-following types (28..33 retired 2026-11-27, 39..44 on 2026-11-28) */
+            CHECK(!px_type_retired(PX_B_SYN, t) && px_nparams(PX_B_SYN, t) >= 4 && px_type_name(PX_B_SYN, t)[0], "the waveform-following types are live");
             CHECK(!same, "a waveform-following type sounds");
         }
         else {

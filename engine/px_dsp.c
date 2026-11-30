@@ -210,12 +210,12 @@ static void bq_hp1(px_bq *b, float fs, float f)          /* first order (RC coup
 }
 
 /* ============================================================ catalog ===== */
-static const char *const BLK_LABEL[PX_NBLK] = {"GT", "CMP", "OCT", "SYN", "SFX", "EQ", "MOD", "DLY", "REV", "BST"};
-static const char *const BLK_NAME[PX_NBLK] = {"NOISE GATE", "COMPRESSOR", "OCTAVE", "SYNTH", "SPECIAL FX", "EQUALIZER",
-                                              "MODULATION", "DELAY", "REVERB", "PRE / BOOST"};
+static const char *const BLK_LABEL[PX_NBLK] = {"GT", "DYN", "PIT", "SYN", "SFX", "EQ", "MOD", "DRV", "FLT", "BST"};
+static const char *const BLK_NAME[PX_NBLK] = {"NOISE GATE", "DYNAMICS", "PITCH", "SYNTH", "SPECIAL FX", "EQUALIZER",
+                                              "MODULATION", "DRIVE / FUZZ", "FILTER", "BOOST / PREAMP"};   /* (v99: DRV, FLT where DLY, REV were) */
 /* default processing order (v29: each preset carries its own): the enum's, the signal order */
-static const uint8_t ORDER_DEF[PX_NBLK] = {PX_B_GATE, PX_B_BST, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_SFX, PX_B_EQ, PX_B_MOD,
-                                           PX_B_DELAY, PX_B_REVERB};   /* (v75: BST, the pedals that boost and colour the guitar, goes in right after the gate) */
+static const uint8_t ORDER_DEF[PX_NBLK] = {PX_B_GATE, PX_B_BST, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_FILTER, PX_B_DRIVE, PX_B_SFX,
+                                           PX_B_EQ, PX_B_MOD};   /* (v75: BST right after the gate; v99: the wahs, then the fuzz, after the clean-input pitch and synth blocks) */
 void px_order_default(uint8_t *o) { for (int i = 0; i < PX_NBLK; i++) o[i] = ORDER_DEF[i]; }
 int px_order_valid(const uint8_t *o)
 {
@@ -277,9 +277,9 @@ static const char *const PN_SIGNATURE[] = {"BODY", "FOCUS", "RICHNESS", "PUNCH",
 static const char *const PN_AD[] = {"DRIVE", "BLEND", "PIEZO", "TONE", "LEVEL"};   /* SFX ACOUSTIC DRIVE (v76): the clipper, the dry blend, the pre-clip shaping for a piezo (high-pass, low-pass, dip), the post low-pass, -12..+12 dB */
 static const char *const PN_ENH[] = {"BETTER", "LOUDER"};   /* ENHANCE v4: amount (harmonics + compression), clean boost 0..+12 dB: engine/px_enhance.h */
 static const tdef T_SFX[PX_SFX_COUNT] = {
-    {"ENVELOPE WAH", 4, PN_AWAH}, {"AUTO WAH", 4, PN_LWAH}, {"RING MOD", 3, PN_RING}, {"BITCRUSHER", 3, PN_CRUSH},
-    {"SLICER", 3, PN_SLICE}, {"LO-FI RADIO", 3, PN_LOFI}, {"SQUARE SYNTH", 4, PN_SYN},
-    {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"ACOUSTIC DRIVE", 5, PN_AD}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}};   /* CROSS OSC: retired 2026-11-27 (the owner prefers SQUARE) */
+    {"", 0, 0}, {"", 0, 0}, {"RING MOD", 3, PN_RING}, {"BITCRUSHER", 3, PN_CRUSH},   /* (v99: the wahs in FILTER) */
+    {"SLICER", 3, PN_SLICE}, {"LO-FI RADIO", 3, PN_LOFI}, {"", 0, 0},              /* (v99: SQUARE SYNTH in SYNTH) */
+    {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0},   /* (v99: ACOUSTIC DRIVE in DRIVE) */ {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}};   /* CROSS OSC: retired 2026-11-27 (the owner prefers SQUARE) */
 
 /* SYNTH block (Synth2): POLY OCT FUZZ, and the tombstones of every retired v29..v73 type ("" name: the UI skips it, the
  * engine bypasses it, its stored settings are kept; px_dsp.h) */
@@ -298,7 +298,7 @@ static const char *const PN_BS_LEAD[] = {"CUTOFF", "RESONANCE", "ENVELOPE", "SUB
 static const tdef T_SYN[PX_SYN_COUNT] = {
     SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB,
     SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB,
-    {"POLY OCT FUZZ", 5, PN_OCT_FUZZ},
+    SYN_TOMB,                                          /* POLY OCT FUZZ (v99: in DRIVE) */
     SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB,
     SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB,   /* ANALOG .. CHOIR (mono tracker): retired 2026-11-27 */
     {"BANK ORGAN", 5, PN_ORGAN},
@@ -308,8 +308,11 @@ static const tdef T_SYN[PX_SYN_COUNT] = {
     {"SQ BRASS", 5, PN_BS_LEAD}, {"SQ BASS", 5, PN_BS_LEAD}, {"SQ FLUTE", 5, PN_BS_LEAD},
     {"STRINGS OCTAVE", 5, PN_BS_PAD_OCT}, {"CHOIR OCTAVE", 5, PN_BS_CHOIR_OCT},
     {"ARCADE", 5, PN_BS_ARCADE}, {"HAMMOND", 5, PN_HAMMOND},
+    {"SQUARE SYNTH", 4, PN_SYN},                       /* v99 (was SPECIAL FX) */
 };
-static const tdef T_BST[PX_BST_COUNT] = {{"RANGEMASTER", 3, PN_RM}, {"EP BOOST", 2, PN_EP}, {"MAXIMIZER", 2, PN_BBE}, {"FIXED WAH", 3, PN_VW}, {"ENHANCE", 2, PN_ENH}, {"FUZZ FACE", 5, PN_FF}, {"ACOUSTIC PRE", 5, PN_AP}, {"SIGNATURE", 5, PN_SIGNATURE}};
+static const tdef T_BST[PX_BST_COUNT] = {{"RANGEMASTER", 3, PN_RM}, {"EP BOOST", 2, PN_EP}, {"MAXIMIZER", 2, PN_BBE}, {"", 0, 0}, {"ENHANCE", 2, PN_ENH}, {"", 0, 0}, {"ACOUSTIC PRE", 5, PN_AP}, {"SIGNATURE", 5, PN_SIGNATURE}};   /* (v99: FIXED WAH in FILTER, FUZZ FACE in DRIVE) */
+static const tdef T_DRV[PX_DRV_COUNT] = {{"FUZZ FACE", 5, PN_FF}, {"POLY OCT FUZZ", 5, PN_OCT_FUZZ}, {"ACOUSTIC DRIVE", 5, PN_AD}};   /* v99 */
+static const tdef T_FLT[PX_FLT_COUNT] = {{"FIXED WAH", 3, PN_VW}, {"ENVELOPE WAH", 4, PN_AWAH}, {"AUTO WAH", 4, PN_LWAH}};   /* v99 */
 /* v75: the SFX types that moved to the BST block and the BST type each became (-1: still an SFX type). The one place that lists them
  * (docs/pxedit.js MOVED is the browser's copy). */
 static int px_sfx_to_bst(int t)
@@ -377,33 +380,13 @@ static const tdef T_MOD[PX_MOD_COUNT] = {
     {"SMALL STONE", 3, PN_STN}, {"UNI-VIBE", 3, PN_UVB}, {"OPTO TREMOLO", 2, PN_RD}, {"BIAS TREMOLO", 3, PN_BTR},
     {"HARMONIC TREM", 3, PN_HTR}, {"ROTARY", 3, PN_ROT}, {"VIBRATO", 2, PN_RD}};
 
-/* =============================================================== delay ===== */
-static const char *const PN_DT[] = {"TIME", "FDBK", "MIX", "TONE"};
-static const char *const PN_DMM[] = {"TIME", "FDBK", "MIX", "RATE", "DEPTH"};
-static const char *const PN_DTP[] = {"TIME", "FDBK", "MIX", "TONE", "WOW"};
-static const char *const PN_DSP[] = {"TIME", "FDBK", "MIX", "HEADS", "WOW"};
-static const char *const PN_DRV2[] = {"TIME", "FDBK", "MIX"};
-static const char *const PN_DLF[] = {"TIME", "FDBK", "MIX", "GRIT"};
-static const tdef T_DLY[PX_DLY_COUNT] = {
-    {"DIGITAL", 4, PN_DT}, {"ANALOG BBD", 4, PN_DT}, {"MEMORY MAN", 5, PN_DMM}, {"TAPE EP-3", 5, PN_DTP},
-    {"SPACE ECHO", 5, PN_DSP}, {"REVERSE", 3, PN_DRV2}, {"LO-FI", 4, PN_DLF}, {"DUAL TAP", 4, PN_DT}};
-
-/* ============================================================== reverb ===== */
-static const char *const PN_RV[] = {"DECAY", "TONE", "MIX"};
-static const char *const PN_RSP[] = {"DECAY", "TONE", "MIX", "DRIP"};
-static const char *const PN_RSH[] = {"DECAY", "TONE", "MIX", "SHIMMER"};
-static const char *const PN_RGT[] = {"HOLD", "TONE", "MIX"};
-static const tdef T_REV[PX_REV_COUNT] = {
-    {"ROOM", 3, PN_RV}, {"HALL", 3, PN_RV}, {"CATHEDRAL", 3, PN_RV}, {"PLATE", 3, PN_RV}, {"SPRING", 4, PN_RSP},
-    {"SHIMMER", 4, PN_RSH}, {"GATED", 3, PN_RGT}, {"AMBIENT", 3, PN_RV}};
-
 /* ------------------------------------------------------------ catalog API --- */
 const char *px_block_label(int b) { return (b >= 0 && b < PX_NBLK) ? BLK_LABEL[b] : "?"; }
 const char *px_block_name(int b)  { return (b >= 0 && b < PX_NBLK) ? BLK_NAME[b] : "?"; }
 int px_ntypes(int b)
 {
     static const uint8_t N[PX_NBLK] = {PX_GATE_COUNT, PX_CMP_COUNT, PX_PIT_COUNT, PX_SYN_COUNT, PX_SFX_COUNT,
-                                       PX_EQ_COUNT, PX_MOD_COUNT, PX_DLY_COUNT, PX_REV_COUNT, PX_BST_COUNT};
+                                       PX_EQ_COUNT, PX_MOD_COUNT, PX_DRV_COUNT, PX_FLT_COUNT, PX_BST_COUNT};
     return (b >= 0 && b < PX_NBLK) ? N[b] : 1;
 }
 /* v70: the retired types (v63/64: BASS SYNTH, PWM SYNTH HQ, TRUMPET MODEL, the delay-line POLY OCTAVE) are removed, so
@@ -435,7 +418,7 @@ void px_preset_canonical(px_preset_t *p)
         p->type[PX_B_BST] = (uint8_t)to;
         p->on[PX_B_BST] = p->on[PX_B_SFX];
         memcpy(p->p[PX_B_BST], p->p[PX_B_SFX], PX_NPAR);
-        p->on[PX_B_SFX] = 0; p->type[PX_B_SFX] = PX_SFX_AUTOWAH;
+        p->on[PX_B_SFX] = 0; p->type[PX_B_SFX] = PX_SFX_RING;
         static const uint8_t DEF[PX_NPAR] = {60, 60, 60, 40, 0};
         memcpy(p->p[PX_B_SFX], DEF, PX_NPAR);
     }
@@ -444,6 +427,57 @@ void px_preset_canonical(px_preset_t *p)
      * handed directly). Idempotent. */
     for (int b = 0; b < PX_NBLK; b++)
         if (px_type_retired(b, p->type[b])) { p->on[b] = 0; p->type[b] = (uint8_t)px_live_type(b, 0); }
+}
+/* v99: a preset of the v98 layout (DELAY at block 7, REVERB at 8). The delay and reverb are dropped (their blocks start as the new DRIVE / FUZZ and
+ * FILTER, off, at their defaults). The types that moved keep their on/off and settings: FUZZ FACE (BOOST), POLY OCT FUZZ (SYNTH) and ACOUSTIC DRIVE
+ * (SPECIAL FX) to DRIVE; FIXED WAH (BOOST), ENVELOPE WAH and AUTO WAH (SPECIAL FX) to FILTER; SQUARE SYNTH (SPECIAL FX) to SYNTH. When two
+ * land in one block, the one that was on wins (the first in the list when both or neither were); the other is dropped. The new blocks take the
+ * old blocks' places in the order: DRIVE where DELAY was, FILTER where REVERB was, unless a moved type brings it next to where it came from
+ * (FILTER just before, DRIVE just after). Not idempotent: call it once, on a preset known to be of the old layout. */
+typedef struct { uint8_t from, type, to, as; } px_move_t;
+static const px_move_t MOVES[] = {
+    {PX_B_BST, PX_BST_FUZZFACE, PX_B_DRIVE, PX_DRV_FUZZFACE}, {PX_B_SYN, PX_SYN_OCT_FUZZ, PX_B_DRIVE, PX_DRV_OCTFUZZ},
+    {PX_B_SFX, PX_SFX_ACOUSTIC, PX_B_DRIVE, PX_DRV_ACOUSTIC},
+    {PX_B_BST, PX_BST_VOXWAH, PX_B_FILTER, PX_FLT_VOXWAH}, {PX_B_SFX, PX_SFX_AUTOWAH, PX_B_FILTER, PX_FLT_ENVWAH},
+    {PX_B_SFX, PX_SFX_LFOWAH, PX_B_FILTER, PX_FLT_AUTOWAH},
+    {PX_B_SFX, PX_SFX_SYNTH, PX_B_SYN, PX_SYN_SQUARE},
+};
+static void blank_block(px_preset_t *p, int b, int type) { p->on[b] = 0; p->type[b] = (uint8_t)type; px_type_defaults(b, type, p->p[b]); }
+void px_preset_from_v98(px_preset_t *p)
+{
+    px_preset_t o = *p;                                /* the old layout */
+    int src[PX_NBLK];                                  /* the block a moved type came from, per target (-1: none) */
+    for (int b = 0; b < PX_NBLK; b++) src[b] = -1;
+    blank_block(p, PX_B_DRIVE, PX_DRV_FUZZFACE);
+    blank_block(p, PX_B_FILTER, PX_FLT_VOXWAH);
+    for (int pass = 0; pass < 2; pass++)              /* the ones that are on first, then the others */
+        for (unsigned i = 0; i < sizeof MOVES / sizeof MOVES[0]; i++) {
+            const px_move_t *m = &MOVES[i];
+            if (o.type[m->from] != m->type || (pass == 0) != (o.on[m->from] != 0)) continue;
+            if (src[m->to] < 0 && !(m->to == PX_B_SYN && o.on[PX_B_SYN] && o.type[PX_B_SYN] != PX_SYN_OCT_FUZZ)) {   /* (a SYNTH playing keeps its place) */
+                p->on[m->to] = o.on[m->from]; p->type[m->to] = m->as; memcpy(p->p[m->to], o.p[m->from], PX_NPAR);
+                src[m->to] = m->from;
+            }
+        }
+    for (unsigned i = 0; i < sizeof MOVES / sizeof MOVES[0]; i++)   /* a block whose type moved out (and took nothing in): its first type, off, at its defaults */
+        if (p->type[MOVES[i].from] == MOVES[i].type) blank_block(p, MOVES[i].from, px_live_type(MOVES[i].from, 0));
+    /* the order: the old one with DELAY's place (7) as DRIVE and REVERB's (8) as FILTER, then a moved type's block next to its source */
+    uint8_t ord[PX_NBLK]; int n = 0;
+    for (int i = 0; i < PX_NBLK; i++) ord[n++] = o.order[i];   /* (ids 7, 8 are DRIVE, FILTER now: their places stay) */
+    if (!px_order_valid(ord)) px_order_default(ord);
+    for (int t = 0; t < 2; t++) {
+        const int b = t ? PX_B_FILTER : PX_B_DRIVE, from = src[b];
+        if (from < 0 || from == b) continue;
+        int k = 0, j = 0; uint8_t tmp[PX_NBLK];
+        for (int i = 0; i < PX_NBLK; i++) if (ord[i] != b) tmp[k++] = ord[i];
+        for (int i = 0; i < PX_NBLK - 1; i++) {
+            if (t && tmp[i] == from) ord[j++] = (uint8_t)b;      /* FILTER just before its source */
+            ord[j++] = tmp[i];
+            if (!t && tmp[i] == from) ord[j++] = (uint8_t)b;     /* DRIVE just after */
+        }
+    }
+    memcpy(p->order, ord, PX_NBLK);
+    px_preset_canonical(p);
 }
 static const tdef *tdef_of(int b, int t)
 {
@@ -454,8 +488,8 @@ static const tdef *tdef_of(int b, int t)
     case PX_B_SFX: return &T_SFX[t];
     case PX_B_EQ: return &T_EQ[t];
     case PX_B_MOD: return &T_MOD[t];
-    case PX_B_DELAY: return &T_DLY[t];
-    case PX_B_REVERB: return &T_REV[t];
+    case PX_B_DRIVE: return &T_DRV[t];
+    case PX_B_FILTER: return &T_FLT[t];
     case PX_B_SYN: return &T_SYN[t];
     case PX_B_BST: return &T_BST[t];
     }
@@ -483,14 +517,7 @@ const char *px_param_name(int b, int t, int k)
 /* value text for knobs where a number 0..100 says little (intervals, ms, bits...) */
 static const int8_t HARM_ST[10] = {-12, -7, -5, -4, -3, 3, 4, 5, 7, 12};
 static const char *const HARM_TXT[10] = {"-OCT", "-5TH", "-4TH", "-3RD", "-m3", "+m3", "+3RD", "+4TH", "+5TH", "+OCT"};
-static const char *const HEAD_TXT[7] = {"1", "2", "3", "1+2", "2+3", "1+3", "ALL"};
 static int harm_idx(int v) { int i = v * 10 / 101; return i < 0 ? 0 : (i > 9 ? 9 : i); }
-/* TIME (v35): 20..1000 ms in steps of 12.25 ms up to 80, then to 2 s in steps of 50 ms; REVERSE: 250..1000 ms */
-static float dly_ms(int t, int v)
-{
-    if (t == PX_DLY_REVERSE) return 250.0f + (float)v * 7.5f;
-    return v <= 80 ? 20.0f + (float)v * 12.25f : 1000.0f + (float)(v - 80) * 50.0f;
-}
 static void put_int(char *b, int v, int plus)
 {
     char t[8]; int n = 0, neg = v < 0;
@@ -520,19 +547,6 @@ static float erb_range_band(int value)
 static float syn_fuzz_level_db(float level)
 {
     return (level - 0.5f) * (level < 0.5f ? 24.0f : 12.0f);
-}
-/* presets saved before v34 (store format 1 / 2): the old amp / drive / cab numbers -> the nearest of the v34 set */
-/* the TIME knob value (0..100) whose delay is nearest to `ms` (MIDI clock sync) */
-int px_dly_value_for_ms(int type, float ms)
-{
-    int best = 0;
-    float bd = 1e30f;
-    for (int v = 0; v <= 100; v++) {
-        float d = dly_ms(type, v) - ms;
-        if (d < 0.0f) d = -d;
-        if (d < bd) { bd = d; best = v; }
-    }
-    return best;
 }
 int px_param_text(int b, int t, int k, int v, char *buf)
 {
@@ -566,7 +580,6 @@ int px_param_text(int b, int t, int k, int v, char *buf)
     case PX_B_SFX:
         if (t == PX_SFX_CRUSH && k == 0) { put_int(buf, 16 - (int)(x * 14.0f + 0.5f), 0); return 1; }
         if (t == PX_SFX_CRUSH && k == 1) { put_int(buf, 1 + (int)(x * 39.0f + 0.5f), 0); return 1; }
-        if (t == PX_SFX_ACOUSTIC && k == 4) { put_int(buf, (int)((x - 0.5f) * 24.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }   /* LEVEL in dB */
         if (t == PX_SFX_RING && k == 0) { put_int(buf, (int)(20.0f * powf(100.0f, x) + 0.5f), 0); return 1; }
         if (t == PX_SFX_SLICER && k == 2) { buf[0] = 'P'; put_int(buf + 1, 1 + (int)(x * 7.99f), 0); return 1; }
         break;
@@ -576,12 +589,17 @@ int px_param_text(int b, int t, int k, int v, char *buf)
         if (t == PX_BST_ACOUSTIC && k == 3) { if (x < 0.005f) put_str(buf, "OFF"); else put_int(buf, (int)(80.0f * powf(50.0f, x) + 0.5f), 0); return 1; }   /* NOTCH in Hz */
         if ((t == PX_BST_ACOUSTIC || t == PX_BST_SIGNATURE) && k == 4) { put_int(buf, (int)((x - 0.5f) * 24.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }   /* LEVEL in dB */
         if (t == PX_BST_RANGEMASTER && k == 2) { const int v = (int)(x * 100.0f + 0.5f); put_str(buf, v < 34 ? "TREBLE" : v < 67 ? "MID" : "FULL"); return 1; }   /* BODY */
-        if (t == PX_BST_FUZZFACE && k == 2) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 < 34 ? "SINGLE" : v2 < 67 ? "P90" : "HUMBKR"); return 1; }   /* PICKUP */
-        if (t == PX_BST_FUZZFACE && k == 4) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 > 50 ? "SILICON" : "GERMAN"); return 1; }   /* TRANSISTOR */
         if (t == PX_BST_RANGEMASTER && k == 1) { const int v = (int)(x * 100.0f + 0.5f); put_str(buf, v < 34 ? "SINGLE" : v < 67 ? "P90" : "HUMBKR"); return 1; }   /* PICKUP */
         if (t == PX_BST_ENHANCE && k == 1) { put_int(buf, (int)(x * 12.0f + 0.5f), 1); return 1; }   /* LOUDER in dB */
-        if (t == PX_BST_VOXWAH && k == 0) { put_int(buf, (int)(pxp_vw_hz(x) + 0.5f), 0); return 1; }   /* POSITION: the peak's frequency in Hz */
-        if (t == PX_BST_VOXWAH && k == 2) { put_int(buf, (int)(x * 12.0f + 0.5f), 1); return 1; }   /* LEVEL in dB */
+        break;
+    case PX_B_DRIVE:
+        if (t == PX_DRV_FUZZFACE && k == 2) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 < 34 ? "SINGLE" : v2 < 67 ? "P90" : "HUMBKR"); return 1; }   /* PICKUP */
+        if (t == PX_DRV_FUZZFACE && k == 4) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 > 50 ? "SILICON" : "GERMAN"); return 1; }   /* TRANSISTOR */
+        if (t == PX_DRV_ACOUSTIC && k == 4) { put_int(buf, (int)((x - 0.5f) * 24.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }   /* LEVEL in dB */
+        break;
+    case PX_B_FILTER:
+        if (t == PX_FLT_VOXWAH && k == 0) { put_int(buf, (int)(pxp_vw_hz(x) + 0.5f), 0); return 1; }   /* POSITION: the peak's frequency in Hz */
+        if (t == PX_FLT_VOXWAH && k == 2) { put_int(buf, (int)(x * 12.0f + 0.5f), 1); return 1; }   /* LEVEL in dB */
         break;
     case PX_B_EQ:
         if (t == PX_EQ_PARAM && k == 1) { put_int(buf, (int)(150.0f * powf(33.0f, x) + 0.5f), 0); return 1; }
@@ -596,11 +614,6 @@ int px_param_text(int b, int t, int k, int v, char *buf)
         if (t == PX_SYN_ORGAN && k == 0) { static const char *const r[] = {"JAZZ", "FULL", "GOSPEL", "CHURCH"}; put_str(buf, r[v >= 75 ? 3 : v >= 50 ? 2 : v >= 25 ? 1 : 0]); return 1; }
         if ((t == PX_SYN_BS_CHOIR || t == PX_SYN_BS_CHOIR_OCT) && k == 0) { static const char *const r[] = {"AH", "OH", "OO", "EH", "EE"}; put_str(buf, r[v * 5 / 101]); return 1; }
         if (t == PX_SYN_BS_PIPE && k == 0) { static const char *const r[] = {"FLUTES", "DIAPASON", "FULL", "MIXTURE"}; put_str(buf, r[v * 4 / 101]); return 1; }
-        break;
-    case PX_B_DELAY:
-        if (k == 0) { put_int(buf, (int)(dly_ms(t, v) + 0.5f), 0); int i = 0; while (buf[i]) i++;
-                      buf[i] = ' '; buf[i + 1] = 'M'; buf[i + 2] = 'S'; buf[i + 3] = 0; return 1; }   /* "450 MS" */
-        if (t == PX_DLY_SPACE && k == 3) { put_str(buf, HEAD_TXT[(int)(x * 6.99f)]); return 1; }
         break;
     }
     return 0;
@@ -623,12 +636,12 @@ static void base_preset(px_preset_t *p)
     blk(p, PX_B_GATE,   1, 0, 40, 20, 0, 0, 0);
     blk(p, PX_B_COMP,   0, PX_CMP_SQUASH, 50, 30, 50, 100, 0);
     blk(p, PX_B_PITCH,  0, PX_PIT_OCTAVER, 70, 50, 0, 0, 40);
-    blk(p, PX_B_SFX,    0, PX_SFX_AUTOWAH, 60, 60, 60, 40, 0);
+    blk(p, PX_B_SFX,    0, PX_SFX_RING, 50, 50, 50, 50, 50);
     blk(p, PX_B_EQ,     0, PX_EQ_5BAND, 50, 50, 50, 50, 50);
     blk(p, PX_B_MOD,    0, PX_MOD_CHORUS, 30, 40, 40, 30, 50);
-    blk(p, PX_B_DELAY,  0, PX_DLY_DIGITAL, 28, 30, 25, 50, 30);
-    blk(p, PX_B_REVERB, 0, PX_REV_HALL, 50, 50, 20, 40, 0);
-    blk(p, PX_B_SYN,    0, PX_SYN_OCT_FUZZ, 50, 70, 40, 30, 50);   /* (v76: LEVEL 50 = 0 dB; 0 was -12 dB, a quiet octave fuzz in every new preset) */
+    blk(p, PX_B_DRIVE,  0, PX_DRV_FUZZFACE, 65, 50, 50, 50, 0);
+    blk(p, PX_B_FILTER, 0, PX_FLT_VOXWAH, 50, 50, 0, 50, 50);
+    blk(p, PX_B_SYN,    0, PX_SYN_ORGAN, 50, 50, 50, 50, 50);
     blk(p, PX_B_BST,    0, PX_BST_RANGEMASTER, 50, 0, 0, 0, 0);
     px_order_default(p->order);
 }
@@ -645,66 +658,66 @@ void px_preset_base(px_preset_t *p) { base_preset(p); }
  * with up to six blocks switched on; lvl is its PRESET LEVEL (the gate block's 3rd setting, 50 = 0 dB, 0.3 dB a step; 0 here means 50) as calibrated, so that every sound
  * plays as loud as the guitar alone at noon (the mean over the five bundled loops):
  *   01..10 clean and boost (RANGEMASTER, EP BOOST, MAXIMIZER, the parked FIXED WAH, ENHANCE)   11..18 pitch (the octaves, WHAMMY, HARMONIZER, DETUNE, POLY SHIFTER)
- *   19..30 synths   31..43 modulation, delays and reverbs   44..51 special effects, SLOW SWELL and the hum filter   52 INIT: a blank to start from */
+ *   19..30 synths   31..43 modulation, drive and fuzz (v99: delays and reverbs removed)   44..51 special effects, SLOW SWELL and the hum filter   52 INIT: a blank to start from */
 typedef struct { const char *name; uint8_t lvl; struct { int8_t b1; uint8_t type, p[5]; } b[6]; } fact_spec;   /* b1: the block + 1 (0: none) */
 #define FB(blk, type, a, b, c, d, e) {(blk) + 1, type, {a, b, c, d, e}}
 static const fact_spec FACT[] = {
     /* 01..10 clean and boost */
-    {"CLEAN HALL",    48, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0), FB(PX_B_REVERB, PX_REV_HALL, 45, 55, 18, 0, 0)}},
-    {"STUDIO CLEAN",  46, {FB(PX_B_COMP, PX_CMP_STUDIO, 40, 35, 50, 55, 0), FB(PX_B_EQ, PX_EQ_PARAM, 52, 45, 58, 45, 55), FB(PX_B_REVERB, PX_REV_ROOM, 30, 55, 14, 0, 0)}},
-    {"TREBLE BOOST",  42, {FB(PX_B_BST, PX_BST_RANGEMASTER, 58, 25, 10, 0, 0), FB(PX_B_DELAY, PX_DLY_ANALOG, 38, 32, 16, 50, 0), FB(PX_B_REVERB, PX_REV_PLATE, 40, 50, 14, 0, 0)}},
-    {"RM FULL BODY",  43, {FB(PX_B_BST, PX_BST_RANGEMASTER, 52, 65, 80, 0, 0), FB(PX_B_MOD, PX_MOD_CHORUS, 22, 40, 30, 0, 0), FB(PX_B_REVERB, PX_REV_HALL, 40, 50, 15, 0, 0)}},
-    {"EP PUSH",       32, {FB(PX_B_BST, PX_BST_EPBOOST, 40, 30, 0, 0, 0), FB(PX_B_MOD, PX_MOD_CHORUS, 28, 45, 35, 0, 0), FB(PX_B_REVERB, PX_REV_SPRING, 45, 50, 18, 50, 0)}},
-    {"EP FAT",        29, {FB(PX_B_BST, PX_BST_EPBOOST, 62, 92, 0, 0, 0), FB(PX_B_DELAY, PX_DLY_TAPE, 36, 32, 18, 50, 25), FB(PX_B_REVERB, PX_REV_HALL, 45, 50, 16, 0, 0)}},
-    {"BBE MAX",       42, {FB(PX_B_BST, PX_BST_MAXIMIZER, 45, 60, 0, 0, 0), FB(PX_B_REVERB, PX_REV_ROOM, 30, 55, 12, 0, 0)}},
-    {"WAH PARKED LO", 39, {FB(PX_B_BST, PX_BST_VOXWAH, 22, 55, 20, 0, 0), FB(PX_B_DELAY, PX_DLY_DIGITAL, 30, 25, 15, 50, 0)}},
-    {"WAH PARKED HI", 35, {FB(PX_B_BST, PX_BST_VOXWAH, 72, 62, 20, 0, 0), FB(PX_B_REVERB, PX_REV_PLATE, 40, 50, 14, 0, 0)}},
-    {"ENHANCED",      38, {FB(PX_B_BST, PX_BST_ENHANCE, 55, 20, 0, 0, 0), FB(PX_B_COMP, PX_CMP_OPTO, 40, 50, 60, 0, 0), FB(PX_B_REVERB, PX_REV_HALL, 40, 55, 14, 0, 0)}},
+    {"CLEAN COMP",    51, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0)}},
+    {"STUDIO CLEAN",  49, {FB(PX_B_COMP, PX_CMP_STUDIO, 40, 35, 50, 55, 0), FB(PX_B_EQ, PX_EQ_PARAM, 52, 45, 58, 45, 55)}},
+    {"TREBLE BOOST",  43, {FB(PX_B_BST, PX_BST_RANGEMASTER, 58, 25, 10, 0, 0)}},
+    {"RM FULL BODY",  47, {FB(PX_B_BST, PX_BST_RANGEMASTER, 52, 65, 80, 0, 0), FB(PX_B_MOD, PX_MOD_CHORUS, 22, 40, 30, 0, 0)}},
+    {"EP PUSH",       36, {FB(PX_B_BST, PX_BST_EPBOOST, 40, 30, 0, 0, 0), FB(PX_B_MOD, PX_MOD_CHORUS, 28, 45, 35, 0, 0)}},
+    {"EP FAT",        29, {FB(PX_B_BST, PX_BST_EPBOOST, 62, 92, 0, 0, 0)}},
+    {"BBE MAX",       46, {FB(PX_B_BST, PX_BST_MAXIMIZER, 45, 60, 0, 0, 0)}},
+    {"WAH PARKED LO", 36, {FB(PX_B_FILTER, PX_FLT_VOXWAH, 22, 55, 20, 0, 0)}},
+    {"WAH PARKED HI", 39, {FB(PX_B_FILTER, PX_FLT_VOXWAH, 72, 62, 20, 0, 0)}},
+    {"ENHANCED",      42, {FB(PX_B_BST, PX_BST_ENHANCE, 55, 20, 0, 0, 0), FB(PX_B_COMP, PX_CMP_OPTO, 40, 50, 60, 0, 0)}},
     /* 11..18 pitch */
-    {"POLY OCTAVES",  52, {FB(PX_B_PITCH, PX_PIT_POLYOCT_HQ, 55, 60, 45, 100, 40), FB(PX_B_REVERB, PX_REV_HALL, 45, 55, 22, 0, 0)}},
-    {"LOWEST OCT",    37, {FB(PX_B_PITCH, PX_PIT_LOWEST_HQ, 55, 70, 0, 100, 0), FB(PX_B_REVERB, PX_REV_ROOM, 28, 50, 12, 0, 0)}},
-    {"WHAMMY +12",    52, {FB(PX_B_PITCH, PX_PIT_WHAMMY, 75, 50, 35, 0, 0), FB(PX_B_DELAY, PX_DLY_DIGITAL, 30, 30, 18, 50, 0)}},
-    {"HARMONY +3RD",  45, {FB(PX_B_PITCH, PX_PIT_HARMONY, 66, 60, 0, 0, 0), FB(PX_B_REVERB, PX_REV_HALL, 40, 55, 15, 0, 0)}},
-    {"HARMONY +5TH",  52, {FB(PX_B_PITCH, PX_PIT_HARMONY, 86, 55, 0, 0, 0), FB(PX_B_DELAY, PX_DLY_ANALOG, 32, 28, 15, 50, 0)}},
-    {"DETUNE",        47, {FB(PX_B_PITCH, PX_PIT_DETUNE, 45, 50, 0, 0, 0), FB(PX_B_REVERB, PX_REV_ROOM, 30, 50, 12, 0, 0)}},
-    {"POLY SHIFT +7", 56, {FB(PX_B_PITCH, PX_PIT_POLYSHIFT, 79, 50, 55, 50, 0), FB(PX_B_REVERB, PX_REV_HALL, 45, 50, 20, 0, 0)}},
-    {"SHIFT -12 PAD", 56, {FB(PX_B_PITCH, PX_PIT_POLYSHIFT, 0, 50, 70, 50, 0), FB(PX_B_MOD, PX_MOD_CHORUS, 22, 40, 30, 0, 0), FB(PX_B_REVERB, PX_REV_SHIMMER, 60, 50, 35, 40, 0)}},
+    {"POLY OCTAVES",  55, {FB(PX_B_PITCH, PX_PIT_POLYOCT_HQ, 55, 60, 45, 100, 40)}},
+    {"LOWEST OCT",    40, {FB(PX_B_PITCH, PX_PIT_LOWEST_HQ, 55, 70, 0, 100, 0)}},
+    {"WHAMMY +12",    49, {FB(PX_B_PITCH, PX_PIT_WHAMMY, 75, 50, 35, 0, 0)}},
+    {"HARMONY +3RD",  48, {FB(PX_B_PITCH, PX_PIT_HARMONY, 66, 60, 0, 0, 0)}},
+    {"HARMONY +5TH",  49, {FB(PX_B_PITCH, PX_PIT_HARMONY, 86, 55, 0, 0, 0)}},
+    {"DETUNE",        50, {FB(PX_B_PITCH, PX_PIT_DETUNE, 45, 50, 0, 0, 0)}},
+    {"POLY SHIFT +7", 60, {FB(PX_B_PITCH, PX_PIT_POLYSHIFT, 79, 50, 55, 50, 0)}},
+    {"SHIFT -12 PAD", 58, {FB(PX_B_PITCH, PX_PIT_POLYSHIFT, 0, 50, 70, 50, 0), FB(PX_B_MOD, PX_MOD_CHORUS, 22, 40, 30, 0, 0)}},
     /* 19..30 synths (the first ten as the synth showcase: docs/presets/synth-showcase.json) */
-    {"SQUARE LEAD",   32, {FB(PX_B_SFX, PX_SFX_SYNTH, 60, 40, 55, 100, 0), FB(PX_B_DELAY, PX_DLY_ANALOG, 45, 35, 25, 50, 0), FB(PX_B_REVERB, PX_REV_PLATE, 40, 50, 20, 0, 0)}},
-    {"JAZZ ORGAN",    32, {FB(PX_B_SYN, PX_SYN_ORGAN, 10, 50, 25, 50, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 50, 0, 0), FB(PX_B_REVERB, PX_REV_ROOM, 30, 50, 15, 0, 0)}},
-    {"STRING PAD",    27, {FB(PX_B_SYN, PX_SYN_BS_STRINGS, 50, 35, 50, 50, 48), FB(PX_B_REVERB, PX_REV_HALL, 60, 50, 30, 0, 0)}},
-    {"CHOIR AAH",     44, {FB(PX_B_SYN, PX_SYN_BS_CHOIR, 5, 40, 55, 50, 48), FB(PX_B_REVERB, PX_REV_CATHEDRAL, 60, 45, 30, 0, 0)}},
-    {"BRASS SECTION", 23, {FB(PX_B_SYN, PX_SYN_BS_BRASS, 50, 50, 40, 40, 50), FB(PX_B_REVERB, PX_REV_PLATE, 35, 50, 18, 0, 0)}},
-    {"PIPE ORGAN",    27, {FB(PX_B_SYN, PX_SYN_BS_PIPE, 40, 30, 50, 50, 50), FB(PX_B_REVERB, PX_REV_CATHEDRAL, 65, 45, 35, 0, 0)}},
-    {"FULL ORGAN",    29, {FB(PX_B_SYN, PX_SYN_ORGAN, 30, 60, 25, 55, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 60, 60, 50, 0, 0), FB(PX_B_REVERB, PX_REV_ROOM, 30, 50, 15, 0, 0)}},
-    {"CHOIR OOH",     32, {FB(PX_B_SYN, PX_SYN_BS_CHOIR, 50, 45, 60, 60, 66), FB(PX_B_REVERB, PX_REV_CATHEDRAL, 60, 45, 30, 0, 0)}},
-    {"SQ FLUTE",      35, {FB(PX_B_SYN, PX_SYN_SQ_FLUTE, 45, 20, 30, 0, 50), FB(PX_B_DELAY, PX_DLY_DIGITAL, 30, 35, 20, 50, 0), FB(PX_B_REVERB, PX_REV_HALL, 45, 50, 25, 0, 0)}},
+    {"SQUARE LEAD",   32, {FB(PX_B_SYN, PX_SYN_SQUARE, 60, 40, 55, 100, 0)}},
+    {"JAZZ ORGAN",    35, {FB(PX_B_SYN, PX_SYN_ORGAN, 10, 50, 25, 50, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 50, 0, 0)}},
+    {"STRING PAD",    29, {FB(PX_B_SYN, PX_SYN_BS_STRINGS, 50, 35, 50, 50, 48)}},
+    {"CHOIR AAH",     46, {FB(PX_B_SYN, PX_SYN_BS_CHOIR, 5, 40, 55, 50, 48)}},
+    {"BRASS SECTION", 27, {FB(PX_B_SYN, PX_SYN_BS_BRASS, 50, 50, 40, 40, 50)}},
+    {"PIPE ORGAN",    29, {FB(PX_B_SYN, PX_SYN_BS_PIPE, 40, 30, 50, 50, 50)}},
+    {"FULL ORGAN",    32, {FB(PX_B_SYN, PX_SYN_ORGAN, 30, 60, 25, 55, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 60, 60, 50, 0, 0)}},
+    {"CHOIR OOH",     35, {FB(PX_B_SYN, PX_SYN_BS_CHOIR, 50, 45, 60, 60, 66)}},
+    {"SQ FLUTE",      35, {FB(PX_B_SYN, PX_SYN_SQ_FLUTE, 45, 20, 30, 0, 50)}},
     {"SQ BASS",       39, {FB(PX_B_SYN, PX_SYN_SQ_BASS, 30, 30, 50, 30, 50)}},
-    {"SQ BRASS",      30, {FB(PX_B_SYN, PX_SYN_SQ_BRASS, 50, 40, 50, 0, 50), FB(PX_B_REVERB, PX_REV_PLATE, 35, 50, 18, 0, 0)}},
-    {"POLY FUZZ",     24, {FB(PX_B_SYN, PX_SYN_OCT_FUZZ, 60, 50, 60, 50, 100), FB(PX_B_REVERB, PX_REV_ROOM, 30, 50, 15, 0, 0)}},
-    /* 31..43 modulation, delays, reverbs */
-    {"CE CHORUS",     46, {FB(PX_B_MOD, PX_MOD_CHORUS, 30, 50, 50, 0, 0), FB(PX_B_REVERB, PX_REV_HALL, 35, 55, 12, 0, 0)}},
-    {"DIMENSION",     48, {FB(PX_B_MOD, PX_MOD_DIMENSION, 40, 60, 0, 0, 0), FB(PX_B_REVERB, PX_REV_ROOM, 30, 50, 10, 0, 0)}},
+    {"SQ BRASS",      33, {FB(PX_B_SYN, PX_SYN_SQ_BRASS, 50, 40, 50, 0, 50)}},
+    {"POLY FUZZ",     27, {FB(PX_B_DRIVE, PX_DRV_OCTFUZZ, 60, 50, 60, 50, 100)}},
+    /* 31..43 modulation, drive and fuzz */
+    {"CE CHORUS",     50, {FB(PX_B_MOD, PX_MOD_CHORUS, 30, 50, 50, 0, 0)}},
+    {"DIMENSION",     52, {FB(PX_B_MOD, PX_MOD_DIMENSION, 40, 60, 0, 0, 0)}},
     {"JET FLANGER",   51, {FB(PX_B_MOD, PX_MOD_FLANGER, 30, 60, 50, 45, 55)}},
-    {"PHASE 90",      47, {FB(PX_B_MOD, PX_MOD_PHASE90, 40, 65, 0, 0, 0), FB(PX_B_REVERB, PX_REV_ROOM, 25, 50, 10, 0, 0)}},
-    {"UNI-VIBE",      45, {FB(PX_B_MOD, PX_MOD_UNIVIBE, 45, 65, 70, 0, 0), FB(PX_B_REVERB, PX_REV_ROOM, 25, 50, 10, 0, 0)}},
-    {"OPTO TREM",     49, {FB(PX_B_MOD, PX_MOD_OPTOTREM, 45, 60, 0, 0, 0), FB(PX_B_REVERB, PX_REV_SPRING, 45, 50, 18, 40, 0)}},
-    {"ROTARY",        48, {FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 55, 0, 0), FB(PX_B_REVERB, PX_REV_ROOM, 25, 50, 12, 0, 0)}},
-    {"SPRING SURF",   50, {FB(PX_B_MOD, PX_MOD_BIASTREM, 42, 55, 50, 0, 0), FB(PX_B_REVERB, PX_REV_SPRING, 55, 50, 35, 60, 0)}},
-    {"SHIMMER PAD",   52, {FB(PX_B_REVERB, PX_REV_SHIMMER, 72, 50, 45, 50, 0), FB(PX_B_DELAY, PX_DLY_DIGITAL, 40, 35, 25, 50, 0)}},
-    {"AMBIENT WASH",  52, {FB(PX_B_REVERB, PX_REV_AMBIENT, 72, 50, 40, 0, 0), FB(PX_B_DELAY, PX_DLY_DIGITAL, 45, 40, 25, 50, 0)}},
-    {"TAPE ECHO",     49, {FB(PX_B_DELAY, PX_DLY_TAPE, 40, 42, 32, 50, 30), FB(PX_B_REVERB, PX_REV_ROOM, 28, 50, 10, 0, 0)}},
-    {"SPACE ECHO",    47, {FB(PX_B_DELAY, PX_DLY_SPACE, 38, 45, 35, 50, 35), FB(PX_B_REVERB, PX_REV_SPRING, 40, 50, 14, 40, 0)}},
-    {"REVERSE",       47, {FB(PX_B_DELAY, PX_DLY_REVERSE, 50, 35, 55, 0, 0), FB(PX_B_REVERB, PX_REV_HALL, 45, 55, 20, 0, 0)}},
+    {"PHASE 90",      50, {FB(PX_B_MOD, PX_MOD_PHASE90, 40, 65, 0, 0, 0)}},
+    {"UNI-VIBE",      49, {FB(PX_B_MOD, PX_MOD_UNIVIBE, 45, 65, 70, 0, 0)}},
+    {"OPTO TREM",     53, {FB(PX_B_MOD, PX_MOD_OPTOTREM, 45, 60, 0, 0, 0)}},
+    {"ROTARY",        51, {FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 55, 0, 0)}},
+    {"SURF TREM",     51, {FB(PX_B_MOD, PX_MOD_BIASTREM, 42, 55, 50, 0, 0)}},
+    {"FUZZ FACE",     48, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 50, 50, 0)}},
+    {"SILICON FUZZ",  53, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 75, 45, 50, 50, 100)}},
+    {"FUZZ + WAH",    48, {FB(PX_B_FILTER, PX_FLT_ENVWAH, 60, 55, 60, 45, 0), FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 50, 50, 0)}},
+    {"ACOUSTIC DRV",  51, {FB(PX_B_DRIVE, PX_DRV_ACOUSTIC, 60, 50, 50, 50, 50)}},
+    {"HAMMOND",       24, {FB(PX_B_SYN, PX_SYN_HAMMOND, 30, 60, 35, 30, 50)}},
     /* 44..51 special effects, SLOW SWELL, the hum filter */
-    {"ENV WAH",       50, {FB(PX_B_COMP, PX_CMP_SQUASH, 40, 40, 50, 100, 0), FB(PX_B_SFX, PX_SFX_AUTOWAH, 60, 55, 60, 45, 0)}},
-    {"LFO WAH",       52, {FB(PX_B_SFX, PX_SFX_LFOWAH, 40, 60, 55, 50, 0), FB(PX_B_DELAY, PX_DLY_ANALOG, 35, 28, 15, 50, 0)}},
-    {"SLICER",        51, {FB(PX_B_SFX, PX_SFX_SLICER, 50, 75, 30, 0, 0), FB(PX_B_REVERB, PX_REV_ROOM, 28, 50, 12, 0, 0)}},
-    {"RING MOD",      46, {FB(PX_B_SFX, PX_SFX_RING, 45, 50, 30, 0, 0), FB(PX_B_REVERB, PX_REV_PLATE, 35, 50, 14, 0, 0)}},
-    {"LO-FI RADIO",   41, {FB(PX_B_SFX, PX_SFX_LOFI, 45, 45, 70, 0, 0), FB(PX_B_REVERB, PX_REV_ROOM, 25, 50, 12, 0, 0)}},
+    {"ENV WAH",       50, {FB(PX_B_COMP, PX_CMP_SQUASH, 40, 40, 50, 100, 0), FB(PX_B_FILTER, PX_FLT_ENVWAH, 60, 55, 60, 45, 0)}},
+    {"LFO WAH",       49, {FB(PX_B_FILTER, PX_FLT_AUTOWAH, 40, 60, 55, 50, 0)}},
+    {"SLICER",        54, {FB(PX_B_SFX, PX_SFX_SLICER, 50, 75, 30, 0, 0)}},
+    {"RING MOD",      50, {FB(PX_B_SFX, PX_SFX_RING, 45, 50, 30, 0, 0)}},
+    {"LO-FI RADIO",   44, {FB(PX_B_SFX, PX_SFX_LOFI, 45, 45, 70, 0, 0)}},
     {"BIT CRUSH",     50, {FB(PX_B_SFX, PX_SFX_CRUSH, 45, 40, 50, 0, 0)}},
-    {"SLOW SWELL",    52, {FB(PX_B_COMP, PX_CMP_SWELL, 55, 50, 50, 0, 0), FB(PX_B_REVERB, PX_REV_HALL, 55, 50, 25, 0, 0)}},
-    {"NOISY ROOM",    48, {FB(PX_B_GATE, PX_GATE_SUPPRESSOR, 67, 20, 100, 0, 0), FB(PX_B_COMP, PX_CMP_STUDIO, 30, 35, 50, 50, 0), FB(PX_B_REVERB, PX_REV_ROOM, 25, 55, 12, 0, 0)}},
+    {"SLOW SWELL",    55, {FB(PX_B_COMP, PX_CMP_SWELL, 55, 50, 50, 0, 0)}},
+    {"NOISY ROOM",    51, {FB(PX_B_GATE, PX_GATE_SUPPRESSOR, 67, 20, 100, 0, 0), FB(PX_B_COMP, PX_CMP_STUDIO, 30, 35, 50, 50, 0)}},
     /* 52 */
     {"INIT",          0, {{0}}},
 };
@@ -729,28 +742,6 @@ void px_preset_factory(px_preset_t *p, int idx)
 }
 
 /* ============================================================ recalc ======= */
-/* reverb (v35). FDN: 8 lines (prime lengths at 44.1 kHz, x the type's size), Hadamard feedback, each line with its own
- * low / high frequency decay (Jot); the first 4 lines move slowly (chorus in the tail: no metallic ringing).
- * Plate: J. Dattorro, "Effect Design Part 1" (JAES 1997), lengths at 29761 Hz. Both: Dattorro's input diffusers. */
-static const int RV_FDN[8] = {1171, 1373, 1601, 1847, 2111, 2393, 2689, 3011};
-static const int RV_DIF[4] = {142, 107, 379, 277};
-static const float RV_DIFG[4] = {0.75f, 0.75f, 0.625f, 0.625f};
-static const int PL_LEN[8] = {672, 4453, 1800, 3720, 908, 4217, 2656, 3163};
-static const int PL_TAP[14] = {266, 2974, 1913, 1996, 1990, 187, 1066, 353, 3627, 1228, 2673, 2111, 335, 121};
-static const uint8_t PL_TU[14] = {10, 10, 11, 12, 6, 7, 8, 6, 6, 7, 8, 10, 11, 12};
-static const float ER_T[4] = {0.11f, 0.31f, 0.57f, 1.0f};
-static const float ER_G[4] = {0.95f, -0.72f, 0.5f, -0.33f};
-typedef struct { float size, pre_ms, er, er_ms, mod, rt0, rt1, hf0, hf1, out; } rv_def;
-static const rv_def RVD[PX_REV_COUNT] = {
-    /* size  pre   ER  ER ms mod (samples at 44.1 kHz)  RT min +range  HF decay ratio  output */
-    {0.30f,  4, 0.70f, 25,  4, 0.3f, 0.9f,  0.15f, 0.60f, 0.502f},   /* ROOM */
-    {0.85f, 18, 0.35f, 60, 20, 1.2f, 2.8f,  0.15f, 0.60f, 0.475f},   /* HALL */
-    {1.35f, 35, 0.25f, 90, 24, 3.0f, 7.0f,  0.12f, 0.55f, 0.393f},   /* CATHEDRAL */
-    {1.0f,   0, 0.0f,   0, 16, 0.6f, 4.4f,  0.0f,  0.0f,  1.478f},   /* PLATE (size: Dattorro's) */
-    {0.40f,  0, 0.0f,   0,  2, 1.5f, 2.5f,  0.10f, 0.40f, 0.279f},   /* SPRING */
-    {1.0f,  25, 0.0f,   0, 20, 2.0f, 6.0f,  0.20f, 0.60f, 0.368f},   /* SHIMMER */
-    {0.55f,  3, 0.50f, 30,  8, 2.5f, 0.0f,  0.30f, 0.50f, 0.468f},   /* GATED */
-    {1.35f, 30, 0.0f,   0, 28, 6.0f, 14.0f, 0.10f, 0.50f, 0.368f}};  /* AMBIENT */
 static const uint16_t SLICE_PAT[8] = {0xAAAA, 0xCCCC, 0xF0F0, 0xB6B6, 0x9249, 0xEEEE, 0xDB6D, 0x8888};
 
 static void triode_reset(px_engine *e)
@@ -1004,12 +995,12 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     case PX_BST_RANGEMASTER: d[1] = 0; d[2] = 0; break;                        /* VOLUME 50 = unity, single coil, treble booster */
     case PX_BST_EPBOOST: d[0] = 0; break;                                      /* GAIN 0 = unity */
     case PX_BST_ENHANCE: d[1] = 0; break;                                      /* LOUDER 0 = unity */
-    case PX_BST_VOXWAH: d[2] = 0; break;                                       /* LEVEL 0 = the guitar's loudness */
-    case PX_BST_FUZZFACE: d[0] = 65; d[4] = 0; break;                          /* FUZZ, VOLUME 50, P90, BIAS 50, germanium */
     case PX_BST_ACOUSTIC: d[0] = 55; d[1] = 40; d[3] = 0; break;               /* LOW CUT about 70 Hz, DEQUACK 40, BODY flat, NOTCH off, LEVEL 0 dB */
     case PX_BST_SIGNATURE: d[0] = 60; d[1] = 55; d[2] = 25; d[3] = 30; break;  /* BODY, FOCUS, RICHNESS, PUNCH, LEVEL 0 dB */
     }
-    if (blk == PX_B_SFX && type == PX_SFX_ACOUSTIC) d[0] = 60;                 /* DRIVE: breaking up */
+    if (blk == PX_B_FILTER && type == PX_FLT_VOXWAH) d[2] = 0;                 /* LEVEL 0 = the guitar's loudness */
+    if (blk == PX_B_DRIVE && type == PX_DRV_FUZZFACE) { d[0] = 65; d[4] = 0; } /* FUZZ, VOLUME 50, P90, BIAS 50, germanium */
+    if (blk == PX_B_DRIVE && type == PX_DRV_ACOUSTIC) d[0] = 60;               /* DRIVE: breaking up */
     if (blk == PX_B_SYN) switch (type) {                                       /* the waveform-following synths */
     case PX_SYN_ORGAN: d[0] = 10; d[2] = 25; break;                            /* JAZZ, SUSTAIN low: the picks still shape it */
     case PX_SYN_BS_STRINGS: case PX_SYN_BS_CHOIR:
@@ -1163,68 +1154,78 @@ static void rc_bst(px_engine *e)
     case PX_BST_ENHANCE: pxe_set(&e->enh, (float)q[0], (float)q[1]); break;   /* BETTER, LOUDER; the filter state is kept on a knob move (the mixes glide over 10 ms) */
     case PX_BST_ACOUSTIC: ap_set(&e->ap, e->sr, q); break;   /* LOW CUT, DEQUACK, BODY, NOTCH, LEVEL */
     case PX_BST_SIGNATURE: signature_set(&e->signature, e->sr, q); break;
-    case PX_BST_FUZZFACE: pxp_ff_set(&e->ff, (float)q[0], (float)q[1], (float)q[2], (float)q[3], (float)q[4]); break;   /* FUZZ, VOLUME, PICKUP, BIAS, TRANSISTOR (a new transistor, bias or pickup: the operating point again) */
-    default: pxp_vw_set(&e->vw, (float)q[0], (float)q[1], (float)q[2]); break;   /* VOX FIXED WAH: POSITION, PEAK, LEVEL */
+    default: break;                                    /* reserved ids (v99: FIXED WAH in FILTER, FUZZ FACE in DRIVE) */
     }
 }
-static void rc_sfx(px_engine *e)
+/* the SPECIAL FX family's sounds, on a state of their own (v99: the SPECIAL FX block's, FILTER's wahs, SYNTH's SQUARE SYNTH). t: the SFX type id */
+static void fx_set(px_fxs *s, float sr, int t, const uint8_t *q)
 {
-    const px_preset_t *p = &e->cur;
-    float sr = e->sr;
-    const uint8_t *q = p->p[PX_B_SFX];
-    int t = p->type[PX_B_SFX] % PX_SFX_COUNT;
     switch (t) {
     case PX_SFX_AUTOWAH:                               /* envelope filter (Mu-Tron style) */
-        e->sfx_c = 1.0f + f01(q[0]) * 15.0f;           /* sensitivity */
-        e->sfx_qd = 1.0f - f01(q[1]) * 0.85f;
-        e->sfx_d = 800.0f + f01(q[2]) * 2700.0f;       /* range */
-        e->sfx_a = onepole_k(sr, 0.008f);
-        e->sfx_b = onepole_k(sr, 0.05f + f01(q[3]) * 0.45f);
+        s->c = 1.0f + f01(q[0]) * 15.0f;           /* sensitivity */
+        s->qd = 1.0f - f01(q[1]) * 0.85f;
+        s->d = 800.0f + f01(q[2]) * 2700.0f;       /* range */
+        s->a = onepole_k(sr, 0.008f);
+        s->b = onepole_k(sr, 0.05f + f01(q[3]) * 0.45f);
         break;
     case PX_SFX_LFOWAH:
-        e->sfx_inc = (0.1f + f01(q[0]) * f01(q[0]) * 7.9f) / sr;
-        e->sfx_c = f01(q[1]);
-        e->sfx_qd = 1.0f - f01(q[2]) * 0.85f;
-        e->sfx_d = f01(q[3]);
+        s->inc = (0.1f + f01(q[0]) * f01(q[0]) * 7.9f) / sr;
+        s->c = f01(q[1]);
+        s->qd = 1.0f - f01(q[2]) * 0.85f;
+        s->d = f01(q[3]);
         break;
     case PX_SFX_RING:
-        e->sfx_inc = 20.0f * powf(100.0f, f01(q[0])) / sr;
-        e->sfx_mix = f01(q[1]);
-        e->sfx_c = f01(q[2]) * 0.5f;
-        e->sfx_d = 1.3f / sr;                          /* wobble LFO */
+        s->inc = 20.0f * powf(100.0f, f01(q[0])) / sr;
+        s->mix = f01(q[1]);
+        s->c = f01(q[2]) * 0.5f;
+        s->d = 1.3f / sr;                          /* wobble LFO */
         break;
-    case PX_SFX_CRUSH: {
-        int bits = 16 - (int)(f01(q[0]) * 14.0f + 0.5f);
-        e->crush_q = powf(2.0f, (float)(bits - 1));
-        e->crush_k = 1 + (int)(f01(q[1]) * 39.0f + 0.5f);
-        e->sfx_mix = f01(q[2]);
-    } break;
     case PX_SFX_SLICER:
-        e->sfx_inc = (2.0f + f01(q[0]) * 14.0f) / (16.0f * sr);
-        e->sfx_c = f01(q[1]);
-        e->sfx_pat = SLICE_PAT[(int)(f01(q[2]) * 7.99f)];
-        e->sfx_a = onepole_k(sr, 0.002f);
+        s->inc = (2.0f + f01(q[0]) * 14.0f) / (16.0f * sr);
+        s->c = f01(q[1]);
+        s->pat = SLICE_PAT[(int)(f01(q[2]) * 7.99f)];
+        s->a = onepole_k(sr, 0.002f);
         break;
     case PX_SFX_LOFI:
-        bq_highpass(&e->sfx_f1, sr, 350.0f + f01(q[0]) * 250.0f, 0.7f);
-        bq_lowpass(&e->sfx_f2, sr, 1500.0f + f01(q[0]) * 2500.0f, 1.4f);
-        e->sfx_c = 1.0f + f01(q[1]) * 8.0f;
-        e->sfx_mix = f01(q[2]);
+        bq_highpass(&s->f1, sr, 350.0f + f01(q[0]) * 250.0f, 0.7f);
+        bq_lowpass(&s->f2, sr, 1500.0f + f01(q[0]) * 2500.0f, 1.4f);
+        s->c = 1.0f + f01(q[1]) * 8.0f;
+        s->mix = f01(q[2]);
         break;
-    case PX_SFX_ACOUSTIC: ad_set(&e->ad, sr, q); break;   /* v76: DRIVE, BLEND, PIEZO, TONE, LEVEL */
     default:                                           /* square synth: square + sub through a swept low-pass */
-        bq_lowpass(&e->sfx_f1, sr, 700.0f, 0.7f);
-        e->sfx_c = f01(q[0]);
-        e->sfx_qd = 1.0f - f01(q[1]) * 0.85f;
-        e->sfx_d = f01(q[2]);
-        e->sfx_mix = f01(q[3]);
-        e->sfx_a = onepole_k(sr, 0.002f);
-        e->sfx_b = onepole_k(sr, 0.15f);
-        if (e->sfx_ff == 0.0f) e->sfx_ff = 1.0f;
+        bq_lowpass(&s->f1, sr, 700.0f, 0.7f);
+        s->c = f01(q[0]);
+        s->qd = 1.0f - f01(q[1]) * 0.85f;
+        s->d = f01(q[2]);
+        s->mix = f01(q[3]);
+        s->a = onepole_k(sr, 0.002f);
+        s->b = onepole_k(sr, 0.15f);
+        if (s->ff == 0.0f) s->ff = 1.0f;
         break;
     }
 }
 
+static void rc_sfx(px_engine *e)
+{
+    const uint8_t *q = e->cur.p[PX_B_SFX];
+    const int t = e->cur.type[PX_B_SFX] % PX_SFX_COUNT;
+    if (t == PX_SFX_CRUSH) {
+        int bits = 16 - (int)(f01(q[0]) * 14.0f + 0.5f);
+        e->crush_q = powf(2.0f, (float)(bits - 1));
+        e->crush_k = 1 + (int)(f01(q[1]) * 39.0f + 0.5f);
+        e->sfx.mix = f01(q[2]);
+    } else if (!px_type_retired(PX_B_SFX, t)) fx_set(&e->sfx, e->sr, t, q);
+}
+/* v99 FILTER: FIXED WAH (the circuit, px_pedals.h), ENVELOPE WAH and AUTO WAH (the SFX wahs, on their own state) */
+static void rc_flt(px_engine *e)
+{
+    const uint8_t *q = e->cur.p[PX_B_FILTER];
+    switch (e->cur.type[PX_B_FILTER] % PX_FLT_COUNT) {
+    case PX_FLT_ENVWAH: fx_set(&e->flt, e->sr, PX_SFX_AUTOWAH, q); break;
+    case PX_FLT_AUTOWAH: fx_set(&e->flt, e->sr, PX_SFX_LFOWAH, q); break;
+    default: pxp_vw_set(&e->vw, (float)q[0], (float)q[1], (float)q[2]); break;   /* POSITION, PEAK, LEVEL */
+    }
+}
 /* POLY OCT FUZZ's clipper: the Fuzz Face voicing (FUZZ_FACE) with FUZZ 0..1, TONE and LEVEL at noon. The same
  * arithmetic as the v66 drive setup for that row, so the sound is unchanged. */
 static void fuzz_setup(px_drive_state *state, float sr, int os, float fuzz)
@@ -1393,164 +1394,40 @@ static void rc_mod(px_engine *e)
     }
 }
 
-static void rc_delay(px_engine *e)
+/* ---- v99 DRIVE / FUZZ: FUZZ FACE (the circuit, px_pedals.h), POLY OCT FUZZ (the octave bank into the Fuzz Face clipper), ACOUSTIC DRIVE ---- */
+static void ofz_reset(px_engine *e)
 {
-    const px_preset_t *p = &e->cur;
-    float sr = e->sr * 0.5f;                           /* v40: the line's rate (half rate, as the stock delays): ticks */
-    const float lpmax = 0.45f * sr;                    /* (the filters in the loop stay below its Nyquist) */
-    const uint8_t *q = p->p[PX_B_DELAY];
-    int t = p->type[PX_B_DELAY] % PX_DLY_COUNT;
-    float len = dly_ms(t, q[0]) * 0.001f * sr;
-    if (len > (float)(PX_DLY_N - 600)) len = (float)(PX_DLY_N - 600);
-    if (e->dly_len < 1.0f || e->dly_type != t) { e->dly_len = len; e->rev_cnt = 0; e->rev_start = e->dly_w; }
-    e->dly_type = t;
-    e->dly_tgt = len;
-    e->dly_fb = f01(q[1]) * 0.95f;
-    e->dly_satn = 1.0f;
-    e->dly_mix = f01(q[2]);
-    e->dly_wow = 0.0f; e->dly_flut = 0.0f; e->dly_sat = 0.0f; e->dly_q = 0.0f; e->dly_mod = 0.0f;
-    e->dly_inc = 0.7f / sr; e->dly_inc2 = 8.0f / sr;
-    float tone = f01(q[3]), lp;
-    /* (depths in ticks: half the samples they were at the full rate, the same times) */
+    memset(&e->ofz.erb, 0, sizeof e->ofz.erb);
+    memset(e->ofz.os, 0, sizeof e->ofz.os);
+    bq_reset(&e->ofz.fuzz.hp);
+    bq_reset(&e->ofz.fuzz.lp);
+    bq_reset(&e->ofz.fuzz.t1);
+    e->ofz.fuzz.dcs = e->ofz.lp = 0.0f;
+}
+static void rc_drv(px_engine *e)
+{
+    const uint8_t *q = e->cur.p[PX_B_DRIVE];
+    const float sr = e->sr;
+    const int t = e->cur.type[PX_B_DRIVE] % PX_DRV_COUNT;
+    if (t != e->ofz.type) { if (t == PX_DRV_OCTFUZZ) ofz_reset(e); e->ofz.type = t; }
     switch (t) {
-    case PX_DLY_DIGITAL: case PX_DLY_DUAL:
-        lp = 3000.0f + tone * 13000.0f;
-        bq_lowpass(&e->dly_lp, sr, lp < lpmax ? lp : lpmax, 0.7f); bq_highpass(&e->dly_hp, sr, 40.0f, 0.7f); break;
-    case PX_DLY_ANALOG:                                /* bucket brigade: dark repeats that saturate */
-        bq_lowpass(&e->dly_lp, sr, 1500.0f + tone * 2000.0f, 0.7f); bq_highpass(&e->dly_hp, sr, 80.0f, 0.7f);
-        e->dly_sat = 1.0f; e->dly_mod = 0.75f; break;
-    case PX_DLY_MEMORY:                                /* analog with modulated repeats */
-        bq_lowpass(&e->dly_lp, sr, 2800.0f, 0.7f); bq_highpass(&e->dly_hp, sr, 80.0f, 0.7f);
-        e->dly_sat = 1.0f; e->dly_inc = (0.5f + f01(q[3]) * 4.5f) / sr; e->dly_mod = 1.0f + f01(q[4]) * 0.004f * sr; break;
-    case PX_DLY_TAPE:                                  /* tape echo: wow 0.7 Hz + flutter 8 Hz */
-        bq_lowpass(&e->dly_lp, sr, 4000.0f + tone * 4000.0f, 0.7f); bq_highpass(&e->dly_hp, sr, 120.0f, 0.7f);
-        e->dly_sat = 2.0f; e->dly_wow = 0.5f + f01(q[4]) * (len * 0.004f + 3.0f); e->dly_flut = f01(q[4]) * 1.5f; break;
-    case PX_DLY_SPACE: {                               /* 3 playback heads 1:2:3 */
-        static const uint8_t HM[7] = {1, 2, 4, 3, 6, 5, 7};
-        int h = HM[(int)(tone * 6.99f)], nh = (h & 1) + ((h >> 1) & 1) + ((h >> 2) & 1);
-        e->dly_heads = h; e->dly_hn = 1.0f / sqrtf((float)nh); e->dly_hf = 1.0f / (float)nh;
-        bq_lowpass(&e->dly_lp, sr, 4500.0f, 0.7f); bq_highpass(&e->dly_hp, sr, 150.0f, 0.7f);
-        e->dly_sat = 2.0f; e->dly_wow = 0.5f + f01(q[4]) * (len * 0.003f + 2.5f); e->dly_flut = f01(q[4]) * 1.25f;
+    case PX_DRV_OCTFUZZ: {                             /* DOWN, UP, FUZZ, TONE, LEVEL */
+        const float a = f01(q[0]), b = f01(q[1]), d = f01(q[3]), f = f01(q[4]);
+        erb_prepare(e);
+        fuzz_setup(&e->ofz.fuzz, sr, PX_OVERSAMPLE, f01(q[2]));   /* Fuzz Face at noon LEVEL */
+        e->ofz.lvl[0] = octave_up_level(b, 1);
+        e->ofz.lvl[1] = octave_down_level(a, 1);
+        e->ofz.tone = d - 0.5f;
+        e->ofz.lpk = onepole_k(sr, 1.0f / (2.0f * PI_F * 1500.0f));
+        /* v66: LEVEL 0..100 as the owner asked: 0 silent, rising as the square to 0 dB at noon, then up to +6 dB */
+        e->ofz.out = f < 0.5f ? 4.0f * f * f : db2lin(syn_fuzz_level_db(f));
     } break;
-    case PX_DLY_REVERSE:
-        bq_lowpass(&e->dly_lp, sr, 9000.0f < lpmax ? 9000.0f : lpmax, 0.7f); bq_highpass(&e->dly_hp, sr, 60.0f, 0.7f);
-        e->rev_xf = 1.0f / (0.01f * sr); break;
-    default:                                           /* lo-fi: few bits, narrow band, wobbly */
-        bq_lowpass(&e->dly_lp, sr, 4000.0f - tone * 2000.0f, 0.9f); bq_highpass(&e->dly_hp, sr, 300.0f, 0.7f);
-        e->dly_q = powf(2.0f, 11.0f - tone * 6.0f); e->dly_wow = 2.0f + tone * 4.0f; e->dly_inc = 0.5f / sr; e->dly_sat = 1.5f; break;
-    }
-    if (e->dly_sat > 0.0f) {                           /* saturating loop: tops out at 1.08 = self-oscillation, like the real units */
-        e->dly_sat = 1.0f + e->dly_sat * 0.5f;         /* drive into the loop clipper */
-        e->dly_satn = 1.0f / e->dly_sat;
-        float f = f01(q[1]);
-        e->dly_fb = f < 0.85f ? f * 0.95f : 0.8075f + (f - 0.85f) * 1.817f;
+    case PX_DRV_ACOUSTIC: ad_set(&e->ad, sr, q); break;   /* v76: DRIVE, BLEND, PIEZO, TONE, LEVEL */
+    default: pxp_ff_set(&e->ff, (float)q[0], (float)q[1], (float)q[2], (float)q[3], (float)q[4]); break;   /* FUZZ, VOLUME, PICKUP, BIAS, TRANSISTOR */
     }
 }
 
-/* the reverb's memory, laid out for type t (only when the type changes: the lines are cleared) */
-static void rv_layout(px_engine *e, int t, float srs)
-{
-    const rv_def *v = &RVD[t];
-    int n[13];
-    float f = 1.0f;
-    e->rv_alg = t == PX_REV_PLATE;
-    for (int pass = 0; pass < 2; pass++) {
-        float k = e->rv_alg ? srs * f * (44100.0f / 29761.0f) : srs * f * v->size;
-        float kd = srs * f * (44100.0f / 29761.0f) * (e->rv_alg ? 1.0f : (v->size < 1.0f ? 0.4f + 0.6f * v->size : 1.0f));
-        int pre = (int)(v->pre_ms * 0.001f * 44100.0f * srs) + 1, span = (int)(v->er_ms * 0.001f * 44100.0f * srs);
-        e->rv_pd = pre;
-        e->rv_ner = v->er > 0.0f ? 4 : 0;
-        for (int j = 0; j < 4; j++) { e->rv_ert[j] = pre + (int)(ER_T[j] * (float)span); e->rv_erg[j] = ER_G[j] * v->er; }
-        n[0] = pre + span + 2;
-        for (int i = 0; i < 4; i++) { n[1 + i] = (int)((float)RV_DIF[i] * kd) + 1; e->rv_dg[i] = RV_DIFG[i]; }
-        e->rv_mdep = (e->rv_alg ? 16.0f * (44100.0f / 29761.0f) : v->mod) * srs;
-        int ext = (int)(2.0f * e->rv_mdep) + 3;          /* room for the modulation and the interpolation */
-        for (int i = 0; i < 8; i++) {
-            float d = (float)(e->rv_alg ? PL_LEN[i] : RV_FDN[i]) * k;
-            int mod = e->rv_alg ? (i == 0 || i == 4) : i < 4;
-            e->rv_d[5 + i] = d;
-            n[5 + i] = (int)d + (mod ? ext : 0);
-        }
-        int tot = 0;
-        for (int u = 0; u < 13; u++) tot += n[u] + 1;
-        if (tot <= PX_RV_M) break;
-        f = (float)PX_RV_M / (float)tot * 0.98f;           /* (above 44.1 kHz only) shorter lines */
-    }
-    int b = 0;
-    for (int u = 0; u < 13; u++) { e->rv_b[u] = b; e->rv_n[u] = n[u]; b += n[u] + 1; }   /* a unit lives n + 1 slots */
-    for (int j = 0; j < 14; j++) {
-        int tp = (int)((float)PL_TAP[j] * srs * (44100.0f / 29761.0f));
-        e->rv_tap[j] = tp < n[PL_TU[j]] ? tp : n[PL_TU[j]] - 1;
-    }
-    memset(e->rv_m, 0, sizeof e->rv_m);
-    for (int i = 0; i < 8; i++) e->rv_s[i] = 0.0f;
-    e->rv_fl = e->rv_fr = 0.0f;
-    e->rv_inc1 = (e->rv_alg ? 1.0f : 0.53f) / (srs * 44100.0f);
-    e->rv_inc2 = 0.79f / (srs * 44100.0f);
-    e->rv_lay = t + 1;
-}
-#ifndef SHIM_K
-#define SHIM_K 0.8f                                    /* shimmer: octave fed back (v35: about as much as v34) */
-#endif
-static void rc_reverb(px_engine *e)
-{
-    const px_preset_t *p = &e->cur;
-    float sr = e->sr;
-    const uint8_t *q = p->p[PX_B_REVERB];
-    int t = p->type[PX_B_REVERB] % PX_REV_COUNT;
-    const rv_def *v = &RVD[t];
-    float d = f01(q[0]), tone = f01(q[1]);
-    e->rv_shim = 0.0f; e->rv_gate = 0; e->sp_on = 0;
-    if (t == PX_REV_SPRING) { e->sp_on = 1; e->sp_a = 0.5f + f01(q[3]) * 0.25f; }
-    if (t == PX_REV_SHIMMER) e->rv_shim = f01(q[3]) * SHIM_K;
-    if (t == PX_REV_GATED) { e->rv_gate = 1; e->rv_hold = (0.15f + d * 0.45f) * sr; e->rv_gate_rel = onepole_k(sr, 0.02f); }
-    e->rv_sr = sr * 0.5f;                              /* the tank runs at half rate (tails need no more than 11 kHz) */
-    if (e->rv_lay != t + 1) rv_layout(e, t, e->rv_sr / 44100.0f);
-    float rt = v->rt0 + d * v->rt1;
-    sr = e->rv_sr;
-    if (e->rv_alg) {                                   /* plate: 4 decay gains per trip round the tank */
-        float loop = 0.0f;
-        for (int i = 0; i < 8; i++) loop += e->rv_d[5 + i];
-        loop += e->rv_mdep * 2.0f;
-        e->rv_dec = powf(10.0f, -3.0f * loop / (4.0f * rt * sr));
-        float dd = e->rv_dec + 0.15f;
-        e->rv_dd2 = dd < 0.25f ? 0.25f : (dd > 0.5f ? 0.5f : dd);
-        e->rv_damp = 0.05f + (1.0f - tone) * 0.3f;
-        e->rv_bw = 0.9995f;
-    } else {                                           /* FDN: decay time per line at low frequencies and at 4 kHz */
-        float rth = rt * (v->hf0 + v->hf1 * tone), c = cosf(2.0f * PI_F * 4000.0f / sr);
-        for (int i = 0; i < 8; i++) {
-            float L = e->rv_d[5 + i] + (i < 4 ? e->rv_mdep : 0.0f);
-            float g = powf(10.0f, -3.0f * L / (rt * sr)), r = powf(10.0f, -3.0f * L / (rth * sr)) / g;
-            /* one pole g (1 - p) / (1 - p z^-1): |H(4 kHz)| / H(0) = r  ->  (1-r^2) p^2 - 2 (1 - r^2 c) p + (1-r^2) = 0 */
-            float r2 = r * r, A = 1.0f - r2, B = 1.0f - r2 * c, pl = 0.0f;
-            if (A > 1e-6f) pl = (B - sqrtf(B * B - A * A)) / A;
-            e->rv_p[i] = pl;
-            e->rv_g[i] = g * (1.0f - pl);
-        }
-    }
-    e->rv_in = 0.25f;
-    e->rv_out = v->out;
-    e->rv_mix = f01(q[2]);
-    /* v40: the low cut after the tank runs at its rate (the stock reverbs' post too); TONE stays at the full rate */
-    bq_highpass(&e->rv_hp, sr, t == PX_REV_SPRING ? 120.0f : 50.0f, 0.7f);
-    sr = e->sr;
-    if (t == PX_REV_SPRING) bq_lowpass(&e->rv_tone, sr, 2500.0f + tone * 2500.0f, 0.8f);
-    else bq_lowpass(&e->rv_tone, sr, 3000.0f + tone * 9000.0f, 0.7f);
-    e->sh_k = onepole_k(sr, 1.0f / (2.0f * PI_F * 5000.0f));
-    e->sh_hk = onepole_k(sr, 1.0f / (2.0f * PI_F * 300.0f));
-}
-
-
-/* ---- SYN: the SYNTH block (Synth2). Only POLY OCT FUZZ runs; every other legacy type is a tombstone (docs/research/synth2/SYNTH2-PLAN.md) ---- */
-static void syn_fuzz_reset(px_engine *e)
-{
-    memset(e->syn_fuzz_os, 0, sizeof e->syn_fuzz_os);
-    bq_reset(&e->syn_fuzz.hp);
-    bq_reset(&e->syn_fuzz.lp);
-    bq_reset(&e->syn_fuzz.t1);
-    e->syn_fuzz.dcs = e->syn_lp = 0.0f;
-}
+/* ---- SYN: the SYNTH block ---- */
 static void rc_syn(px_engine *e)
 {
     const px_preset_t *p = &e->cur;
@@ -1559,7 +1436,7 @@ static void rc_syn(px_engine *e)
     const int t = p->type[PX_B_SYN];
     float a = f01(q[0]), b = f01(q[1]), d = f01(q[3]), f = f01(q[4]);
     if (t != e->syn_type) {                            /* new instrument: start from a quiet state */
-        if (t == PX_SYN_OCT_FUZZ || t == PX_SYN_ORGAN || t == PX_SYN_HAMMOND) { memset(&e->erb_syn, 0, sizeof e->erb_syn); syn_fuzz_reset(e); }
+        if (t == PX_SYN_ORGAN || t == PX_SYN_HAMMOND) { memset(&e->erb_syn, 0, sizeof e->erb_syn); e->syn_lp = 0.0f; }
         if (px_syn_bs(t)) bs_reset(e);
         if (t == PX_SYN_ORGAN || t == PX_SYN_HAMMOND) e->org_since = 1 << 20;   /* (the first pick counts) */
         e->syn_type = t;
@@ -1604,16 +1481,8 @@ static void rc_syn(px_engine *e)
         e->syn_out = 2.0f * (f < 0.5f ? 4.0f * f * f : db2lin(12.0f * (f - 0.5f)));   /* +6 dB: the owner found it quiet on 990 */
         return;
     }
-    e->syn_lvl[0] = e->syn_lvl[1] = e->syn_lvl[2] = 0.0f; e->syn_out = 1.0f;
-    e->syn_lpk = opk(sr, 3000.0f);
-    erb_prepare(e);
-    fuzz_setup(&e->syn_fuzz, sr, PX_OVERSAMPLE, f01(q[2]));   /* Fuzz Face at noon LEVEL */
-    e->syn_lvl[0] = octave_up_level(b, 1);
-    e->syn_lvl[1] = octave_down_level(a, 1);
-    e->syn_fuzz_tone = d - 0.5f;
-    e->syn_lpk = onepole_k(sr, 1.0f / (2.0f * PI_F * 1500.0f));
-    /* v66: LEVEL 0..100 as the owner asked: 0 silent, rising as the square to 0 dB at noon, then up to +6 dB */
-    e->syn_out = f < 0.5f ? 4.0f * f * f : db2lin(syn_fuzz_level_db(f));
+    if (t == PX_SYN_SQUARE) fx_set(&e->sqs, sr, PX_SFX_SYNTH, q);   /* v99: SWEEP, RESO, SUB, MIX */
+    (void)a; (void)b;
 }
 
 /* ORGAN over a block: the bank's drawbars (the percussion restarts the 2 2/3' on a pick), then the organ's hold: the
@@ -1680,14 +1549,14 @@ static void px_recalc(px_engine *e)
     (void)osr;                                         /* (v38: the half-band filters have fixed coefficients) */
     rc_eq(e);
     rc_mod(e);
-    if (!e->spill[0]) rc_delay(e);                      /* v75: a tail playing out keeps the settings it had */
-    if (!e->spill[1]) rc_reverb(e);
+    rc_drv(e);
+    rc_flt(e);
     rc_syn(e);
     /* v36: each type's level at noon, measured (px_trim.h): switching a block on keeps the loudness */
     const px_preset_t *p = &e->cur;
-    static const float *const DB[PX_NBLK] = {0, CMP_DB, PIT_DB, SYN_DB, SFX_DB, 0, MOD_DB, DLY_DB, REV_DB, 0};   /* (BST: the circuits set their own level) */
+    static const float *const DB[PX_NBLK] = {0, CMP_DB, PIT_DB, SYN_DB, SFX_DB, 0, MOD_DB, DRV_DB, FLT_DB, 0};   /* (BST: the circuits set their own level) */
     static const uint8_t NT[PX_NBLK] = {1, PX_CMP_COUNT, PX_PIT_COUNT, PX_SYN_COUNT, PX_SFX_COUNT, 1,
-                                        PX_MOD_COUNT, PX_DLY_COUNT, PX_REV_COUNT, 1};
+                                        PX_MOD_COUNT, PX_DRV_COUNT, PX_FLT_COUNT, 1};
     for (int b = 0; b < PX_NBLK; b++) {
         const int type = b == PX_B_COMP ? cmp_type(p->type[b]) : p->type[b] % NT[b];
         e->btr[b] = DB[b] ? powf(10.0f, DB[b][type] * 0.05f) : 1.0f;
@@ -1726,26 +1595,12 @@ void px_engine_globals(px_engine *e, const px_global_t *g)
 /* Return the PRE / BOOST models to rest. */
 static void bst_reset(px_engine *e)
 {
-    pxe_init(&e->enh, e->sr); pxp_rm_init(&e->rm, e->sr); pxp_ep_init(&e->ep, e->sr); pxp_bbe_init(&e->bbe, e->sr); pxp_vw_init(&e->vw, e->sr); pxp_ff_init(&e->ff, e->sr, 0); memset(&e->ap, 0, sizeof e->ap);
+    pxe_init(&e->enh, e->sr); pxp_rm_init(&e->rm, e->sr); pxp_ep_init(&e->ep, e->sr); pxp_bbe_init(&e->bbe, e->sr); memset(&e->ap, 0, sizeof e->ap);
     memset(&e->signature, 0, sizeof e->signature);
 }
-/* v75: tails. A delay or reverb that was running and is now off (the user switched it, or the new preset has it off) plays out for a few seconds instead of
- * stopping, if the global TAILS setting is on: its input is muted, its settings stay as they were, and the block ends after the time (px_tick). A block
- * that is on in the new state is not spilling. was_on / was_type: the old state of the delay (0) and the reverb (1); p: the new preset. */
-static void px_spill_plan(px_engine *e, const px_preset_t *p, const uint8_t *was_on, const uint8_t *was_type, int full)
-{
-    for (int L = 0; L < 2; L++) {
-        const int b = L ? PX_B_REVERB : PX_B_DELAY;
-        if (p->on[b]) {
-            if (e->spill[L]) { e->spill[L] = 0; if (!full) { if (L) rc_reverb(e); else rc_delay(e); } }   /* back to the preset's own settings (px_recalc does it for a full set) */
-            continue;
-        }
-        if (e->glob.tails && was_on[L] && e->run.on[b] && e->bf[b] > 0.0f && !e->spill[L]) {
-            e->spill[L] = (int16_t)((L ? 6.0f : 3.0f) * e->sr / 64.0f);
-            e->sp_type[L] = was_type[L];
-        }
-    }
-}
+/* v99: DRIVE's and FILTER's circuits to rest */
+static void drv_reset(px_engine *e) { pxp_ff_init(&e->ff, e->sr, 0); memset(&e->ad, 0, sizeof e->ad); }
+static void flt_reset(px_engine *e) { pxp_vw_init(&e->vw, e->sr); memset(&e->flt, 0, sizeof e->flt); }
 void px_engine_init(px_engine *e, float sr)
 {
     memset(e, 0, sizeof(*e));
@@ -1756,23 +1611,21 @@ void px_engine_init(px_engine *e, float sr)
       for (int i = 0; i < 6; ++i) e->hum_c[i] = 2.0f * cosf(2.0f * PI_F * f[i] / sr); }
 
     e->oct_ff = 1.0f; e->oct_ff2 = 1.0f;
-    e->dly_type = -1;
-    e->syn_type = -1;
+    e->syn_type = -1; e->ofz.type = -1;
     px_global_default(&e->glob); e->g_lim_g = 1.0f;
-    bst_reset(e);
+    bst_reset(e); drv_reset(e); flt_reset(e);
     px_preset_t p; px_preset_factory(&p, 0);
     px_engine_set(e, &p);
 }
-static void wl_clear(px_engine *e);
 void px_engine_set(px_engine *e, const px_preset_t *p)
 {
     e->shed = 0;                                       /* v75: a new preset: nothing shed */
     memset(e->pfs, 0, sizeof e->pfs);
-    { const uint8_t wo[2] = {e->run.on[PX_B_DELAY], e->run.on[PX_B_REVERB]}, wt[2] = {e->run.type[PX_B_DELAY], e->run.type[PX_B_REVERB]}; px_spill_plan(e, p, wo, wt, 1); }
     if (p->valve_on && e->triode.mix == 0.0f) triode_reset(e);
     e->triode.mix = p->valve_on ? 1.0f : 0.0f;
-    if (e->cur.type[PX_B_SFX] != p->type[PX_B_SFX] || e->cur.on[PX_B_SFX] != p->on[PX_B_SFX]) memset(&e->ad, 0, sizeof e->ad);   /* v76: ACOUSTIC DRIVE: no old state */
     if (e->cur.type[PX_B_BST] != p->type[PX_B_BST] || e->cur.on[PX_B_BST] != p->on[PX_B_BST]) bst_reset(e);   /* a different pedal, or on/off: no old state */
+    if (e->cur.type[PX_B_DRIVE] != p->type[PX_B_DRIVE] || e->cur.on[PX_B_DRIVE] != p->on[PX_B_DRIVE]) drv_reset(e);
+    if (e->cur.type[PX_B_FILTER] != p->type[PX_B_FILTER] || e->cur.on[PX_B_FILTER] != p->on[PX_B_FILTER]) flt_reset(e);
     e->cur = *p;
     if (px_order_valid(p->order)) for (int i = 0; i < PX_NBLK; i++) e->ord[i] = p->order[i];
     else px_order_default(e->ord);
@@ -1781,9 +1634,6 @@ void px_engine_set(px_engine *e, const px_preset_t *p)
         lowest_pitch_reset(e);
     if (e->cur.type[PX_B_PITCH] == PX_PIT_POLYSHIFT) ps_reset(e);   /* a new preset: the bank from silence */
     e->run = e->cur;                                   /* v38: nothing gliding, nothing fading */
-    for (int L = 0; L < 2; L++) if (e->spill[L]) { const int b = L ? PX_B_REVERB : PX_B_DELAY; e->run.on[b] = 1; e->run.type[b] = e->sp_type[L]; }   /* v75: the tails play on */
-    e->rv_spill_dry = e->spill[1] > 0;
-    wl_clear(e);                                       /* v39: the lanes start empty (the output fades in) */
     e->gl_left = 0;
     for (int b = 0; b < PX_NBLK; b++) { e->bf[b] = e->bfa[b] = e->run.on[b] ? 1.0f : 0.0f; e->bfd[b] = 0; }
 }
@@ -1798,14 +1648,12 @@ static const uint32_t GL_F[] = {
     GLF_(cmp_make), GLF_(cmp_mix), GLF_(cmp_k), GLF_(triode.drive), GLF_(triode.level),
     GLF_(oct_dry), GLF_(oct_s1), GLF_(oct_s2), GLF_(oct_up), GLF_(ps_dry), GLF_(ps_lvl[0]), GLF_(ps_lvl[1]), GLF_(erb_pitch_range),
     GLF_(psh.mix), GLF_(psh.gain),
-    GLF_(sfx_mix), GLF_(sfx_c), GLF_(sfx_d),
+    GLF_(sfx.mix), GLF_(sfx.c), GLF_(sfx.d), GLF_(flt.c), GLF_(flt.d), GLF_(sqs.mix), GLF_(sqs.c), GLF_(sqs.d),
     GLF_(bs.w[0]), GLF_(bs.w[2]),
-    GLF_(syn_out), GLF_(syn_lvl[0]), GLF_(syn_lvl[1]), GLF_(syn_lvl[2]),
-    GLF_(syn_fuzz.gain), GLF_(syn_fuzz_tone),
+    GLF_(syn_out), GLF_(ofz.out), GLF_(ofz.lvl[0]), GLF_(ofz.lvl[1]),
+    GLF_(ofz.fuzz.gain), GLF_(ofz.tone),
     GLF_(mod_mix), GLF_(mod_depth), GLF_(mod_fb), GLF_(mod_base), GLF_(mod_sweep), GLF_(mod_shape), GLF_(ph_lo),
     GLF_(ph_hi), GLF_(rot_bal),
-    GLF_(dly_mix), GLF_(dly_fb),
-    GLF_(rv_mix), GLF_(rv_out), GLF_(rv_shim),
     GLF_(patch_g),
 };
 #undef GLF_
@@ -1844,7 +1692,6 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
     if (px_order_valid(p->order)) for (int i = 0; i < PX_NBLK; i++) e->ord[i] = p->order[i];
     for (int b = 0; b < PX_NBLK; b++)                  /* v75: a shed block that is switched or given another type is the user's again */
         if (old.on[b] != p->on[b] || old.type[b] != p->type[b]) e->shed &= (uint16_t)~(1u << b);
-    { const uint8_t wo[2] = {old.on[PX_B_DELAY], old.on[PX_B_REVERB]}, wt[2] = {e->run.type[PX_B_DELAY], e->run.type[PX_B_REVERB]}; px_spill_plan(e, p, wo, wt, 0); }   /* v75: a delay or reverb switched off plays out; one switched on is the user's again */
     for (int b = 0; b < PX_NBLK; b++) {
         if (!memcmp(old.p[b], p->p[b], PX_NPAR)) continue;
         switch (b) {
@@ -1854,8 +1701,8 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
         case PX_B_BST: rc_bst(e); break;
         case PX_B_EQ: rc_eq(e); break;
         case PX_B_MOD: rc_mod(e); break;
-        case PX_B_DELAY: if (!e->spill[0]) rc_delay(e); break;
-        case PX_B_REVERB: if (!e->spill[1]) rc_reverb(e); break;
+        case PX_B_DRIVE: rc_drv(e); break;
+        case PX_B_FILTER: rc_flt(e); break;
         default: rc_syn(e); break;
         }
     }
@@ -1870,22 +1717,20 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
     e->gl_left = any ? PX_GLIDE_TICKS : 0;
     if (!any) for (int i = 0; i < GL_N; i++) *GLP(e, i) = e->gl_t[i];
     for (int b = 0; b < PX_NBLK; b++) {                /* blocks switched on or off (or shed): they fade */
-        const int pon = (p->on[b] && !(e->shed >> b & 1)) || (b == PX_B_DELAY && e->spill[0]) || (b == PX_B_REVERB && e->spill[1]);
+        const int pon = (p->on[b] && !(e->shed >> b & 1));
         if (pon && (e->bfd[b] < 0 || !e->run.on[b] || e->bf[b] < 1.0f)) e->bfd[b] = 1;
         else if (!pon && e->run.on[b]) e->bfd[b] = -1;
     }
     for (int b = 0; b < PX_NBLK; b++) {                /* run: cur, the blocks still fading out kept on */
-        uint8_t on = (uint8_t)((p->on[b] && !(e->shed >> b & 1)) || e->bfd[b] < 0 || (b == PX_B_DELAY && e->spill[0]) || (b == PX_B_REVERB && e->spill[1]));
+        uint8_t on = (uint8_t)((p->on[b] && !(e->shed >> b & 1)) || e->bfd[b] < 0);
         if (on && !e->run.on[b]) {
             e->bf[b] = e->bfa[b] = 0.0f;
             if (b == PX_B_PITCH && (p->type[b] == PX_PIT_POLYOCT_HQ || p->type[b] == PX_PIT_POG_HQ))
                 memset(&e->erb_pitch, 0, sizeof e->erb_pitch);
             if (b == PX_B_PITCH && p->type[b] == PX_PIT_LOWEST_HQ) lowest_pitch_reset(e);
             if (b == PX_B_PITCH && p->type[b] == PX_PIT_POLYSHIFT) ps_reset(e);
-            if (b == PX_B_SYN && (p->type[b] == PX_SYN_OCT_FUZZ || p->type[b] == PX_SYN_ORGAN)) {
-                memset(&e->erb_syn, 0, sizeof e->erb_syn);
-                syn_fuzz_reset(e);
-            }
+            if (b == PX_B_SYN && p->type[b] == PX_SYN_ORGAN) { memset(&e->erb_syn, 0, sizeof e->erb_syn); e->syn_lp = 0.0f; }
+            if (b == PX_B_DRIVE && p->type[b] == PX_DRV_OCTFUZZ) ofz_reset(e);
             if (b == PX_B_SYN && px_syn_bs(p->type[b])) {
                 bs_reset(e);
                 bs_setup(e, p->type[b], p->p[b]);
@@ -1900,7 +1745,6 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
     e->run.valve_drive = p->valve_drive;
     e->run.valve_level = p->valve_level;
     e->run.patch_volume = p->patch_volume;
-    for (int L = 0; L < 2; L++) if (e->spill[L]) e->run.type[L ? PX_B_REVERB : PX_B_DELAY] = e->sp_type[L];   /* v75: a tail keeps the type it had */
 }
 /* ---- v75: load shedding ---- */
 int px_engine_heaviest(const px_engine *e)
@@ -1908,7 +1752,6 @@ int px_engine_heaviest(const px_engine *e)
     int best = -1; float bv = 0.5f;
     for (int b = 0; b < PX_NBLK; b++) {
         if (b == PX_B_GATE || !e->run.on[b] || (e->shed >> b & 1) || e->bf[b] < 1.0f) continue;
-        if (e->wl_on && (b == PX_B_DELAY || b == PX_B_REVERB)) continue;
         if (e->pfs[b] > bv) { bv = e->pfs[b]; best = b; }
     }
     return best;
@@ -1933,12 +1776,6 @@ static void px_tick(px_engine *e)
         for (int i = 0; i < GL_N; i++) { float *v = GLP(e, i); *v += (e->gl_t[i] - *v) * k; }
         if (--e->gl_left == 0) for (int i = 0; i < GL_N; i++) *GLP(e, i) = e->gl_t[i];
     }
-    for (int L = 0; L < 2; L++)                        /* v75: a tail's time is up: the block goes off for good, and takes the settings of the preset again */
-        if (e->spill[L] > 0 && --e->spill[L] == 0) {
-            const int b = L ? PX_B_REVERB : PX_B_DELAY;
-            if (L) rc_reverb(e); else rc_delay(e);
-            if (!e->cur.on[b]) e->bfd[b] = -1;
-        }
     for (int b = 0; b < PX_NBLK; b++) {
         e->bfa[b] = e->bf[b];
         if (!e->bfd[b]) continue;
@@ -1957,12 +1794,6 @@ static inline float rd_fracf(const float *buf, int mask, float pos)   /* pos in 
     int i = (int)pos; float fr = pos - (float)i;
     return buf[i] + (buf[(i + 1) & mask] - buf[i]) * fr;
 }
-static inline float rd_frac(const int16_t *buf, int mask, float pos)   /* pos in [0, mask+1) */
-{
-    int i = (int)pos; float fr = pos - (float)i;
-    const float a = (float)buf[i];
-    return (a + ((float)buf[(i + 1) & mask] - a) * fr) * (1.0f / PX_RG_Q);
-}
 static inline float hermite(float y0, float y1, float y2, float y3, float f)   /* 4-point cubic between y1 and y2 */
 {
     float c1 = 0.5f * (y2 - y0), c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2), c2 = y0 - y1 + c1 - c3;
@@ -1974,137 +1805,11 @@ static inline float rd_herm(const int16_t *buf, int mask, float pos)
     return hermite((float)buf[(i - 1) & mask], (float)buf[i & mask], (float)buf[(i + 1) & mask], (float)buf[(i + 2) & mask], f)
          * (1.0f / PX_RG_Q);
 }
-/* 16-bit memories: values are rounded (exact decay times); once a tail is down near the last bits, they are cut
- * towards zero instead, so the loop dies out instead of holding a tiny pattern for ever (limit cycle) */
-#define DL_Q 16384.0f                                  /* delay memory: 16 bits, +-2.0 */
-static inline int16_t dl_q(float v, float rq)
-{
-    v = v * DL_Q + (v >= 0.0f ? rq : -rq);
-    if (v > 32767.0f) v = 32767.0f; else if (v < -32767.0f) v = -32767.0f;
-    return (int16_t)v;
-}
-static inline float dly_read(const int16_t *buf, int i, float f)   /* between i and i + 1 (i in 0..N-1) */
-{   /* v98: buf[i .. i + 3] are line samples i - 1 .. i + 2, the guard samples taking the place of the wrap */
-    return hermite((float)buf[i], (float)buf[i + 1], (float)buf[i + 2], (float)buf[i + 3], f) * (1.0f / DL_Q);
-}
-static inline void dly_write(int16_t *buf, int w, int16_t v)
-{
-    buf[w + 1] = v;
-    if (w == PX_DLY_N - 1) buf[0] = v;
-    else if (w < 2) buf[PX_DLY_N + 1 + w] = v;
-}
 static inline float mod_tap(const px_engine *e, float d)
 {
     float pos = (float)e->mod_w - d;
     if (pos < 0.0f) pos += 2048.0f;
     return rd_herm(e->mod_buf, 2047, pos);
-}
-/* ---- reverb (v35) ----
- * One 16-bit ring for every line: the write pointer turns once per tick, unit u writes at (ptr + base u) and what it
- * wrote k ticks ago is at (ptr + base u + k). The tank works in the ring's units (x RV_Q): no scaling per access. */
-#define RV_Q 16384.0f                                  /* reverb memory: 16 bits, +-2.0 */
-#define RV_MASK (PX_RV_M - 1)
-#define RV_RD(u, k) ((float)m[(p + b[u] + (k)) & RV_MASK])
-static inline int16_t rv_q(float v, float rq)          /* rq: 0.5 = rounded, 0 = cut towards zero */
-{
-    union { float f; uint32_t u; } a, r;
-    a.f = v; r.f = rq; r.u |= a.u & 0x80000000u;        /* rq with v's sign */
-    v += r.f;
-    v = v > 32767.0f ? 32767.0f : v;
-    v = v < -32767.0f ? -32767.0f : v;
-    return (int16_t)v;
-}
-#define RV_WR(u, v) (m[(p + b[u]) & RV_MASK] = rv_q((v), rq))
-static inline float rv_lin(const int16_t *m, int at, float k)      /* fractional read, k ticks back from `at` */
-{
-    int ki = (int)k; float f = k - (float)ki;
-    float a = (float)m[(at + ki) & RV_MASK];
-    return a + ((float)m[(at + ki + 1) & RV_MASK] - a) * f;
-}
-/* pre-delay, early reflections, Dattorro's 4 input diffusers */
-PX_AINL static inline float rv_front(px_engine *e, int16_t *m, int p, const int *b, float rq, float in, float *er)
-{
-    RV_WR(0, in);
-    float r = 0.0f;
-    for (int j = 0; j < e->rv_ner; j++) r += e->rv_erg[j] * RV_RD(0, e->rv_ert[j]);
-    *er = r;
-    float d = RV_RD(0, e->rv_pd);
-    if (e->rv_alg) { e->rv_s[0] += e->rv_bw * (d - e->rv_s[0]); d = e->rv_s[0]; }
-    float t, w;                                        /* gains 0.75, 0.75, 0.625, 0.625 */
-    t = RV_RD(1, e->rv_n[1]); w = d - 0.75f * t;  RV_WR(1, w); d = t + 0.75f * w;
-    t = RV_RD(2, e->rv_n[2]); w = d - 0.75f * t;  RV_WR(2, w); d = t + 0.75f * w;
-    t = RV_RD(3, e->rv_n[3]); w = d - 0.625f * t; RV_WR(3, w); d = t + 0.625f * w;
-    t = RV_RD(4, e->rv_n[4]); w = d - 0.625f * t; RV_WR(4, w); d = t + 0.625f * w;
-    return d;
-}
-PX_INL static inline float rv_fdn(px_engine *e, float in)
-{
-    int16_t *m = e->rv_m; const int p = e->rv_ptr, *b = e->rv_b; const float rq = e->rv_rq;
-    float er, d = rv_front(e, m, p, b, rq, in * RV_Q, &er), y[8];
-    e->rv_ph1 = wrap1(e->rv_ph1 + e->rv_inc1);
-    e->rv_ph2 = wrap1(e->rv_ph2 + e->rv_inc2);
-    float md = e->rv_mdep;
-    y[0] = rv_lin(m, p + b[5], e->rv_d[5] + md * (1.0f + lfo_sin(e->rv_ph1)));
-    y[1] = rv_lin(m, p + b[6], e->rv_d[6] + md * (1.0f + lfo_sin(wrap1(e->rv_ph1 + 0.25f))));
-    y[2] = rv_lin(m, p + b[7], e->rv_d[7] + md * (1.0f + lfo_sin(e->rv_ph2)));
-    y[3] = rv_lin(m, p + b[8], e->rv_d[8] + md * (1.0f + lfo_sin(wrap1(e->rv_ph2 + 0.25f))));
-    y[4] = RV_RD(9, e->rv_n[9]); y[5] = RV_RD(10, e->rv_n[10]); y[6] = RV_RD(11, e->rv_n[11]); y[7] = RV_RD(12, e->rv_n[12]);
-    float o = (y[0] - y[1] + y[2] - y[3] + y[4] - y[5] + y[6] - y[7]) * 0.35355339f;
-    float *s = e->rv_s;
-    for (int i = 0; i < 8; i++) s[i] = e->rv_g[i] * y[i] + e->rv_p[i] * s[i];   /* decay + damping per line */
-    float a0 = s[0] + s[1], a1 = s[0] - s[1], a2 = s[2] + s[3], a3 = s[2] - s[3];    /* Hadamard 8 */
-    float a4 = s[4] + s[5], a5 = s[4] - s[5], a6 = s[6] + s[7], a7 = s[6] - s[7];
-    float b0 = a0 + a2, b1 = a1 + a3, b2 = a0 - a2, b3 = a1 - a3;
-    float b4 = a4 + a6, b5 = a5 + a7, b6 = a4 - a6, b7 = a5 - a7;
-    const float h = 0.35355339f;
-    RV_WR(5, (b0 + b4) * h + d);  RV_WR(6, (b1 + b5) * h - d);
-    RV_WR(7, (b2 + b6) * h + d);  RV_WR(8, (b3 + b7) * h - d);
-    RV_WR(9, (b0 - b4) * h + d);  RV_WR(10, (b1 - b5) * h - d);
-    RV_WR(11, (b2 - b6) * h + d); RV_WR(12, (b3 - b7) * h - d);
-    return (o + er) * (1.0f / RV_Q);
-}
-PX_INL static inline float rv_plate(px_engine *e, float in)
-{
-    int16_t *m = e->rv_m; const int p = e->rv_ptr, *b = e->rv_b; const float rq = e->rv_rq;
-    float er, d = rv_front(e, m, p, b, rq, in * RV_Q, &er);
-    e->rv_ph1 = wrap1(e->rv_ph1 + e->rv_inc1);
-    float md = e->rv_mdep, dec = e->rv_dec, dm = e->rv_damp, g2 = e->rv_dd2, t, w;
-    /* left half of the tank: modulated all-pass (-0.7), delay, damping, decay, all-pass, delay, decay */
-    t = rv_lin(m, p + b[5], e->rv_d[5] + md * (1.0f + lfo_sin(e->rv_ph1)));
-    w = d + e->rv_fr + 0.7f * t; RV_WR(5, w);
-    float l = t - 0.7f * w;
-    t = RV_RD(6, e->rv_n[6]); RV_WR(6, l);
-    e->rv_s[1] = t + (e->rv_s[1] - t) * dm;
-    t = RV_RD(7, e->rv_n[7]); w = e->rv_s[1] * dec - g2 * t; RV_WR(7, w);
-    l = t + g2 * w;
-    t = RV_RD(8, e->rv_n[8]); RV_WR(8, l);
-    float lend = t * dec;
-    /* right half */
-    t = rv_lin(m, p + b[9], e->rv_d[9] + md * (1.0f + lfo_sin(wrap1(e->rv_ph1 + 0.25f))));
-    w = d + e->rv_fl + 0.7f * t; RV_WR(9, w);
-    float r = t - 0.7f * w;
-    t = RV_RD(10, e->rv_n[10]); RV_WR(10, r);
-    e->rv_s[2] = t + (e->rv_s[2] - t) * dm;
-    t = RV_RD(11, e->rv_n[11]); w = e->rv_s[2] * dec - g2 * t; RV_WR(11, w);
-    r = t + g2 * w;
-    t = RV_RD(12, e->rv_n[12]); RV_WR(12, r);
-    e->rv_fl = lend; e->rv_fr = t * dec;
-    /* output: Dattorro's left and right taps, summed */
-    const int *tp = e->rv_tap;
-    float o = RV_RD(10, tp[0]) + RV_RD(10, tp[1]) - RV_RD(11, tp[2]) + RV_RD(12, tp[3]) - RV_RD(6, tp[4]) - RV_RD(7, tp[5]) - RV_RD(8, tp[6])
-            + RV_RD(6, tp[7]) + RV_RD(6, tp[8]) - RV_RD(7, tp[9]) + RV_RD(8, tp[10]) - RV_RD(10, tp[11]) - RV_RD(11, tp[12]) - RV_RD(12, tp[13]);
-    return o * (0.3f / RV_Q);
-}
-static inline float ps_voice(const int16_t *buf, int w, float *ph, float inc, float W)
-{                                                      /* plain 2-tap shifter (shimmer: smeared anyway) */
-    float a = *ph + inc;
-    a = wrap1(a);
-    *ph = a;
-    float b = a + 0.5f; if (b >= 1.0f) b -= 1.0f;
-    float pa = (float)w - (3.0f + a * W); if (pa < 0.0f) pa += (float)PX_PS_N;
-    float pb = (float)w - (3.0f + b * W); if (pb < 0.0f) pb += (float)PX_PS_N;
-    float s = lfo_sin(a * 0.5f), g = s * s;            /* sin^2 / cos^2 crossfade: sums to 1 */
-    return rd_frac(buf, PX_PS_N - 1, pa) * g + rd_frac(buf, PX_PS_N - 1, pb) * (1.0f - g);
 }
 #define PS_OFFMAX 512                                  /* one period of low E */
 #if !PX_RUNS
@@ -2480,57 +2185,68 @@ static __attribute__((noinline)) void comp_run(px_engine *e, int swell, float *x
 }
 #endif
 
-#include "px_dlyrv.h"                          /* v98: the delay and reverb loops over a block */
-/* ---- v39: the wet lanes (px_dsp.h). [lane][buffer][frame]: 2 KB of RAM ---- */
-static float px_wl[2][2][PX_WL_N] PX_LO(px_wl);
-static void wl_clear(px_engine *e)
+/* one sample of the SPECIAL FX family's sound t (an SFX type id) on state s (v99: SPECIAL FX, FILTER's wahs, SYNTH's SQUARE SYNTH; not BITCRUSHER) */
+PX_AINL static inline float fx_tick(px_fxs *s, float sr, int ty, float x)
 {
-    e->wl_b = 0;
-    for (int L = 0; L < 2; L++) {
-        e->wl_rd[L] = e->wl_p[L] = 0;
-        for (int b = 0; b < 2; b++) { e->wl_n[L][b] = 0; e->wl_w[L][b] = 0; }
-    }
-}
-void px_wet_mode(px_engine *e, int on, int lag)
-{
-    wl_clear(e);
-    e->wl_late = 0;
-    e->wl_on = (uint8_t)(on != 0);
-    e->wl_dlag = on ? (float)lag : 0.0f;
-}
-void px_wet_swap(px_engine *e)
-{
-    const int b = e->wl_b ^ 1;                         /* the buffer made wet meanwhile: the chain's now */
-    e->wl_b = (uint8_t)b;
-    for (int L = 0; L < 2; L++) {
-        e->wl_rd[L] = e->wl_w[L][b] ? e->wl_n[L][b] : 0;
-        e->wl_w[L][b] = 0; e->wl_n[L][b] = 0; e->wl_p[L] = 0;
-    }
-}
-int px_wet_run(px_engine *e, uint32_t deadline, volatile const uint8_t *stop)
-{
-    const int b = e->wl_b ^ 1;                         /* the sends of the block before */
-    for (int L = 0; L < 2; L++) {
-        const int n = e->wl_n[L][b];
-        if (!n || e->wl_w[L][b]) continue;
-        const uint32_t t0 = px_clock ? px_clock() : 0u;
-        float *bw = px_wl[L][b];
-        const int dly_t = e->run.type[PX_B_DELAY] % PX_DLY_COUNT;
-        for (int o = 0; o < n; o += 16) {
-            if ((stop && *stop) || (deadline && px_clock && (int32_t)(px_clock() - deadline) > 0)) {
-                e->wl_n[L][b] = (uint16_t)o;           /* the rest: silence (the lines miss it too) */
-                e->wl_w[L][b] = 1;
-                e->wl_late++;
-                if (px_clock) e->wl_pf[L] += px_clock() - t0;
-                return 0;
-            }
-            const int m = n - o < 16 ? n - o : 16;
-            if (L) rv_block(e, bw + o, bw + o, m); else dly_block(e, bw + o, bw + o, m, dly_t);
+    switch (ty) {
+    case PX_SFX_AUTOWAH: case PX_SFX_LFOWAH: {
+        float t;
+        if (ty == PX_SFX_AUTOWAH) {
+            float a = px_abs(x);
+            s->env += (a - s->env) * (a > s->env ? s->a : s->b);
+            t = s->env * s->c; if (t > 1.0f) t = 1.0f;
+            t = 250.0f + t * t * s->d;
+        } else {
+            s->ph = wrap1(s->ph + s->inc);
+            t = s->d + s->c * 0.5f * lfo_sin(s->ph);
+            if (t < 0.0f) t = 0.0f;
+            if (t > 1.0f) t = 1.0f;
+            t = 350.0f + t * t * 1900.0f;
         }
-        e->wl_w[L][b] = 1;
-        if (px_clock) e->wl_pf[L] += px_clock() - t0;
+        float f = 2.0f * PI_F * t / sr;
+        float hp = x - s->lo - s->qd * s->bp;
+        s->bp += f * hp; s->lo += f * s->bp;
+        x = s->bp * 1.6f + s->lo * 0.15f;
+    } break;
+    case PX_SFX_RING: {
+        s->ph2 = wrap1(s->ph2 + s->d);
+        s->ph = wrap1(s->ph + s->inc * (1.0f + s->c * lfo_sin(s->ph2)));
+        float c = sin_hq(s->ph);
+        x = x * (1.0f - s->mix) + x * c * s->mix * 1.4f;
+    } break;
+    case PX_SFX_SLICER: {
+        s->ph = wrap1(s->ph + s->inc);
+        int step = (int)(s->ph * 16.0f) & 15;
+        float tg = ((s->pat >> (15 - step)) & 1) ? 1.0f : 1.0f - s->c;
+        s->g += (tg - s->g) * s->a;
+        if (s->g < 1e-6f) s->g = 0.0f;
+        x *= s->g;
+    } break;
+    case PX_SFX_LOFI: {
+        float y = bq_run(&s->f2, bq_run(&s->f1, x));
+        y = px_tanh(y * s->c) * (1.5f / (1.0f + s->c * 0.2f));
+        x = x + (y - x) * s->mix;
+    } break;
+    default: {                                 /* square synth */
+        float a = px_abs(x);
+        s->env += (a - s->env) * (a > s->env ? s->a : s->b);
+        float b = bq_run(&s->f1, x), v;
+        {
+            const float h = s->env * 0.1f;
+            if (s->prev <= 0.0f && b > h) {
+                s->prev = 1.0f; s->ff = -s->ff;
+            } else if (s->prev > 0.0f && b < -h) s->prev = -1.0f;
+            const float sq = s->prev * s->env, sub = s->ff * s->env;
+            v = sq + sub * s->d;
+        }
+        float t = s->env * (2.0f + s->c * 30.0f); if (t > 1.0f) t = 1.0f;
+        float f = 2.0f * PI_F * (120.0f + t * t * (300.0f + s->c * 3500.0f)) / sr;
+        float hp = v - s->lo - s->qd * s->bp;
+        s->bp += f * hp; s->lo += f * s->bp;
+        x = x * (1.0f - s->mix) + s->lo * 2.0f * s->mix;
+    } break;
     }
-    return 1;
+    return x;
 }
 
 /* OpenPocket Synth: one pass over the chain, block by block (part: PX_PART_ALL only). */
@@ -2544,7 +2260,8 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     const int sfx_t = p->type[PX_B_SFX] % PX_SFX_COUNT;
     const int mod_t = p->type[PX_B_MOD] % PX_MOD_COUNT;
     const int bst_t = p->type[PX_B_BST] % PX_BST_COUNT;
-    const int dly_t = p->type[PX_B_DELAY] % PX_DLY_COUNT;
+    const int drv_t = p->type[PX_B_DRIVE] % PX_DRV_COUNT;
+    const int flt_t = p->type[PX_B_FILTER] % PX_FLT_COUNT;
     const int syn_t = p->type[PX_B_SYN];               /* (a retired or unknown type is not run: px_syn_runs) */
     /* the blocks to run, in this preset's order (GATE always: it carries the anti-denormal offset) */
     uint8_t st[PX_NBLK];
@@ -2585,63 +2302,19 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         const int fading = p->on[sblk] && (fa < 1.0f || fz < 1.0f);   /* (GATE runs off too: not a fade) */
         float dryb[PX_MAX_BLOCK];
         if (fading) for (int k = 0; k < n; k++) dryb[k] = xb[k];
-        if (sblk == PX_B_DELAY || sblk == PX_B_REVERB) {   /* v38: over the block, each type's own loop */
-            if (p->on[sblk]) {
-                const int L = sblk == PX_B_REVERB, sp = e->spill[L] > 0;   /* v75: a tail playing out: nothing is sent in, the dry stays whole */
-                float dry = 1.0f, dry_step = 0.0f;
-                if (L) {
-                    const float live_dry = 1.0f - 0.4f * e->rv_mix;
-                    dry = e->rv_spill_dry ? 1.0f : live_dry;
-                    if (sp != e->rv_spill_dry) {
-                        const float target = sp ? 1.0f : live_dry;
-                        dry_step = (target - dry) / (float)n;
-                        e->rv_spill_dry = (uint8_t)sp;
-                    }
-                }
-                if (e->wl_on && e->wl_p[L] + n <= PX_WL_N) {   /* v39: the lane: the send in, two blocks old wet out */
-                    float *bw = px_wl[L][e->wl_b] + e->wl_p[L];
-                    const int rd = (int)e->wl_rd[L] - (int)e->wl_p[L];
-                    for (int k = 0; k < n; k++) {
-                        const float x = xb[k], w = k < rd ? bw[k] : 0.0f;
-                        bw[k] = sp ? 0.0f : x;
-                        xb[k] = x * dry + w;
-                        dry += dry_step;
-                    }
-                    e->wl_p[L] = (uint16_t)(e->wl_p[L] + n);
-                    e->wl_n[L][e->wl_b] = e->wl_p[L];
-                } else {
-                    float *const wb = px_wb[L];           /* (the lanes off: one core runs the whole chain) */
-                    float zb[PX_MAX_BLOCK];
-                    if (sp) for (int k = 0; k < n; k++) zb[k] = 0.0f;
-                    const float *const src = sp ? zb : xb;
-                    if (L) {
-                        rv_block(e, src, wb, n);
-                        for (int k = 0; k < n; k++) {
-                            xb[k] = xb[k] * dry + wb[k];
-                            dry += dry_step;
-                        }
-                    } else {
-                        dly_block(e, src, wb, n, dly_t);
-                        for (int k = 0; k < n; k++) xb[k] = xb[k] + wb[k];
-                    }
-                }
-            }
-            for (int k = 0; k < n; k++) xb[k] *= strim;
-            goto faded;
-        }
         /* v40.4: the blocks that run over the block pass by pass (above); the others sample by sample, below */
         if (sblk == PX_B_SYN && (syn_t == PX_SYN_ORGAN || syn_t == PX_SYN_HAMMOND)) { organ_run(e, xb, n, strim); goto faded; }
         if (sblk == PX_B_SYN && px_syn_bs(syn_t)) { bs_run(e, syn_t, xb, n, strim); goto faded; }
-        if (sblk == PX_B_SYN && syn_t == PX_SYN_OCT_FUZZ) {
+        if (sblk == PX_B_DRIVE && drv_t == PX_DRV_OCTFUZZ) {   /* v99 (was SYNTH): the octaves on its own bank, the Fuzz Face clipper, tone, level */
             for (int k = 0; k < n; ++k) {
                 const float x = xb[k];
-                xb[k] = x + erb_octaves(e, &e->erb_syn, x, e->syn_lvl[0], e->syn_lvl[1], ERB_FULL);
+                xb[k] = x + erb_octaves(e, &e->ofz.erb, x, e->ofz.lvl[0], e->ofz.lvl[1], ERB_FULL);
             }
-            drive_buffer(&e->syn_fuzz, e->syn_fuzz_os, xb, n, PX_OVERSAMPLE);
+            drive_buffer(&e->ofz.fuzz, e->ofz.os, xb, n, PX_OVERSAMPLE);
             for (int k = 0; k < n; ++k) {
                 const float x = xb[k];
-                e->syn_lp += e->syn_lpk * (x - e->syn_lp);
-                xb[k] = (x + e->syn_fuzz_tone * (x - e->syn_lp)) * e->syn_out * strim;
+                e->ofz.lp += e->ofz.lpk * (x - e->ofz.lp);
+                xb[k] = (x + e->ofz.tone * (x - e->ofz.lp)) * e->ofz.out * strim;
             }
             goto faded;
         }
@@ -2741,74 +2414,25 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         case PX_B_SFX:
             /* ---- special fx ---- */
             if (p->on[PX_B_SFX]) {
-                switch (sfx_t) {
-                case PX_SFX_AUTOWAH: case PX_SFX_LFOWAH: {
-                    float t;
-                    if (sfx_t == PX_SFX_AUTOWAH) {
-                        float a = px_abs(x);
-                        e->sfx_env += (a - e->sfx_env) * (a > e->sfx_env ? e->sfx_a : e->sfx_b);
-                        t = e->sfx_env * e->sfx_c; if (t > 1.0f) t = 1.0f;
-                        t = 250.0f + t * t * e->sfx_d;
-                    } else {
-                        e->sfx_ph = wrap1(e->sfx_ph + e->sfx_inc);
-                        t = e->sfx_d + e->sfx_c * 0.5f * lfo_sin(e->sfx_ph);
-                        if (t < 0.0f) t = 0.0f;
-                        if (t > 1.0f) t = 1.0f;
-                        t = 350.0f + t * t * 1900.0f;
-                    }
-                    float f = 2.0f * PI_F * t / sr;
-                    float hp = x - e->sfx_lo - e->sfx_qd * e->sfx_bp;
-                    e->sfx_bp += f * hp; e->sfx_lo += f * e->sfx_bp;
-                    x = e->sfx_bp * 1.6f + e->sfx_lo * 0.15f;
-                } break;
-                case PX_SFX_RING: {
-                    e->sfx_ph2 = wrap1(e->sfx_ph2 + e->sfx_d);
-                    e->sfx_ph = wrap1(e->sfx_ph + e->sfx_inc * (1.0f + e->sfx_c * lfo_sin(e->sfx_ph2)));
-                    float c = sin_hq(e->sfx_ph);
-                    x = x * (1.0f - e->sfx_mix) + x * c * e->sfx_mix * 1.4f;
-                } break;
-                case PX_SFX_CRUSH:
+                if (sfx_t == PX_SFX_CRUSH) {
                     if (++e->crush_n >= e->crush_k) {
                         float v = x * e->crush_q;
                         e->crush_v = (float)(int)(v + (v >= 0.0f ? 0.5f : -0.5f)) / e->crush_q;
                         e->crush_n = 0;
                     }
-                    x = x + (e->crush_v - x) * e->sfx_mix;
-                    break;
-                case PX_SFX_SLICER: {
-                    e->sfx_ph = wrap1(e->sfx_ph + e->sfx_inc);
-                    int step = (int)(e->sfx_ph * 16.0f) & 15;
-                    float tg = ((e->sfx_pat >> (15 - step)) & 1) ? 1.0f : 1.0f - e->sfx_c;
-                    e->sfx_g += (tg - e->sfx_g) * e->sfx_a;
-                    if (e->sfx_g < 1e-6f) e->sfx_g = 0.0f;
-                    x *= e->sfx_g;
-                } break;
-                case PX_SFX_ACOUSTIC: x = ad_tick(&e->ad, x); break;
-                case PX_SFX_LOFI: {
-                    float y = bq_run(&e->sfx_f2, bq_run(&e->sfx_f1, x));
-                    y = px_tanh(y * e->sfx_c) * (1.5f / (1.0f + e->sfx_c * 0.2f));
-                    x = x + (y - x) * e->sfx_mix;
-                } break;
-                default: {                                 /* square synth */
-                    float a = px_abs(x);
-                    e->sfx_env += (a - e->sfx_env) * (a > e->sfx_env ? e->sfx_a : e->sfx_b);
-                    float b = bq_run(&e->sfx_f1, x), s;
-                    {
-                        const float h = e->sfx_env * 0.1f;
-                        if (e->sfx_prev <= 0.0f && b > h) {
-                            e->sfx_prev = 1.0f; e->sfx_ff = -e->sfx_ff;
-                        } else if (e->sfx_prev > 0.0f && b < -h) e->sfx_prev = -1.0f;
-                        const float sq = e->sfx_prev * e->sfx_env, sub = e->sfx_ff * e->sfx_env;
-                        s = sq + sub * e->sfx_d;
-                    }
-                    float t = e->sfx_env * (2.0f + e->sfx_c * 30.0f); if (t > 1.0f) t = 1.0f;
-                    float f = 2.0f * PI_F * (120.0f + t * t * (300.0f + e->sfx_c * 3500.0f)) / sr;
-                    float hp = s - e->sfx_lo - e->sfx_qd * e->sfx_bp;
-                    e->sfx_bp += f * hp; e->sfx_lo += f * e->sfx_bp;
-                    x = x * (1.0f - e->sfx_mix) + e->sfx_lo * 2.0f * e->sfx_mix;
-                } break;
-                }
+                    x = x + (e->crush_v - x) * e->sfx.mix;
+                } else x = fx_tick(&e->sfx, sr, sfx_t, x);
             }
+        break;
+        case PX_B_FILTER:                              /* v99 */
+            if (flt_t == PX_FLT_VOXWAH) x = pxp_vw_tick(&e->vw, x);
+            else x = fx_tick(&e->flt, sr, flt_t == PX_FLT_ENVWAH ? PX_SFX_AUTOWAH : PX_SFX_LFOWAH, x);
+        break;
+        case PX_B_DRIVE:                               /* v99 (POLY OCT FUZZ: over the block, above) */
+            x = drv_t == PX_DRV_ACOUSTIC ? ad_tick(&e->ad, x) : pxp_ff_tick(&e->ff, x);
+        break;
+        case PX_B_SYN:                                 /* v99: SQUARE SYNTH (the other types: over the block, above) */
+            x = fx_tick(&e->sqs, sr, PX_SFX_SYNTH, x);
         break;
         case PX_B_BST:
             /* ---- v75: PRE / BOOST ---- */
@@ -2817,10 +2441,9 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
             case PX_BST_EPBOOST: x = pxp_ep_tick(&e->ep, x); break;
             case PX_BST_MAXIMIZER: x = pxp_bbe_tick(&e->bbe, x); break;
             case PX_BST_ENHANCE: x = pxe_tick(&e->enh, x); break;
-            case PX_BST_FUZZFACE: x = pxp_ff_tick(&e->ff, x); break;
             case PX_BST_ACOUSTIC: x = ap_tick(&e->ap, x); break;
             case PX_BST_SIGNATURE: x = signature_tick(&e->signature, x); break;
-            default: x = pxp_vw_tick(&e->vw, x); break;
+            default: break;                            /* reserved ids (v99: FIXED WAH, FUZZ FACE moved) */
             }
         break;
         case PX_B_EQ:

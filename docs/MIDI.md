@@ -16,9 +16,7 @@ Bluetooth test image** ([BLE-TEST.md](BLE-TEST.md)).
 | --- | --- |
 | Program Change 0 to 51 | Loads preset slot 1 to 52, as the footswitches do (unsaved changes are dropped). 52 and above are ignored |
 | Control Change, the map below | Switches or flips a block on or off, picks a block's model, sets one of its 5 settings, or sets the MASTER volume |
-| MIDI clock (24 per quarter note), when CLOCK > DELAY is on | Sets the delay TIME to one quarter note |
-| Start, Continue, Stop | Restart the tempo measurement |
-| Everything else | Ignored: notes, pitch bend, bank select (0 and 32), modulation, sustain, "all notes off", system messages |
+| Everything else | Ignored: notes, pitch bend, bank select (0 and 32), modulation, sustain, "all notes off", MIDI clock and transport (v99: they set the delay time, and the delay is gone), system messages |
 
 **Sends** (when SEND is on and a host is connected):
 
@@ -32,7 +30,6 @@ sound the pedal starts on is not sent at power-on. Nothing is sent while no host
 when one connects.
 
 **Channel.** CHANNEL is OMNI (receive on any channel; send on channel 1) or 1 to 16 (receive and send on that channel only).
-The clock and the transport bytes have no channel and are always taken.
 
 ## The Control Change map
 
@@ -44,15 +41,15 @@ last model.
 | Block | On / off | Model | Setting 1 | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GATE | 20 | 52 | 33 | 34 | 35 | 36 | 37 |
-| COMP | 21 | 53 | 39 | 40 | 41 | 42 | 43 |
-| OCTAVE | 22 | 54 | 44 | 45 | 46 | 47 | 48 |
+| DYNAMICS | 21 | 53 | 39 | 40 | 41 | 42 | 43 |
+| PITCH | 22 | 54 | 44 | 45 | 46 | 47 | 48 |
 | SYNTH | 23 | 55 | 49 | 50 | 51 | 70 | 71 |
 | SFX | 24 | 56 | 72 | 73 | 74 | 75 | 76 |
 | EQ | 25 | 57 | 77 | 78 | 79 | 80 | 81 |
 | MOD | 26 | 58 | 82 | 83 | 84 | 85 | 86 |
-| DELAY | 27 | 59 | 87 | 88 | 89 | 90 | 91 |
-| REVERB | 28 | 60 | 92 | 93 | 94 | 95 | 96 |
-| BST (PRE / BOOST) | 29 | 61 | 97 | 102 | 103 | 104 | 105 |
+| DRIVE | 27 | 59 | 87 | 88 | 89 | 90 | 91 |
+| FILTER | 28 | 60 | 92 | 93 | 94 | 95 | 96 |
+| BST (BOOST / PREAMP) | 29 | 61 | 97 | 102 | 103 | 104 | 105 |
 
 **Toggles (footswitches).** CC 8 to 17 flip a block with **value 0** and ignore every other value, so a footswitch that sends
 127 then 0 for a tap flips it once. The pedal holds the state, so a preset change cannot put the footswitch out of step, as
@@ -60,14 +57,14 @@ it can with the on/off numbers above.
 
 | CC | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Block | GATE | COMP | OCTAVE | SYNTH | SFX | EQ | MOD | DELAY | REVERB | BST |
+| Block | GATE | DYNAMICS | PITCH | SYNTH | SFX | EQ | MOD | DRIVE | FILTER | BST |
 
 The order is the order of the blocks above: CC 8 + n flips what CC 20 + n switches. The pedal never sends these numbers: it reports a
 block with its on/off number.
 
 CC **7** (volume) sets the MASTER volume, 0 to 127 to 0 to 100, like the MASTER knob (turning the knob takes over again).
 
-What the "setting" numbers mean depends on the model (the screen shows the names): for SYNTH they are the synth's own controls; CC 3 sets patch volume independently of GATE (0..100, 50 = 0 dB); GATE setting 3 is HUM and setting 4 is HUSH on NOISE SUPPRESSOR; setting 1 of DELAY is TIME. Only the settings the model
+What the "setting" numbers mean depends on the model (the screen shows the names): for SYNTH they are the synth's own controls; CC 3 sets patch volume independently of GATE (0..100, 50 = 0 dB); GATE setting 3 is HUM and setting 4 is HUSH on NOISE SUPPRESSOR; setting 1 of DRIVE's FUZZ FACE is FUZZ. Only the settings the model
 has do anything; the others are stored and ignored. See [SOUNDS-AND-CONTROLS.md](SOUNDS-AND-CONTROLS.md) and
 [EDITOR-PROTOCOL.md](EDITOR-PROTOCOL.md).
 
@@ -94,15 +91,7 @@ The editor's **MIDI** section ([`docs/editor.html`](editor.html), `docs/edmidi.j
 - **Monitor.** What the controllers send and what it did, and the pedal's own messages (with SEND on), each named. A
   setting turned on the pedal lights its cell in the table, which is the quick way to find its number.
 
-CHANNEL, SEND and CLOCK > DELAY stay on the pedal's MIDI page: the editor protocol has no command for them.
-
-## Tempo for the delay
-
-Turn **CLOCK > DELAY** on (default off). When the host sends MIDI clock, the pedal times 24 clocks, and sets the delay TIME to
-the quarter note once two measurements in a row agree within 3 ms (so a drifting host does not make the delay jump). Quarter
-notes shorter than 200 ms or longer than 2 s (above 300 or below 30 BPM) are ignored, and the TIME knob only reaches 2 s. The
-nearest TIME step is chosen: 12.25 ms steps up to 1 s, 50 ms steps above it. REVERSE has its own range (250 ms to 1 s). To
-follow a tempo with another note value, set the delay's own TIME; this is not a division setting.
+CHANNEL and SEND stay on the pedal's MIDI page: the editor protocol has no command for them.
 
 ## Settings and the screen
 
@@ -112,7 +101,6 @@ follow a tempo with another note value, set the delay's own TIME; this is not a 
 | --- | --- | --- |
 | CHANNEL | OMNI, 1 to 16 | OMNI |
 | SEND | ON, OFF | ON |
-| CLOCK > DELAY | ON, OFF | OFF |
 | USB AUDIO | ON, OFF | OFF |
 
 The knob changes the row, PUSH goes to the next one (after the last it leaves), HOME leaves. The page also shows whether a
@@ -181,10 +169,10 @@ Run `node tools/op.mjs test` (see [BUILDING.md](BUILDING.md)):
 
 - `tests/midisim.c`: the packet decoder (channel filter, bad status, bad data bytes, SysEx never decoded, cable number), the CC
   map (unique, reserved numbers free, exact inverse, value scaling round trips), what the pedal sends (Program Change, one
-  Control Change per change, no echo, SEND off), the settings byte, MIDI clock (120 BPM, jitter, gaps, a changing tempo), and
+  Control Change per change, no echo, SEND off), the settings byte (v99: the clock is ignored), and
   that a sound sent by one pedal is applied unchanged by another.
 - `tests/midiio.c`: the real glue code against the ring: Program Change and Control Change change the sound, are ignored while
-  SAVE, tuner or the MIDI page is open, channel filtering, a flood is drained and recovers, clock sync on and off.
+  SAVE, tuner or the MIDI page is open, channel filtering, a flood is drained and recovers.
 - `tests/test_store.c`: the settings survive a power cycle, a preset save and a power cut at every step.
 - `tests/uisim.c`: the MIDI page is drawn completely, the channel wraps, leaving saves only if changed.
 - `tests/test_installer.mjs`: an update still succeeds after a foreign SysEx.

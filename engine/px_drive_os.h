@@ -144,9 +144,6 @@ static void os_down(px_hb *st, const float *in, float *out, int n, int os, float
  * sample (os samples each) */
 static float px_os_t[PX_OVERSAMPLE * PX_MAX_BLOCK] PX_LO(px_os_t),
              px_os_u[PX_OVERSAMPLE * PX_MAX_BLOCK] PX_LO(px_os_u);
-/* v40.4: the delay's and the reverb's wet output when they run in the chain: not on px_engine_part's stack (the second
- * core's is 2.8 KB) */
-static float px_wb[2][PX_MAX_BLOCK] PX_LO(px_wb);
 
 static inline float triode_lookup(const float *table, unsigned last, float minimum, float steps, float volts)
 {

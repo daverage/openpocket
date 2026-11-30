@@ -41,12 +41,9 @@ static uint64_t run(const px_preset_t *p, int wet, int frames, int bs)
 {
     uint64_t h = 1469598103934665603ull;
     px_engine_init(&e, 44100.0f); px_engine_set(&e, p);
-    if (wet) px_wet_mode(&e, 1, 128);
     float out[64];
     for (int at = 0, b = 0; at + bs <= frames; at += bs, b++) {
-        if (wet && bs == 64 && !(b & 1)) px_wet_swap(&e);
         px_engine_process(&e, sig + at, out, bs);
-        if (wet && bs == 64 && (b & 1)) px_wet_run(&e, 0, 0);
         h = H(h, out, bs);
     }
     return h;
@@ -104,7 +101,6 @@ int main(int argc, char **argv)
         px_preset_t p; rnd_preset(&p, 1);
         uint64_t h = 1469598103934665603ull;
         px_engine_init(&e, 44100.0f); px_engine_set(&e, &p);
-        px_wet_mode(&e, c & 1, 128);
         static float out[128];
         for (int b = 0; b < 120; b++) {
             if (b == 50 || b == 90) {
@@ -113,8 +109,6 @@ int main(int argc, char **argv)
                 q.p[rnd() % PX_NBLK][rnd() % 5] = (uint8_t)(rnd() % 101);
                 if (px_engine_change(&e, &q) == PX_CH_KNOBS) { px_engine_prepare(&e, &q); px_engine_knobs(&e, &q); }
             }
-            if (e.wl_on) px_wet_swap(&e);
-            if (e.wl_on) px_wet_run(&e, 0, 0);
             for (int o = 0; o < 128; o += 64) px_engine_process(&e, sig + 128 * b + o, out + o, 64);
             h = H(h, out, 128);
         }

@@ -17,8 +17,8 @@ static float x[N], y[N];
 static void ff(px_preset_t *p, int fz, int vol, int pk, int bias, int tr)
 {
     px_preset_base(p); for (int k = 0; k < PX_NBLK; k++) p->on[k] = 0;
-    p->on[PX_B_BST] = 1; p->type[PX_B_BST] = PX_BST_FUZZFACE;
-    p->p[PX_B_BST][0] = (uint8_t)fz; p->p[PX_B_BST][1] = (uint8_t)vol; p->p[PX_B_BST][2] = (uint8_t)pk; p->p[PX_B_BST][3] = (uint8_t)bias; p->p[PX_B_BST][4] = (uint8_t)tr;
+    p->on[PX_B_DRIVE] = 1; p->type[PX_B_DRIVE] = PX_DRV_FUZZFACE;
+    p->p[PX_B_DRIVE][0] = (uint8_t)fz; p->p[PX_B_DRIVE][1] = (uint8_t)vol; p->p[PX_B_DRIVE][2] = (uint8_t)pk; p->p[PX_B_DRIVE][3] = (uint8_t)bias; p->p[PX_B_DRIVE][4] = (uint8_t)tr;
 }
 static void render(const px_preset_t *p, const float *in, float *out, int n)
 {
@@ -41,8 +41,8 @@ static float harm_db(const px_preset_t *p, float amp)              /* the 2nd..5
 int main(void)
 {
     px_preset_t p;
-    CHECK(!strcmp(px_type_name(PX_B_BST, PX_BST_FUZZFACE), "FUZZ FACE") && PX_BST_FUZZFACE == 5, "the catalogue lists the FUZZ FACE sixth");
-    CHECK(px_nparams(PX_B_BST, PX_BST_FUZZFACE) == 5, "five controls");
+    CHECK(!strcmp(px_type_name(PX_B_DRIVE, PX_DRV_FUZZFACE), "FUZZ FACE") && PX_DRV_FUZZFACE == 0, "the DRIVE block lists the FUZZ FACE first");
+    CHECK(px_nparams(PX_B_DRIVE, PX_DRV_FUZZFACE) == 5, "five controls");
     /* the quiescent point */
     for (int tr = 0; tr < 2; tr++) for (int b = 0; b <= 100; b += 50) {
         px_ff r; pxp_ff_init(&r, FS, 0); pxp_ff_params(&r, tr, 0.5f, b * 0.01f, 0.0f); pxp_ff_dc(&r);

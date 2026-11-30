@@ -89,9 +89,17 @@ Played with a normal guitar: no special pickup, no MIDI. Nothing in this block w
 
 Load on the BlackBox (992, one block on): chord pads about 45-50 % of a block (v98: STRINGS, CHOIR and their OCTAVE versions 63 %, on the finer 36-band bank; ARCADE 55 %), BANK ORGAN 30 %, Square family 5 % (tools/research/synth_load.mjs). The chord types process every harmonic of every string, so a chord sounds rich, not like a clean synth.
 
-### BST — PRE / BOOST (the tenth block)
+### v99: the block layout (DELAY and REVERB removed)
 
-RANGEMASTER, EP BOOST, MAXIMIZER, FIXED WAH (the Vox V847 tone curve with the pedal parked; POSITION, PEAK, LEVEL), ACOUSTIC PRE (for a piezo pickup into a PA or a recorder: LOW CUT 20 to 200 Hz, DEQUACK, BODY, a feedback NOTCH 80 Hz to 4 kHz, LEVEL -12 to +12 dB), FUZZ FACE (the two-transistor circuit solved sample by sample, with FUZZ, VOLUME, PICKUP, BIAS and a germanium / silicon TRANSISTOR switch: it cleans up with the guitar's volume), and ENHANCE (moved here from SFX: BETTER adds second-harmonic warmth in parallel with the untouched signal, LOUDER is a clean 0 to +12 dB boost; [ENHANCE.md](ENHANCE.md)). Details in [PEDALS.md](PEDALS.md). It is reached with the FX button (GT, BST, CMP, SFX, EQ in the chain order), can be assigned to a footswitch in STOMP mode like any block, and is CC 29 (on/off), 61 (model), 97 and 102..105 (settings), toggle CC 17 in [MIDI.md](MIDI.md).
+The ten blocks are NOISE GATE, BOOST / PREAMP, DYNAMICS, PITCH, SYNTH, FILTER, DRIVE / FUZZ, SPECIAL FX, EQUALIZER and MODULATION (the default order), plus VALVE INPUT
+outside the chain. DRIVE / FUZZ and FILTER took the places (and the MIDI numbers, and the DLY and REV buttons) of DELAY and REVERB. Seven effects moved and sound as they did:
+FUZZ FACE (from BOOST), POLY OCT FUZZ (from SYNTH) and ACOUSTIC DRIVE (from SPECIAL FX) are DRIVE / FUZZ; FIXED WAH (from BOOST), ENVELOPE WAH and AUTO WAH (from SPECIAL FX)
+are FILTER; SQUARE SYNTH (from SPECIAL FX) is a SYNTH type. A preset saved before v99 (on the pedal, or in an editor file) is converted once: its delay and reverb are dropped,
+the moved effects keep their settings and on/off, and the new block goes next to where its effect was in the order.
+
+### BST — BOOST / PREAMP
+
+RANGEMASTER, EP BOOST, MAXIMIZER, ACOUSTIC PRE (for a piezo pickup into a PA or a recorder: LOW CUT 20 to 200 Hz, DEQUACK, BODY, a feedback NOTCH 80 Hz to 4 kHz, LEVEL -12 to +12 dB), SIGNATURE, and ENHANCE (moved here from SFX: BETTER adds second-harmonic warmth in parallel with the untouched signal, LOUDER is a clean 0 to +12 dB boost; [ENHANCE.md](ENHANCE.md)). Details in [PEDALS.md](PEDALS.md). It is reached with the FX button (GT, BST, DYN, SFX, EQ in the chain order), can be assigned to a footswitch in STOMP mode like any block, and is CC 29 (on/off), 61 (model), 97 and 102..105 (settings), toggle CC 17 in [MIDI.md](MIDI.md).
 
 SIGNATURE combines broad tone shaping, JFET-inspired harmonic color, pick attack enhancement and clean output gain. Its controls are BODY, FOCUS, RICHNESS, PUNCH and LEVEL (−12 to +12 dB). v98: RICHNESS follows your playing level (up to −17 dB of second harmonic at 100 at any level; before, a DI guitar got −30 dB), and PUNCH lifts the pick by up to about 8 dB (it was 5). [SIGNATURE in the pedal guide](PEDALS.md#signature-bst)
 
@@ -108,35 +116,20 @@ Set THRESH as low as practical for quiet picking, legato and volume swells. A ga
 On the pedal, FX visits Patch settings after Valve Level; turn PARA to adjust. FX from the patch list opens volume directly; the browser list has a Patch volume action. Patch lists show the level alongside each name.
 MASTER retains its existing behavior.
 
-Keep GATE before pitch processing, delay and reverb for natural wet tails. Moving the suppressor after delay or reverb can attenuate those tails, including spillover.
+Keep GATE before pitch processing.
 When placed after pitch processing, an additional internal 100 ms hold accommodates delayed wet output without adding audio latency.
 See [implementation and validation](research/NOISE-SUPPRESSOR.md).
 
 | Block | Types |
 |---|---|
 | GT | NOISE GATE (THRESH, RELEASE), NOISE SUPPRESSOR (THRESH, RELEASE, HUM, HUSH) |
-| CMP | SQUASH (Dyna Comp), STUDIO (parallel, MIX), OPTO LA-2 (optical, slow release), SLOW SWELL (violin-style attack) |
+| DYN | SQUASH (Dyna Comp), STUDIO (parallel, MIX), OPTO LA-2 (optical, slow release), SLOW SWELL (violin-style attack) |
 | PIT | OCTAVER (analog: SUB −1, SUB −2, UP +1), POLY OCTAVE HQ (phase-scaled octave voices), LOWEST OCTAVE HQ, POG OCTAVE HQ (a POG-inspired octave on a finer 46-band bank: DRY, OCT −1, OCT +1, OCT +2, CHARACTER; CHARACTER 50 is the POG's measured colour, 100 more of it: a brighter, organ-like +1 that carries the pick, and a thicker −1 with more midrange; see docs/research/POG-OCTAVE.md), WHAMMY (±24 semitones, GLIDE), HARMONIZER, DETUNE and POLY SHIFTER. POLY SHIFTER shifts chords from −12 to +12 semitones with FINE ±50 cents, MIX and ATTACK. Exact octaves use the POLY OCTAVE HQ voices. Existing Drop Tune presets open with the pitch block bypassed. |
-| SFX | ENVELOPE WAH (Mu-Tron), AUTO WAH (LFO, or fixed wah with DEPTH 0), RING MOD, BITCRUSHER, SLICER (8 rhythm patterns), LO-FI RADIO, ACOUSTIC DRIVE (a drive for a piezo: it takes the lows and fizz off before a soft clipper and blends the dry guitar back; DRIVE, BLEND, PIEZO, TONE, LEVEL), SQUARE SYNTH (square-wave synth + sub, opening filter) (ENHANCE, RANGEMASTER, EP BOOST and MAXIMIZER moved to the BST block in v75: a stored preset is converted) |
+| SFX | RING MOD, BITCRUSHER, SLICER (8 rhythm patterns), LO-FI RADIO |
+| DRV | FUZZ FACE (the two-transistor circuit solved sample by sample, with FUZZ, VOLUME, PICKUP, BIAS and a germanium / silicon TRANSISTOR switch: it cleans up with the guitar's volume), POLY OCT FUZZ (octaves up and down on a filter bank into a Fuzz Face clipper: DOWN, UP, FUZZ, TONE, LEVEL), ACOUSTIC DRIVE (a drive for a piezo: it takes the lows and fizz off before a soft clipper and blends the dry guitar back; DRIVE, BLEND, PIEZO, TONE, LEVEL) |
+| FLT | FIXED WAH (the Vox V847 tone curve with the pedal parked; POSITION, PEAK, LEVEL), ENVELOPE WAH (Mu-Tron), AUTO WAH (LFO, or fixed wah with DEPTH 0) |
 | EQ | 5 BAND, GRAPHIC 5 (the Mesa "V"), PARAMETRIC |
 | MOD | CE CHORUS, DIMENSION (4 modes), FLANGER, PHASE 90, SMALL STONE, UNI-VIBE, OPTO TREMOLO, BIAS TREMOLO, HARMONIC TREM, ROTARY (Leslie, real SLOW↔FAST ramp), VIBRATO |
-| DLY | DIGITAL, ANALOG BBD, MEMORY MAN (modulated repeats), TAPE EP-3 (wow & flutter), SPACE ECHO (3 heads, 7 combinations), REVERSE, LO-FI, DUAL TAP (quarter + dotted eighth) — TIME 20–2000 ms (REVERSE 250–1000 ms) |
-| REV | ROOM, HALL, CATHEDRAL, PLATE, SPRING (DRIP), SHIMMER (octave in the tail), GATED (80s), AMBIENT (up to 20 s) |
-
-The analog/tape delays (ANALOG, MEMORY MAN, TAPE, SPACE ECHO, LO-FI) **self-oscillate above FDBK ≈ 90**, like the
-real ones: lower FDBK to stop it.
-
-**Delay TIME (v35)**: 0–80 = 20–1000 ms in steps of 12.25 ms, 80–100 = 1–2 s in steps of 50 ms; the screen shows
-the ms. Presets saved before v35 keep their delay time (the knob value moves). The repeats are read with cubic
-interpolation (no dulling when the time glides or the tape wobbles), like the chorus, flanger and vibrato.
-
-**Reverbs (v35)**: the halls, rooms, spring, shimmer, gated and ambient are an 8-line feedback delay network with
-early reflections, Dattorro's input diffusers, slowly moving lines (no metallic ringing in the tail) and a decay
-time set separately for the lows and for 4 kHz (TONE); PLATE is Dattorro's plate (the classic "Effect Design"
-plate). DECAY sets the real decay time (RT60) of the lows: ROOM 0.3–1.2 s, HALL 1.2–4 s, CATHEDRAL 3–10 s,
-PLATE 0.6–5 s, SPRING 1.5–4 s, SHIMMER 2–8 s, AMBIENT 6–20 s. They run at 22 kHz in 16 bits (like the classic
-studio units), in a quarter of v34's memory.
-
 ### Overload (v75)
 
 The pedal watches how much of each audio block's time the effects take. When it stays over 85 % for four blocks in a row it **switches off the heaviest block** (a short fade, nothing in the preset changes), then waits a moment and, if it is still over, the next heaviest, up to three. Only when that is not enough, or there is nothing left to switch off, does it do what it always did: pass the dry guitar through (BYPASS). The screen reads **SHED 71%** instead of DSP while a block is off for the load, and the web editor hatches its tile, says so, and offers **Bring back**. A block comes back by itself when you switch it or change its type, and every preset change starts clean. The gate is never switched off. The web editor also warns before you switch on a block or pick a type that its estimate says will not fit (the estimate is `docs/pxcost.js`, from host timings scaled to one pedal reading; the real shares are PING's, shown in the editor's load popover).
@@ -148,10 +141,10 @@ within 0.5 dB and the peaks under -3 dBFS). The estimated processor share of eve
 
 | Group | Slots |
 |---|---|
-| Clean and boost | 01 CLEAN HALL, 02 STUDIO CLEAN, 03 TREBLE BOOST (RANGEMASTER), 04 RM FULL BODY, 05 EP PUSH, 06 EP FAT, 07 BBE MAX (MAXIMIZER), 08 WAH PARKED LO, 09 WAH PARKED HI (FIXED WAH), 10 ENHANCED |
+| Clean and boost | 01 CLEAN COMP, 02 STUDIO CLEAN, 03 TREBLE BOOST (RANGEMASTER), 04 RM FULL BODY, 05 EP PUSH, 06 EP FAT, 07 BBE MAX (MAXIMIZER), 08 WAH PARKED LO, 09 WAH PARKED HI (FIXED WAH), 10 ENHANCED |
 | Pitch | 11 POLY OCTAVES, 12 LOWEST OCT, 13 WHAMMY +12, 14 HARMONY +3RD, 15 HARMONY +5TH, 16 DETUNE, 17 POLY SHIFT +7, 18 SHIFT -12 PAD (POLY SHIFTER) |
 | Synths | 19 SQUARE LEAD, 20 JAZZ ORGAN, 21 STRING PAD, 22 CHOIR AAH, 23 BRASS SECTION, 24 PIPE ORGAN, 25 FULL ORGAN, 26 CHOIR OOH, 27 SQ FLUTE, 28 SQ BASS, 29 SQ BRASS, 30 POLY FUZZ |
-| Modulation, delay, reverb | 31 CE CHORUS, 32 DIMENSION, 33 JET FLANGER, 34 PHASE 90, 35 UNI-VIBE, 36 OPTO TREM, 37 ROTARY, 38 SPRING SURF, 39 SHIMMER PAD, 40 AMBIENT WASH, 41 TAPE ECHO, 42 SPACE ECHO, 43 REVERSE |
+| Modulation, drive and fuzz (v99) | 31 CE CHORUS, 32 DIMENSION, 33 JET FLANGER, 34 PHASE 90, 35 UNI-VIBE, 36 OPTO TREM, 37 ROTARY, 38 SURF TREM, 39 FUZZ FACE, 40 SILICON FUZZ, 41 FUZZ + WAH, 42 ACOUSTIC DRV, 43 HAMMOND |
 | Special effects and utility | 44 ENV WAH, 45 LFO WAH, 46 SLICER, 47 RING MOD, 48 LO-FI RADIO, 49 BIT CRUSH, 50 SLOW SWELL, 51 NOISY ROOM (Noise Suppressor with AUTO hum removal, studio compressor, room) |
 | Blank | 52 INIT: the gate only, LEVEL 0 dB, to build your own |
 
@@ -171,11 +164,11 @@ limiter (transparent up to -2 dBFS) instead of a hard clip.
 | HOME | Back to PLAY. On PLAY, opens the preset list. Hold for 0.7 s to open the tuner. Release and hold again for **GLOBAL**. |
 | Right / left footswitch | next / previous preset (on a block's EDIT page it also goes back to PLAY, where the preset shows). Coming back to a preset you edited without saving gives the edit back (one edit is kept) |
 | **Both footswitches** | **tuner** (the first one changes the preset at once, as always; the second within about 0.15 s changes it back and opens the tuner). Both again leave it |
-| **Hold CAB** (0.8 s) | Cycles **PATCH → STOMP → SCENE** on a patch with scenes enabled. In PATCH, the footswitches change presets. In STOMP, they toggle the assigned effect, Valve or bypass. In SCENE, the left switch selects the previous scene and the right selects the next, wrapping between A and C. The PLAY footer shows the assignments, for example `STOMP   L: VLV   R: BYP`. Tap CAB to open OCTAVE. |
-| Footswitch held + a block button (STOMP) | Assigns that footswitch. MOD, AMP, CAB, DLY and REV directly assign MOD, SYNTH, OCTAVE, DELAY and REVERB. FX cycles through Valve, all ten blocks, BYPASS and unassigned. Save the preset to keep its assignments. |
+| **Hold CAB** (0.8 s) | Cycles **PATCH → STOMP → SCENE** on a patch with scenes enabled. In PATCH, the footswitches change presets. In STOMP, they toggle the assigned effect, Valve or bypass. In SCENE, the left switch selects the previous scene and the right selects the next, wrapping between A and C. The PLAY footer shows the assignments, for example `STOMP   L: VLV   R: BYP`. Tap CAB to open PITCH. |
+| Footswitch held + a block button (STOMP) | Assigns that footswitch. MOD, AMP, CAB, DLY and REV directly assign MOD, SYNTH, PITCH, DRIVE / FUZZ and FILTER (v99: DLY and REV were DELAY and REVERB). FX cycles through Valve, all ten blocks, BYPASS and unassigned. Save the preset to keep its assignments. |
 | BYPASS on a footswitch (STOMP) | the dry guitar, every block off (DSP off); the footer turns red (`BYPASSED`). Press again to come back. Leaving STOMP mode ends it. STOMP mode is kept in the flash with the next save |
 | AMP, CAB, DLY, REV, MOD | jump to the block; press again = on/off |
-| FX | Cycles through GATE, PRE / BOOST, COMP, SPECIAL FX and EQ in chain order, then **VALVE INPUT**. Hold for 0.8 s for MIDI and USB audio settings. |
+| FX | Cycles through GATE, BOOST / PREAMP, DYNAMICS, SPECIAL FX and EQ in chain order, then **VALVE INPUT**. Hold for 0.8 s for MIDI and USB audio settings. |
 | MASTER | output volume |
 
 On the pedal, press **HOME**, **FX**, then **PUSH** from PLAY to open **Scenes** for the highlighted patch.
@@ -192,11 +185,9 @@ The PLAY header shows the active scene or footswitch mode and the patch output l
 Each scene has its own block on/off states, settings, Valve and patch volume. Models and routing are shared.
 Select a scene to edit it, and use **Copy scene to** to duplicate its sound settings. Set the default scene
 and save the patch. A scene switch acts on press and skips the usual edit debounce. In SCENE mode the
-footswitches use single presses only. Use **Hold HOME** to open the tuner. With TAILS on, bypassed delay
-and reverb keep ringing with the outgoing settings. Changing a wet block's settings while it stays on also
-changes how its existing tail sounds.
+footswitches use single presses only. Use **Hold HOME** to open the tuner.
 
-On **GLOBAL**, turn PARA to select **Output EQ**, **Input High-Pass**, **Limiter**, **Tails**,
+On **GLOBAL**, turn PARA to select **Output EQ**, **Input High-Pass**, **Limiter**,
 **Tuner Lights**, or **Button Lights**. Press PARA to edit, turn it to adjust, and press it again to confirm. The effects
 apply live across presets. Output EQ opens a page for all five bands. Press HOME to go back from EQ, then press HOME on
 the main Global page to save and go back to PLAY. Open **Diagnostics** from the bottom of the Global list.
@@ -222,26 +213,24 @@ Top centre of PLAY: the **battery** (v36), from the chip's own VBAT/4 channel (g
 tiles names a NAM amp's model and a user IR's name.
 
 ## MIDI over USB-C (test build v37; [MIDI.md](MIDI.md))
-**Hold FX** for 0.8 s: the MIDI page (CHANNEL OMNI or 1 to 16, SEND, CLOCK > DELAY, USB AUDIO: [USB-AUDIO.md](USB-AUDIO.md)). Program Change 0 to 51 loads slot 1 to 52;
+**Hold FX** for 0.8 s: the MIDI page (CHANNEL OMNI or 1 to 16, SEND, USB AUDIO: [USB-AUDIO.md](USB-AUDIO.md)). Program Change 0 to 51 loads slot 1 to 52;
 Control Change sets the sound; the pedal sends Program Change and Control Change for what you do on it.
 
 | Block | On / off | Model | Setting 1 | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GATE | 20 | 52 | 33 | 34 | 35 | 36 | 37 |
-| COMP | 21 | 53 | 39 | 40 | 41 | 42 | 43 |
+| DYNAMICS | 21 | 53 | 39 | 40 | 41 | 42 | 43 |
 | PITCH | 22 | 54 | 44 | 45 | 46 | 47 | 48 |
-| SFX | 23 | 55 | 49 | 50 | 51 | 70 | 71 |
-| DRIVE | 24 | 56 | 72 | 73 | 74 | 75 | 76 |
-| AMP | 25 | 57 | 77 | 78 | 79 | 80 | 81 |
-| CAB | 26 | 58 | 82 | 83 | 84 | 85 | 86 |
-| EQ | 5 BAND, GRAPHIC 5 (the Mesa "V"), PARAMETRIC |
-| MOD | 28 | 60 | 92 | 93 | 94 | 95 | 96 |
-| DELAY | 29 | 61 | 97 | 102 | 103 | 104 | 105 |
-| REVERB | 30 | 62 | 106 | 107 | 108 | 109 | 110 |
-| SYN | 31 | 63 | 111 | 112 | 113 | 114 | 115 |
+| SYNTH | 23 | 55 | 49 | 50 | 51 | 70 | 71 |
+| SFX | 24 | 56 | 72 | 73 | 74 | 75 | 76 |
+| EQ | 25 | 57 | 77 | 78 | 79 | 80 | 81 |
+| MOD | 26 | 58 | 82 | 83 | 84 | 85 | 86 |
+| DRIVE | 27 | 59 | 87 | 88 | 89 | 90 | 91 |
+| FILTER | 28 | 60 | 92 | 93 | 94 | 95 | 96 |
+| BST (BOOST / PREAMP) | 29 | 61 | 97 | 102 | 103 | 104 | 105 |
 
 On / off: 64 and up is on. Settings 0 to 127 are 0 to 100. Model: the whole 0 to 127 range is divided between the block's models.
-CC 7 is the MASTER volume. Details, the clock sync and the limits: [MIDI.md](MIDI.md).
+CC 7 is the MASTER volume. Details and the limits: [MIDI.md](MIDI.md).
 
 ## Saving your sounds (v25)
 - `EDITED` at the top of the PLAY screen means the sound has been edited since the preset was loaded; the footer then reads `HOLD: SAVE`.
@@ -274,12 +263,11 @@ These settings apply across presets. On v81, open **GLOBAL** from the tuner with
 | Input high-pass | off, or 20 to 140 Hz: cuts a steady low rumble before every effect (25 Hz and below for bass, about 80 Hz for a guitar on a loud stage) |
 | Output EQ | five bands, 80 Hz shelf, 250 Hz, 1 kHz, 3.5 kHz, 9 kHz shelf, each -12 to +12 dB |
 | Limiter | off, or a ceiling from -0.5 to -12 dB on the output |
-| Tails | a delay (3 s) or reverb (6 s) that is switched off, or left by a preset change, plays out with its input muted and its own settings instead of stopping |
 | Tuner reference A | 415 to 466 Hz (also the knob on the tuner page) |
 | Tuner lights | BLINK (HOME blinks, as before), NEEDLE (one of the seven button lights moves from HOME to CAB with the cents; the three in the middle are steady when in tune), STROBE (one light chases toward the side the note is out to, faster the further out) |
 | Button lights | turn the lights off while you play. The tuner still uses its chosen lights mode. The editor labels this setting **Lights off**. |
 
-The defaults change nothing in the sound except TAILS, which is on. Older stores read as the defaults.
+The defaults change nothing in the sound. Older stores read as the defaults (v99: the TAILS setting went with the delay and reverb).
 
 ## Footswitch gestures (v75)
 Each footswitch has a **double tap** (STOMP mode only: the two toggles cancel, then the action runs) and a **hold** (0.7 s: the press's own step is taken back, then the action runs; PATCH mode too).
@@ -300,7 +288,7 @@ operation, amber indicates DSP load above 80%, and red indicates a late block or
   and the peak since the preset was set; which cores ran (`C1` the second core, `C0` the fallback on the main core, `2C`
   both) and `PK`, the highest block load since boot; a bar for each core while the NAM network is split between them;
   `LATE` (blocks that ran late), `CLIP` (blocks at the soft clipper) and `BYPASS`; the four costliest blocks as bars, the
-  heaviest in amber, and `CUT n` once the delay or the reverb had to cut a wet block short.
+  heaviest in amber.
 - **Page 2, input and power:** a meter for each input channel (`L -62 DB`, dB below full scale; with nothing plugged in,
   the pedal's own noise floor), with the last 3 dB marked as the clip zone; a marker that lights for 2 s when the output
   reaches the soft clipper, with the count; the battery as a cell with its volts and percent (`USB` on the 5 V supply);

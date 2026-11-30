@@ -88,14 +88,14 @@ int main(void)
 
     /* many saves: the copies alternate, the newest wins; the last slot (in sector 1) works too */
     for (int i = 0; i < 25; i++) {
-        p.p[PX_B_DELAY][0] = (uint8_t)i;
+        p.p[PX_B_DRIVE][0] = (uint8_t)i;
         px_order_default(p.order); if (i % 2) { int s = 0; while (p.order[s] != PX_B_SYN) s++; p.order[0] = PX_B_SYN; p.order[s] = PX_B_GATE; }   /* the synth first, or the default order */
         CHECK(st_save((uint32_t)(i % 2 ? ST_NSLOT - 1u : 0), &p) == 0, "repeated save");
     }
     reboot();
-    st_get(0, &q); CHECK(q.p[PX_B_DELAY][0] == 24 && q.order[0] == PX_B_GATE, "slot 1: the newest of 25 saves");
+    st_get(0, &q); CHECK(q.p[PX_B_DRIVE][0] == 24 && q.order[0] == PX_B_GATE, "slot 1: the newest of 25 saves");
     st_get(ST_NSLOT - 1u, &q);
-    CHECK(q.p[PX_B_DELAY][0] == 23 && q.order[0] == PX_B_SYN && px_order_valid(q.order), "last slot (second sector): its newest save, with its block order");
+    CHECK(q.p[PX_B_DRIVE][0] == 23 && q.order[0] == PX_B_SYN && px_order_valid(q.order), "last slot (second sector): its newest save, with its block order");
     loader_bytes_clear();
 
     /* v48: a slot's footswitch assignment and the STOMP setting come back after a reboot; an earlier save has none */
@@ -115,9 +115,9 @@ int main(void)
         f.type[PX_B_COMP] = PX_CMP_VALVE;
         f.on[PX_B_COMP] = 1;
         f.p[PX_B_COMP][0] = 82;
-        const uint8_t gestures[4] = {PX_B_COMP, PX_B_REVERB, 15u, 15u};
+        const uint8_t gestures[4] = {PX_B_COMP, PX_B_FILTER, 15u, 15u};
         st_pack_preset(k, &f);
-        st_slot[k][ST_SLOT - 1u] = (uint8_t)(PX_B_REVERB << 4 | PX_B_COMP);
+        st_slot[k][ST_SLOT - 1u] = (uint8_t)(PX_B_FILTER << 4 | PX_B_COMP);
         memcpy(&st_slot[k][ST_GS_OFF], gestures, sizeof gestures);
         st_slot[k][ST_VALVE_OFF] = st_slot[k][ST_VALVE_OFF + 1u] = st_slot[k][ST_VALVE_OFF + 2u] = 0xFF;
         CHECK(st_commit() == 0, "write a legacy COMP Valve preset");
@@ -127,7 +127,7 @@ int main(void)
               "older stored COMP Valve becomes the dedicated input stage");
         uint8_t migrated[4];
         st_gs_of(k, migrated);
-        CHECK(st_fs_of(k) == (PX_B_REVERB << 4 | PX_VALVE_ACTION) && migrated[0] == PX_VALVE_ACTION && migrated[1] == PX_B_REVERB,
+        CHECK(st_fs_of(k) == (PX_B_FILTER << 4 | PX_VALVE_ACTION) && migrated[0] == PX_VALVE_ACTION && migrated[1] == PX_B_FILTER,
               "legacy press and gesture assignments follow Valve; other assignments stay");
         st_pack_preset(k, &q);
         st_slot[k][ST_VALVE_OFF + 2u] = 0xFF;
@@ -137,16 +137,53 @@ int main(void)
         st_reset(k);
     }
 
+    /* v99: a store of the DELAY / REVERB layout (format 9, with scenes) is converted at boot: the delay and reverb dropped, FUZZ FACE (BOOST)
+     * to DRIVE and ENVELOPE WAH (SPECIAL FX) to FILTER with their settings, a scene's settings moved the same way; written as format 11 at the
+     * first save. The ids are the old ones as numbers: 7 DELAY, 8 REVERB, BOOST 5 FUZZ FACE, SPECIAL FX 0 ENVELOPE WAH. */
+    {
+        const uint32_t k = 9;
+        px_preset_t o; px_preset_base(&o); strcpy(o.name, "OLD LAYOUT");
+        static const uint8_t FF[5] = {70, 40, 30, 60, 0}, EW[5] = {61, 52, 43, 34, 0}, DL[5] = {30, 30, 25, 50, 0};
+        o.on[7] = 1; o.type[7] = 2; memcpy(o.p[7], DL, 5);                 /* DELAY: MEMORY MAN, on */
+        o.on[8] = 1; o.type[8] = 1;                                         /* REVERB: HALL, on */
+        o.on[PX_B_BST] = 1; o.type[PX_B_BST] = 5; memcpy(o.p[PX_B_BST], FF, 5);
+        o.on[PX_B_SFX] = 1; o.type[PX_B_SFX] = 0; memcpy(o.p[PX_B_SFX], EW, 5);
+        static const uint8_t OLD_ORDER[PX_NBLK] = {PX_B_GATE, PX_B_BST, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_SFX, PX_B_EQ, PX_B_MOD, 7, 8};
+        memcpy(o.order, OLD_ORDER, PX_NBLK);
+        st_pack_preset(k, &o);
+        memset(&st_scene[k], 0, sizeof st_scene[k]);
+        st_scene[k].start = 1;
+        { px_preset_t sc = o; sc.on[PX_B_BST] = 0; sc.p[PX_B_BST][0] = 22; sc.p[PX_B_SFX][0] = 88; px_scene_capture(&st_scene[k].other[0], &sc); }
+        CHECK(st_commit() == 0, "v99: write a store, then mark it format 9 (the old layout)");
+        { st_hdr_t h; memcpy(&h, nor + st_cur, sizeof h); h.ver = ST_V98_VER; memcpy(nor + st_cur, &h, sizeof h); }
+        reboot();
+        px_preset_t q; st_get(k, &q);
+        CHECK(q.on[PX_B_DRIVE] && q.type[PX_B_DRIVE] == PX_DRV_FUZZFACE && !memcmp(q.p[PX_B_DRIVE], FF, 5), "v99: FUZZ FACE moved from BOOST to DRIVE, on, its settings kept");
+        CHECK(q.on[PX_B_FILTER] && q.type[PX_B_FILTER] == PX_FLT_ENVWAH && !memcmp(q.p[PX_B_FILTER], EW, 5), "v99: ENVELOPE WAH moved from SPECIAL FX to FILTER");
+        CHECK(!q.on[PX_B_BST] && !px_type_retired(PX_B_BST, q.type[PX_B_BST]) && !q.on[PX_B_SFX] && !px_type_retired(PX_B_SFX, q.type[PX_B_SFX]), "v99: BOOST and SPECIAL FX are a live type, off");
+        CHECK(px_order_valid(q.order) && !strcmp(q.name, "OLD LAYOUT"), "v99: a valid order, the name kept");
+        { int f = -1, d = -1, b = -1, x = -1; for (int i = 0; i < PX_NBLK; i++) { if (q.order[i] == PX_B_FILTER) f = i; if (q.order[i] == PX_B_DRIVE) d = i; if (q.order[i] == PX_B_BST) b = i; if (q.order[i] == PX_B_SFX) x = i; }
+          CHECK(d == b + 1 && f == x - 1, "v99: DRIVE right after BOOST (where the fuzz was), FILTER right before SPECIAL FX (where the wah was)"); }
+        CHECK(!(st_scene[k].other[0].on[PX_B_DRIVE / 7u] >> (PX_B_DRIVE % 7u) & 1u) && st_scene[k].other[0].p[PX_B_DRIVE][0] == 22 &&
+              st_scene[k].other[0].p[PX_B_FILTER][0] == 88, "v99: a scene's settings move the same way (FUZZ FACE off in the scene, its FUZZ 22; the wah's SENS 88)");
+        CHECK(st_save(k, &q) == 0, "v99: a save");
+        { st_hdr_t h; memcpy(&h, nor + st_cur, sizeof h); CHECK(h.ver == ST_VER || h.ver == ST_BASE_VER, "v99: written back in the new format (10 or 11)"); }
+        reboot();
+        { px_preset_t r; st_get(k, &r); CHECK(!memcmp(&r, &q, sizeof r), "v99: after a reboot, the converted preset as it was (converted once)"); }
+        memset(&st_scene[k], 0, sizeof st_scene[k]);
+        st_reset(k);
+    }
+
     /* v75: the global settings (st_cfg): defaults when the store never had them, kept across a save and a reboot, damaged -> the defaults */
     {
         reboot();
-        CHECK(st_cfg.g.hpf == 0 && st_cfg.g.lim == 0 && st_cfg.g.tails == 1 && st_cfg.tn == 0 && st_cfg.g.eq[0] == 24 && st_cfg.g.eq[4] == 24 && ui_tn_ref == 440.0f,
-              "global settings: a store that never had them reads the defaults (tails on)");
-        st_cfg.g.hpf = 60; st_cfg.g.eq[2] = 30; st_cfg.g.eq[4] = 10; st_cfg.g.lim = 6; st_cfg.g.tails = 0; st_cfg.tn = 29;
+        CHECK(st_cfg.g.hpf == 0 && st_cfg.g.lim == 0 && st_cfg.tn == 0 && st_cfg.g.eq[0] == 24 && st_cfg.g.eq[4] == 24 && ui_tn_ref == 440.0f,
+              "global settings: a store that never had them reads the defaults");
+        st_cfg.g.hpf = 60; st_cfg.g.eq[2] = 30; st_cfg.g.eq[4] = 10; st_cfg.g.lim = 6; st_cfg.tn = 29;
         px_preset_t gp; px_preset_factory(&gp, 2);
         CHECK(st_save(2, &gp) == 0, "global settings: saved with a preset");
         reboot();
-        CHECK(st_cfg.g.hpf == 60 && st_cfg.g.eq[2] == 30 && st_cfg.g.eq[4] == 10 && st_cfg.g.lim == 6 && st_cfg.g.tails == 0 && st_cfg.tn == 29 &&
+        CHECK(st_cfg.g.hpf == 60 && st_cfg.g.eq[2] == 30 && st_cfg.g.eq[4] == 10 && st_cfg.g.lim == 6 && st_cfg.tn == 29 &&
               a_gl.hpf == 60 && ui_tn_ref == 443.0f, "global settings: kept after a reboot, the engine's copy and the tuner's A (443) set");
         /* a torn or damaged block reads as the defaults, the presets stay */
         nor[st_cur + ST_CFG_OFF + 3] ^= 0x04u;
@@ -154,7 +191,7 @@ int main(void)
         CHECK(st_cfg.g.hpf == 0 && st_cfg.tn == 0 && st_saved(2), "global settings: a damaged block reads the defaults, the presets are kept");
         st_cfg.g.hpf = 25; CHECK(st_save(2, &gp) == 0, "(saved again)"); reboot();
         CHECK(st_cfg.g.hpf == 25, "global settings: a save writes a good block again");
-        st_cfg.g.hpf = 0; st_cfg.tn = 0; st_cfg.g.eq[2] = 24; st_cfg.g.eq[4] = 24; st_cfg.g.lim = 0; st_cfg.g.tails = 1; st_save(2, &gp); st_reset(2);
+        st_cfg.g.hpf = 0; st_cfg.tn = 0; st_cfg.g.eq[2] = 24; st_cfg.g.eq[4] = 24; st_cfg.g.lim = 0; st_save(2, &gp); st_reset(2);
         reboot();
     }
 
@@ -190,7 +227,7 @@ int main(void)
         uint8_t got[4]; st_gs_of(3, got);
         CHECK(st_fs_of(3) == 0xC9 && !memcmp(got, gs, 4), "transition preserves assignments");
         memcpy(&hdr, nor + st_cur, sizeof hdr);
-        CHECK(hdr.ver == 8, "transition committed once to new format");
+        CHECK(hdr.ver == ST_BASE_VER, "transition committed once to new format");
         CHECK(converted.p[PX_B_GATE][0] == 61 && converted.p[PX_B_GATE][1] == 8, "transition preserves nominal Smart Gate threshold and release scales");
         reboot(); st_get(3, &q);
         CHECK(!memcmp(&converted, &q, sizeof q), "transition is not repeated");
@@ -202,14 +239,14 @@ int main(void)
     {
         px_preset_t q;
         px_preset_factory(&q, 4);
-        mid_cfg.chan = 7; mid_cfg.send = 0; mid_cfg.clock = 1;
+        mid_cfg.chan = 7; mid_cfg.send = 0;
         st_midi = px_midi_cfg_pack(&mid_cfg);
         CHECK(st_commit() == 0, "settings: a commit without a new sound");
         reboot();
-        CHECK(mid_cfg.chan == 7 && !mid_cfg.send && mid_cfg.clock, "settings: channel 7, send off, clock on survive a power cycle");
+        CHECK(mid_cfg.chan == 7 && !mid_cfg.send, "settings: channel 7, send off survive a power cycle");
         CHECK(st_save(4, &q) == 0, "settings: a preset save");
         reboot();
-        CHECK(mid_cfg.chan == 7 && !mid_cfg.send && mid_cfg.clock, "settings: still there after a preset save (the header is rewritten with them)");
+        CHECK(mid_cfg.chan == 7 && !mid_cfg.send, "settings: still there after a preset save (the header is rewritten with them)");
         {   /* a store written before the settings existed has zero there: the defaults, not the last boot's values */
             st_hdr_t h;
             uint32_t base = st_cur;
@@ -217,14 +254,14 @@ int main(void)
             h.pad[0] = 0;
             memcpy(nor + base, &h, sizeof h);
             reboot();
-            CHECK(mid_cfg.chan == 0 && mid_cfg.send && !mid_cfg.clock, "settings: a header with 0 there (every earlier OpenPocket) = omni, send on, clock off");
+            CHECK(mid_cfg.chan == 0 && mid_cfg.send, "settings: a header with 0 there (every earlier OpenPocket) = omni, send on");
         }
         {   /* a power cut during the commit of settings: the old settings or the new, the presets intact */
             uint32_t olds = 0, news = 0, bad = 0;
             for (int cut = 0; cut < 9000; cut += 11) {
                 uint8_t keep[0x100000];
                 memcpy(keep, nor, sizeof nor);
-                mid_cfg.chan = 12; mid_cfg.send = 1; mid_cfg.clock = 0;
+                mid_cfg.chan = 12; mid_cfg.send = 1;
                 st_midi = px_midi_cfg_pack(&mid_cfg);
                 ops = 0; dead = 0; cut_at = cut;
                 st_commit();

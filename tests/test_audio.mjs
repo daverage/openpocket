@@ -91,7 +91,7 @@ check("Valve input: Drive sets coloration, Level sets output gain, and bypass st
 check("Global output EQ changes the audio and survives a preset change", () => {
   const neutral = engine(), shaped = engine();
   const input = tone(1000, 1, 0.03);
-  const flat = { hpf: 0, eq: [24, 24, 24, 24, 24], lim: 0, tails: 1, hush: 0 };
+  const flat = { hpf: 0, eq: [24, 24, 24, 24, 24], lim: 0, hush: 0 };
   neutral.globals(flat);
   shaped.globals({ ...flat, eq: [24, 24, 48, 24, 24] });
   for (const slot of [0, 1]) {
@@ -100,12 +100,12 @@ check("Global output EQ changes the audio and survives a preset change", () => {
   }
 });
 check("a preset change changes the spectrum", () => {
-  // v70: the factory slots are placeholders (the gate only); the other sound is POLY OCT FUZZ on the SYNTH block
-  const fuzz = engine(0), on = [1, 0, 0, 1, 0, 0, 0, 0, 0], type = [0, 0, 0, 16, 0, 0, 0, 0, 0];
-  const p = Array.from({ length: 9 }, () => [10, 20, 50, 0, 0]); p[3] = [0, 0, 80, 50, 60];
+  // v99: POLY OCT FUZZ on the DRIVE block (7, type 1), against the same preset with that block off
+  const fuzz = engine(0), on = [1, 0, 0, 0, 0, 0, 0, 1, 0], type = [0, 0, 0, 0, 0, 0, 0, 1, 0];
+  const p = Array.from({ length: 9 }, () => [10, 20, 50, 0, 0]); p[7] = [0, 0, 80, 50, 60];
   fuzz.preset(presetBytes({ name: "FUZZ", on, type, p, order: [0, 1, 2, 3, 4, 5, 6, 7, 8] }));
   // the first factory slots show the synths (test builds 921/922), so the clean reference is built here: the same preset with the fuzz block off (the gate only)
-  const cleanEng = engine(0); cleanEng.preset(presetBytes({ name: "CLEAN", on: on.map((v, i) => (i === 3 ? 0 : v)), type, p, order: [0, 1, 2, 3, 4, 5, 6, 7, 8] }));
+  const cleanEng = engine(0); cleanEng.preset(presetBytes({ name: "CLEAN", on: on.map((v, i) => (i === 7 ? 0 : v)), type, p, order: [0, 1, 2, 3, 4, 5, 6, 7, 8] }));
   const clean = harmonics(tail(run(cleanEng, IN)), 220), metal = harmonics(tail(run(fuzz, IN)), 220);
   const share = (h) => h.slice(1).reduce((a, b) => a + b) / h[0];
   assert.ok(share(metal) > 3 * share(clean), `harmonics over fundamental: ${share(clean)} ${share(metal)}`);

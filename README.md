@@ -15,18 +15,19 @@ the footswitches or web editor. Plug in a regular guitar and play without a spec
 
 - **Guitar synths that follow your playing.** Bank Organ, Pipe Organ, Strings, Choir Pad and Brass build their sound
   from the guitar signal and follow picks, bends, slides and mutes. Strings Octave and Choir Octave add an **Octave Mix**
-  control. SQ Brass, SQ Bass and SQ Flute give you three square-wave voices. Poly Oct Fuzz feeds chord-friendly
-  octaves into a Fuzz Face model.
+  control. SQ Brass, SQ Bass and SQ Flute give you three square-wave voices. Square Synth (moved from SPECIAL FX in v99)
+  plays a square and sub from the guitar.
 - **Pitch effects for chords and bass reinforcement.** Poly Octave HQ adds voices one octave up and one or two
   down. Lowest Octave HQ reinforces the lowest note in a chord. Poly Shifter transposes the whole signal
   by up to an octave either way, with fine tuning, mix and attack controls. At exact octaves it uses the
   Poly Octave HQ voices. Octaver, Whammy, Harmonizer and Detune round out the pitch block.
-- **Dedicated PRE / BOOST and Valve stages.** PRE / BOOST includes Rangemaster, EP Boost, Maximizer, Fixed Wah,
-  Enhance, Fuzz Face, Acoustic Pre and Signature. Use the separate 12AX7 Valve input stage alongside compression,
+- **BOOST / PREAMP, DRIVE / FUZZ, FILTER and Valve stages.** BOOST / PREAMP includes Rangemaster, EP Boost, Maximizer,
+  Enhance, Acoustic Pre and Signature; DRIVE / FUZZ has Fuzz Face, Poly Oct Fuzz and Acoustic Drive; FILTER has Fixed Wah,
+  Envelope Wah and Auto Wah. Use the separate 12AX7 Valve input stage alongside compression,
   with independent Drive and Level. The Noise Suppressor combines a gate, mains hum reduction and high-frequency
   hiss reduction.
 - **Ten reorderable blocks and 52 factory patches.** The default chain is
-  GATE → PRE / BOOST → COMP → OCTAVE → SYNTH → SPECIAL FX → EQ → MOD → DELAY → REVERB.
+  GATE → BOOST / PREAMP → DYNAMICS → PITCH → SYNTH → FILTER → DRIVE / FUZZ → SPECIAL FX → EQ → MOD (v99: no delay or reverb).
   The factory bank covers pitch and synth sounds, boosts, acoustic patches and conventional effects.
   The fork replaces DRIVE, AMP and CAB, including NAM amp models and user cabinet IRs, with a chain built around
   the synth, pitch and preamp effects.

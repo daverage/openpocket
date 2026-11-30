@@ -36,7 +36,7 @@ const png = async (path = "/api/screen.png") => Buffer.from(await (await fetch(s
 let info = await get("/api/info");
 ok(info.kind === "pedal" && info.port === "OpenPocket" && info.controls.includes("fs_up"), `info: ${info.kind} on port "${info.port}"`);
 let s = await state();
-ok(s.slot === 0 && s.name === "CLEAN HALL" && s.mode === "chain" && s.saved === 0 && s.dirty === 0, `state: slot 1 "${s.name}", chain page, factory sound`);
+ok(s.slot === 0 && s.name === "CLEAN COMP" && s.mode === "chain" && s.saved === 0 && s.dirty === 0, `state: slot 1 "${s.name}", chain page, factory sound`);
 ok(s.preset.p.length === 10 && s.preset.order.length === 10 && s.dsp.load === 42 && s.writes_ok === 1, "state: 10 blocks, the DSP load, flash writes allowed");
 
 // ---- 2. footswitches and the screen ----
@@ -147,12 +147,11 @@ const setGlobal = async (detents) => {
 };
 await setGlobal(2);  // HPF: 25 Hz
 await setGlobal(3);  // Limiter: -2 dB
-await setGlobal(-1); // Tails: off
 await setGlobal(1);  // Tuner lights: strobe
 await setGlobal(-1); // Button lights: off
 const appliedGlobal = (await state()).global;
-ok(appliedGlobal.hpf === 25 && appliedGlobal.lim === 4 && appliedGlobal.tails === 0 && appliedGlobal.lights === 6,
-   "Global HPF, limiter, tails and lights apply live");
+ok(appliedGlobal.hpf === 25 && appliedGlobal.lim === 4 && appliedGlobal.lights === 6,
+   "Global HPF, limiter and lights apply live");
 ok(!existsSync(flash), "Global knob edits do not write flash");
 await act("/api/press/home");
 ok((await state()).mode === "chain" && existsSync(flash), "HOME exits Global and commits the settings without saving a preset");

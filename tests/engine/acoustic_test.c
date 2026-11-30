@@ -19,8 +19,8 @@ static void pre(px_preset_t *p, int lc, int dq, int body, int nt, int lv)
 static void drv(px_preset_t *p, int dr, int bl, int pz, int tn, int lv)
 {
     px_preset_base(p); for (int k = 0; k < PX_NBLK; k++) p->on[k] = 0;
-    p->on[PX_B_SFX] = 1; p->type[PX_B_SFX] = PX_SFX_ACOUSTIC;
-    p->p[PX_B_SFX][0] = (uint8_t)dr; p->p[PX_B_SFX][1] = (uint8_t)bl; p->p[PX_B_SFX][2] = (uint8_t)pz; p->p[PX_B_SFX][3] = (uint8_t)tn; p->p[PX_B_SFX][4] = (uint8_t)lv;
+    p->on[PX_B_DRIVE] = 1; p->type[PX_B_DRIVE] = PX_DRV_ACOUSTIC;
+    p->p[PX_B_DRIVE][0] = (uint8_t)dr; p->p[PX_B_DRIVE][1] = (uint8_t)bl; p->p[PX_B_DRIVE][2] = (uint8_t)pz; p->p[PX_B_DRIVE][3] = (uint8_t)tn; p->p[PX_B_DRIVE][4] = (uint8_t)lv;
 }
 static void render(const px_preset_t *p, const float *in, float *out, int n)
 {
@@ -42,7 +42,7 @@ int main(void)
 {
     px_preset_t p, q;
     CHECK(!strcmp(px_type_name(PX_B_BST, PX_BST_ACOUSTIC), "ACOUSTIC PRE") && px_nparams(PX_B_BST, PX_BST_ACOUSTIC) == 5, "preamp catalogue");
-    CHECK(!strcmp(px_type_name(PX_B_SFX, PX_SFX_ACOUSTIC), "ACOUSTIC DRIVE") && px_nparams(PX_B_SFX, PX_SFX_ACOUSTIC) == 5 && !px_type_retired(PX_B_SFX, PX_SFX_ACOUSTIC), "drive catalogue");
+    CHECK(!strcmp(px_type_name(PX_B_DRIVE, PX_DRV_ACOUSTIC), "ACOUSTIC DRIVE") && px_nparams(PX_B_DRIVE, PX_DRV_ACOUSTIC) == 5 && !px_type_retired(PX_B_DRIVE, PX_DRV_ACOUSTIC), "drive catalogue");
     /* ---- PREAMP ---- */
     pre(&p, 55, 0, 50, 0, 50);
     { const float g1k = gain_db(&p, 1000, 0.05f), g40 = gain_db(&p, 40, 0.05f), g100 = gain_db(&p, 100, 0.05f); printf("preamp flat-ish: 1 kHz %.2f, 100 Hz %.2f, 40 Hz %.2f\n", g1k, g100, g40);
@@ -106,7 +106,7 @@ int main(void)
             for (int at = 0; at + 64 <= N; at += 64) { if (at == 44100 / 64 * 64) px_engine_set(&e, &b); px_engine_process(&e, x + at, y + at, 64); }
             float ref = 0, jmp = 0; for (int i = 4000; i < N; i++) { const float d = fabsf(y[i] - y[i - 1]); if (i < 44000) { if (d > ref) ref = d; } else if (i < 50000 && d > jmp) jmp = d; }
             CHECK(jmp < ref * 3.0f + 0.2f, "%s: no click on a knob jump: step %.3f against %.3f", k ? "drive" : "preamp", jmp, ref); } }
-    {   pre(&p, 55, 40, 50, 0, 50); q = p; q.on[PX_B_SFX] = 1; q.type[PX_B_SFX] = PX_SFX_ACOUSTIC; q.p[PX_B_SFX][0] = 40; q.p[PX_B_SFX][1] = 40; q.p[PX_B_SFX][2] = 50; q.p[PX_B_SFX][3] = 50; q.p[PX_B_SFX][4] = 50;
+    {   pre(&p, 55, 40, 50, 0, 50); q = p; q.on[PX_B_DRIVE] = 1; q.type[PX_B_DRIVE] = PX_DRV_ACOUSTIC; q.p[PX_B_DRIVE][0] = 40; q.p[PX_B_DRIVE][1] = 40; q.p[PX_B_DRIVE][2] = 50; q.p[PX_B_DRIVE][3] = 50; q.p[PX_B_DRIVE][4] = 50;
         for (int i = 0; i < N; i++) x[i] = 0.1f * sinf(6.2831853f * 330.0f * (float)i / FS); render(&q, x, y, N);
         float mx = 0; int fin = 1; for (int i = 0; i < N; i++) { if (!isfinite(y[i])) fin = 0; if (fabsf(y[i]) > mx) mx = fabsf(y[i]); }
         CHECK(fin && mx > 0.01f && mx < 2.0f, "preamp and drive stacked: finite, peak %.2f", mx); }

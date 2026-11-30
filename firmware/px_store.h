@@ -23,8 +23,10 @@
 #define ST_NSLOT   52u
 #define ST_SLOT    112u
 #define ST_S0N     34u                          /* slots in sector 0: 16 + 34 * 112 = 0xEF0 < 0xF00 */
-#define ST_VER     9u
-#define ST_BASE_VER 8u
+#define ST_VER     11u                       /* v99: the DRIVE / FILTER layout, with scenes */
+#define ST_BASE_VER 10u                      /* v99: the DRIVE / FILTER layout, no scenes */
+#define ST_V98_VER 9u                        /* the DELAY / REVERB layout (blocks 7, 8), with scenes: converted at boot (st_upgrade_layout) */
+#define ST_V98_BASE 8u                       /* the same, no scenes */
 #define ST_VER_MIN 2u
 typedef char st_size_check[(sizeof(px_preset_t) < ST_SLOT && ST_NSLOT == 52u) ? 1 : -1];
 #define ST_MAGIC   0x5350504Fu                  /* "OPPS" */
@@ -81,13 +83,13 @@ static uint8_t st_ui;                           /* v48: the pedal settings byte 
 typedef struct { px_global_t g; uint8_t tn, lights; } st_cfg_t;   /* lights: bits 0..1 the tuner's lights (0 blink, 1 needle, 2 strobe), bit 2 lights off (px_lights.h) */
 static st_cfg_t st_cfg;
 typedef char st_cfg_gap_check[(16u + ST_S0N * ST_SLOT == ST_CFG_OFF && ST_CFG_OFF + 16u <= 0xF00u) ? 1 : -1];
-static void st_cfg_defaults(void) { px_global_default(&st_cfg.g); st_cfg.g.tails = 1; st_cfg.tn = 0; st_cfg.lights = 1; }   /* (the tuner's lights: the needle, so they move: v76) */   /* (tails on unless the player turns them off) */
+static void st_cfg_defaults(void) { px_global_default(&st_cfg.g); st_cfg.tn = 0; st_cfg.lights = 1; }   /* (the tuner's lights: the needle, so they move: v76) */
 static void st_cfg_pack(uint8_t *r)
 {
     memset(r, 0xFF, 16);
     r[0] = 'G'; r[1] = 1; r[2] = st_cfg.tn; r[3] = (uint8_t)(st_cfg.g.hpf / 5u);
     for (uint32_t i = 0; i < 5u; i++) r[4 + i] = st_cfg.g.eq[i];
-    r[9] = st_cfg.g.lim; r[10] = st_cfg.g.tails; r[11] = 0; r[12] = st_cfg.lights;
+    r[9] = st_cfg.g.lim; r[10] = 0; r[11] = 0;   /* ([10]: TAILS until v98) */ r[12] = st_cfg.lights;
     uint8_t c = 0xA5u; for (uint32_t i = 0; i < 15u; i++) c ^= r[i];
     r[15] = c;
 }
@@ -98,7 +100,7 @@ static void st_cfg_unpack(const uint8_t *r)     /* a block that is not ours, or 
     if (r[0] != 'G' || r[1] != 1u || r[15] != c) return;
     px_global_t g; px_global_default(&g);
     g.hpf = (uint8_t)(r[3] * 5u); for (uint32_t i = 0; i < 5u; i++) g.eq[i] = r[4 + i] > 48u ? 24u : r[4 + i];
-    g.lim = r[9] > 24u ? 0u : r[9]; g.tails = r[10] ? 1u : 0u;
+    g.lim = r[9] > 24u ? 0u : r[9];
     if (g.hpf > 140u) g.hpf = 0;
     st_cfg.g = g; st_cfg.tn = r[2] > 52u ? 0u : r[2]; st_cfg.lights = (r[12] == 0xFFu || (r[12] & 3u) == 3u || r[12] > 7u) ? 1u : r[12];
 }
@@ -123,7 +125,7 @@ static uint32_t st_read_copy(uint32_t base, const st_hdr_t *h)
     for (k = 0; k < ST_NSLOT; k++)
         if (ota_fread(st_slot_off(base, k), st_slot[k], ST_SLOT)) return ~0u;
     uint32_t c = st_crc();
-    if (h->ver == ST_VER) {
+    if (h->ver == ST_VER || h->ver == ST_V98_VER) {
         for (k = 0; k < ST_NSLOT; k += ST_SCENE_HALF)
             if (ota_fread(st_scene_off(base, k), (uint8_t *)&st_scene[k], sizeof st_scene / 2u)) return ~0u;
         c = ota_crc16((const uint8_t *)st_scene, sizeof st_scene, c);
@@ -175,6 +177,35 @@ static void st_upgrade_current(uint8_t hush)
     st_upgrade_pending = 1;
 }
 
+/* v99: a store of the DELAY / REVERB layout (formats 7..9): each saved preset converted (px_preset_from_v98: the delay and reverb dropped, the
+ * moved types to DRIVE / FUZZ, FILTER and SYNTH), and each of its scenes the same way (the scene's sound on the preset's old types, converted, its
+ * settings and on/off kept). The footswitch and gesture bytes name blocks by id and stay as they are (7, 8 are DRIVE, FILTER now). Written back
+ * at the first save (st_upgrade_pending), in the new format. */
+static void st_upgrade_layout(void)
+{
+    for (unsigned k = 0; k < ST_NSLOT; ++k) {
+        uint8_t *s = st_slot[k];
+        if (s[PX_PRESET_BASE_SIZE] != ST_MARK) continue;
+        px_preset_t old, q;
+        memset(&old, 0, sizeof old);
+        memcpy(&old, s, PX_PRESET_BASE_SIZE);
+        if (!px_order_valid(old.order)) px_order_default(old.order);
+        q = old; px_preset_from_v98(&q);
+        memcpy(s, &q, PX_PRESET_BASE_SIZE);
+        for (unsigned i = 0; i < PX_SCENES - 1u; ++i) {
+            if (!st_scene[k].start) break;
+            px_preset_t o = old;
+            px_scene_apply(&o, &st_scene[k].other[i]);
+            px_preset_from_v98(&o);
+            px_scene_sound *sc = &st_scene[k].other[i];
+            const uint8_t vo = sc->valve_on, vd = sc->valve_drive, vl = sc->valve_level, vol = sc->volume;
+            px_scene_capture(sc, &o);
+            sc->valve_on = vo; sc->valve_drive = vd; sc->valve_level = vl; sc->volume = vol;
+        }
+    }
+    st_upgrade_pending = 1;
+}
+
 /* boot: the newest valid copy into st_slot (call with the flash readable; it may turn interrupts on) */
 static void st_load(void)
 {
@@ -215,7 +246,8 @@ static void st_load(void)
     }
     if (st_last >= ST_NSLOT) st_last = 0;
     if (best && bh.ver == 7u) st_upgrade_current(cfgraw[11] <= 100u ? cfgraw[11] : 0u);
-    else if (best && bh.ver < ST_BASE_VER) st_ok = 0; /* preserve unknown stores, never overwrite them */
+    else if (best && bh.ver < ST_V98_BASE) st_ok = 0; /* preserve unknown stores, never overwrite them */
+    if (best && bh.ver <= ST_V98_VER && bh.ver >= 7u) st_upgrade_layout();   /* v99: in RAM at once; on flash at the first save */
 }
 
 #define ST_VALVE_OFF (PX_PRESET_BASE_SIZE + 5u)

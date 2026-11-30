@@ -34,9 +34,8 @@ int main(void)
     m = px_midi_decode(&ch3, cc_pkt(3, 20, 127));
     ok(m.type == PXM_IGNORE, "channel 3 setting: a message on channel 4 is ignored");
     m = px_midi_decode(&ch3, pk(0xF, 0xF8, 0, 0));
-    ok(m.type == PXM_CLOCK, "the clock passes on any channel setting");
-    ok(px_midi_decode(&omni, pk(0xF, 0xFA, 0, 0)).type == PXM_START && px_midi_decode(&omni, pk(0xF, 0xFB, 0, 0)).type == PXM_START &&
-       px_midi_decode(&omni, pk(0xF, 0xFC, 0, 0)).type == PXM_STOP, "start / continue / stop");
+    ok(m.type == PXM_IGNORE, "v99: the clock is ignored (it set the delay time)");
+    ok(px_midi_decode(&omni, pk(0xF, 0xFA, 0, 0)).type == PXM_IGNORE && px_midi_decode(&omni, pk(0xF, 0xFC, 0, 0)).type == PXM_IGNORE, "v99: start / stop are ignored");
     ok(px_midi_decode(&omni, pk(0xF, 0xFE, 0, 0)).type == PXM_IGNORE && px_midi_decode(&omni, pk(0xF, 0xFF, 0, 0)).type == PXM_IGNORE,
        "active sensing and system reset are ignored");
     ok(px_midi_decode(&omni, pk(0x9, 0x90, 60, 100)).type == PXM_IGNORE, "a Note On is ignored");
@@ -160,16 +159,16 @@ int main(void)
         pkt = px_midi_tx_next(&tx, &cfg, &cur, 7);
         ok(pkt == pc_pkt(0, 7), "a new slot sends Program Change (slot 8 = number 7) on channel 1 when omni");
         ok(px_midi_tx_next(&tx, &cfg, &cur, 7) == 0, "the new slot's sound is not sent as Control Changes after it");
-        cur.p[PX_B_DELAY][0] = (uint8_t)(cur.p[PX_B_DELAY][0] ^ 1);
+        cur.p[PX_B_DRIVE][0] = (uint8_t)(cur.p[PX_B_DRIVE][0] ^ 1);
         {
-            px_cc_t t = {PXM_PARAM, PX_B_DELAY, 0};
+            px_cc_t t = {PXM_PARAM, PX_B_DRIVE, 0};
             pkt = px_midi_tx_next(&tx, &cfg, &cur, 7);
-            ok(pkt == cc_pkt(0, px_cc_of(&t), pxm_to_cc(cur.p[PX_B_DELAY][0])), "a turned setting sends its Control Change");
+            ok(pkt == cc_pkt(0, px_cc_of(&t), pxm_to_cc(cur.p[PX_B_DRIVE][0])), "a turned setting sends its Control Change");
         }
         ok(px_midi_tx_next(&tx, &cfg, &cur, 7) == 0, "...once");
-        cur.on[PX_B_REVERB] ^= 1;
+        cur.on[PX_B_FILTER] ^= 1;
         pkt = px_midi_tx_next(&tx, &cfg, &cur, 7);
-        ok(pkt == cc_pkt(0, 20 + PX_B_REVERB, cur.on[PX_B_REVERB] ? 127 : 0), "a block switched sends 127 or 0");
+        ok(pkt == cc_pkt(0, 20 + PX_B_FILTER, cur.on[PX_B_FILTER] ? 127 : 0), "a block switched sends 127 or 0");
         cur.type[PX_B_PITCH] = (uint8_t)((cur.type[PX_B_PITCH] + 1) % px_ntypes(PX_B_PITCH));
         pkt = px_midi_tx_next(&tx, &cfg, &cur, 7);
         ok((pkt & 15u) == 0xB && ((pkt >> 16) & 0xFF) == 52u + PX_B_PITCH, "a new model sends the model Control Change (52 + block)");
@@ -227,57 +226,15 @@ int main(void)
         }
         ok(!bad, "any stored byte unpacks to a legal setting, and packing it again is stable");
         px_midi_cfg_unpack(&c, 0);
-        ok(c.chan == 0 && c.send == 1 && c.clock == 0, "0 (every earlier save) = omni, send on, clock sync off");
+        ok(c.chan == 0 && c.send == 1, "0 (every earlier save) = omni, send on");
         px_midi_cfg_unpack(&c, 0xFF);
-        ok(c.chan == 0 && !c.send && c.clock, "a value this firmware never wrote is omni, not a wild channel");
-        c.chan = 16; c.send = 0; c.clock = 1;
+        ok(c.chan == 0 && !c.send, "a value this firmware never wrote is omni, not a wild channel");
+        c.chan = 16; c.send = 0;
         px_midi_cfg_unpack(&d, px_midi_cfg_pack(&c));
-        ok(d.chan == 16 && !d.send && d.clock, "channel 16, send off, clock on survive a save");
+        ok(d.chan == 16 && !d.send, "channel 16, send off survive a save");
+        ok(!(px_midi_cfg_pack(&c) & PXM_CFG_CLOCK), "v99: the old clock bit is never written");
     }
 
-    /* ---- MIDI clock -> a quarter note ---- */
-    {
-        px_midi_clock_t c;
-        uint32_t i, got = 0, last = 0;
-        px_midi_clock_reset(&c);
-        for (i = 0; i < 24 * 8; i++) {          /* 120 BPM: 20.833 ms per clock, in whole milliseconds */
-            uint32_t q = px_midi_clock_tick(&c, 1000u + (i * 20833u + 500u) / 1000u);
-            if (q) { got++; last = q; }
-        }
-        ok(got >= 5 && last >= 499 && last <= 501, "120 BPM: a quarter note of 500 ms, reported after two agreeing runs");
-        px_midi_clock_reset(&c);
-        got = 0;
-        for (i = 0; i < 24 * 4; i++) if (px_midi_clock_tick(&c, 5000u + i * 10u)) got++;
-        ok(got > 0, "250 BPM (10 ms per clock, a 240 ms quarter note) is followed");
-        px_midi_clock_reset(&c);
-        got = 0;
-        for (i = 0; i < 24 * 4; i++) if (px_midi_clock_tick(&c, 5000u + i * 1u)) got++;
-        ok(got == 0, "absurd tempo (24 ms per beat) is refused");
-        px_midi_clock_reset(&c);
-        got = 0;
-        for (i = 0; i < 24 * 6; i++) if (px_midi_clock_tick(&c, 9000u + i * 40u + (i % 5u))) got++;
-        ok(got > 0, "1 ms of jitter on each clock does not stop the sync");
-        px_midi_clock_reset(&c);
-        got = 0;
-        {   /* 20 ms per clock for one beat, 30 ms for the next, and so on: 480 ms, 720 ms, 480 ms... */
-            uint32_t ms = 20000u;
-            for (i = 0; i < 24 * 8; i++) {
-                if (px_midi_clock_tick(&c, ms)) got++;
-                ms += ((i / 24u) % 2u) ? 30u : 20u;
-            }
-        }
-        ok(got == 0, "a tempo that keeps changing is not followed");
-        px_midi_clock_reset(&c);
-        {   /* a gap of more than 100 ms between clocks starts over: no run is counted across it */
-            for (i = 0; i < 20; i++) px_midi_clock_tick(&c, 30000u + i * 20u);
-            got = px_midi_clock_tick(&c, 31000u);
-            ok(got == 0 && c.n == 1, "a gap (the host stopped sending) starts a new run");
-        }
-        ok(px_dly_value_for_ms(PX_DLY_DIGITAL, 500.0f) >= 38 && px_dly_value_for_ms(PX_DLY_DIGITAL, 500.0f) <= 40,
-           "the delay TIME nearest to 500 ms (20 + 12.25 v: v = 39)");
-        ok(px_dly_value_for_ms(PX_DLY_DIGITAL, 2000.0f) == 100 && px_dly_value_for_ms(PX_DLY_DIGITAL, 1.0f) == 0, "the ends of the scale");
-        ok(px_dly_value_for_ms(PX_DLY_REVERSE, 100.0f) == 0, "REVERSE has its own scale (250 ms and up)");
-    }
 
     /* ---- the toggle range: CC 8 + b flips the block CC 20 + b switches ---- */
     {
@@ -297,13 +254,13 @@ int main(void)
         ok(same, "CC 8 to 16, value 0: each flips the same block as CC 20 to 28, there and back");
         ok(px_midi_cc_apply(&p, 12, 127, &mv, &ms) == 0 && px_midi_cc_apply(&p, 12, 1, &mv, &ms) == 0 && !memcmp(&p, &q, sizeof p),
            "a toggle fires on value 0 only: a 127 then 0 tap flips once");
-        p.on[PX_B_DELAY] = 0;
+        p.on[PX_B_DRIVE] = 0;
         px_midi_cc_apply(&p, 15, 0, &mv, &ms);
-        ok(p.on[PX_B_DELAY] == 1, "CC 15 is DELAY");
-        p.on[PX_B_REVERB] = 0; p.on[PX_B_MOD] = 0; p.on[PX_B_SYN] = 0; p.on[PX_B_PITCH] = 0; p.on[PX_B_SFX] = 0;
+        ok(p.on[PX_B_DRIVE] == 1, "CC 15 is DRIVE (DELAY until v98)");
+        p.on[PX_B_FILTER] = 0; p.on[PX_B_MOD] = 0; p.on[PX_B_SYN] = 0; p.on[PX_B_PITCH] = 0; p.on[PX_B_SFX] = 0;
         px_midi_cc_apply(&p, 16, 0, &mv, &ms); px_midi_cc_apply(&p, 14, 0, &mv, &ms); px_midi_cc_apply(&p, 11, 0, &mv, &ms);
         px_midi_cc_apply(&p, 10, 0, &mv, &ms); px_midi_cc_apply(&p, 12, 0, &mv, &ms);
-        ok(p.on[PX_B_REVERB] && p.on[PX_B_MOD] && p.on[PX_B_SYN] && p.on[PX_B_PITCH] && p.on[PX_B_SFX], "CC 16 REVERB, 14 MOD, 11 SYNTH, 10 OCTAVE, 12 SFX");
+        ok(p.on[PX_B_FILTER] && p.on[PX_B_MOD] && p.on[PX_B_SYN] && p.on[PX_B_PITCH] && p.on[PX_B_SFX], "CC 16 FILTER, 14 MOD, 11 SYNTH, 10 PITCH, 12 SFX");
         q = p;
         ok(px_midi_cc_apply(&p, 0, 0, &mv, &ms) == 0 && px_midi_cc_apply(&p, 7 + 0, 0, &mv, &ms) == 0 && !memcmp(&p, &q, sizeof p), "CC 0 (bank select) still does nothing");
     }
@@ -323,7 +280,7 @@ int main(void)
         ok(px_blem_parse(&b, run, sizeof run, o, 8) == 3 && o[1] == cc_pkt(0, 25, 0) && o[2] == cc_pkt(0, 26, 64),
            "BLE: running status, with and without a timestamp");
         uint8_t rt[] = {0x80, 0x80, 0xB0, 24, 127, 0x81, 0xF8, 0x82, 25, 1};
-        ok(px_blem_parse(&b, rt, sizeof rt, o, 8) == 3 && px_midi_decode(&omni, o[1]).type == PXM_CLOCK && o[2] == cc_pkt(0, 25, 1),
+        ok(px_blem_parse(&b, rt, sizeof rt, o, 8) == 3 && px_midi_decode(&omni, o[1]).type == PXM_IGNORE && o[2] == cc_pkt(0, 25, 1),
            "BLE: a clock between messages keeps the running status");
         uint8_t nohdr[] = {0x00, 0x80, 0xB0, 24, 127};
         ok(px_blem_parse(&b, nohdr, sizeof nohdr, o, 8) == 0, "BLE: no header bit: not a packet");

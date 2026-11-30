@@ -66,7 +66,7 @@ static void reset(void)
 {
     mi_w = mi_r = mo_w = mo_r = 0; midi_in_overflow = 0; host_up = 1; ui_mode = M_CHAIN; ui_item = 0; master_vol = 80;
     memset(&mid_cfg, 0, sizeof mid_cfg); mid_cfg.send = 1;
-    memset(&mid_tx, 0, sizeof mid_tx); px_midi_clock_reset(&mid_clk);
+    memset(&mid_tx, 0, sizeof mid_tx); 
     cur_preset = 5; load_preset(5);
     px_midi_service();                              /* first look: the pedal learns what it is playing */
 }
@@ -96,11 +96,11 @@ int main(void)
     ok(pop_out() == 0, "the host's changes are not echoed");
 
     reset();
-    PRESET.p[PX_B_DELAY][0] ^= 1;                    /* a knob turned on the pedal */
+    PRESET.p[PX_B_DRIVE][0] ^= 1;                    /* a knob turned on the pedal */
     px_midi_service();
     {
         uint32_t o = pop_out();
-        ok((o & 15u) == 0xB && ((o >> 16) & 0xFF) == px_cc_param(PX_B_DELAY, 0), "a knob turned on the pedal is sent as a Control Change");
+        ok((o & 15u) == 0xB && ((o >> 16) & 0xFF) == px_cc_param(PX_B_DRIVE, 0), "a knob turned on the pedal is sent as a Control Change");
         ok(pop_out() == 0, "...once");
     }
     cur_preset = 9; load_preset(9);                  /* a footswitch */
@@ -109,7 +109,7 @@ int main(void)
 
     reset();
     host_up = 0;
-    PRESET.on[PX_B_DELAY] ^= 1;
+    PRESET.on[PX_B_DRIVE] ^= 1;
     px_midi_service();
     host_up = 1;
     px_midi_service();
@@ -165,23 +165,6 @@ int main(void)
         ok(!midi_in_overflow && mi_r == mi_w, "the overflow flag is cleared once the ring is empty");
     }
 
-    reset();
-    mid_cfg.clock = 1;
-    {
-        uint32_t i, ms = 1000;
-        for (i = 0; i < 24 * 5; i++) { midi_enqueue(0xFu | 0xF8u << 8, ms); ms += 21; px_midi_service(); }   /* ~ 504 ms a quarter */
-        {
-            int want = px_dly_value_for_ms(PRESET.type[PX_B_DELAY], 504.0f);
-            ok(PRESET.p[PX_B_DELAY][0] == want, "clock sync on: the delay TIME follows a 504 ms quarter note");
-        }
-        ok(pop_out() == 0, "the tempo-derived change is not sent to the host");
-    }
-    reset();
-    for (uint32_t i = 0, ms = 1000; i < 24 * 5; i++, ms += 21) { midi_enqueue(0xFu | 0xF8u << 8, ms); px_midi_service(); }
-    {
-        px_preset_t f; px_preset_factory(&f, 5);
-        ok(PRESET.p[PX_B_DELAY][0] == f.p[PX_B_DELAY][0], "clock sync off (the default): the clock does nothing");
-    }
 
     reset();
     {

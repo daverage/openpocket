@@ -131,7 +131,6 @@ static void a_commit(void)
 }
 /* v38: where the time goes, per block, over the last second: % of an audio block's time */
 static uint8_t a_pf[PX_NBLK];
-static uint32_t a_wcut;                                /* v39: wet blocks cut short so far (the footer, when not 0) */
 static volatile uint8_t a_nan;                         /* engine output a NaN/Inf: needs a reset */
 /* v42: USB audio (px_usb.h, docs/USB-AUDIO.md). While the USB AUDIO setting is on, each output block goes through
  * px_ua_block in a_send (CPU0, the I2S interrupt): the block to the computer, the computer's playback into the output.
@@ -231,21 +230,10 @@ static void dsp_load(uint32_t t0, uint32_t lim)        /* the block's load, the 
  * if the 2nd core rejects a job or misbehaves (FM1_CPU1_FALLBACK 1, Felucca's fm1_cpu1.h). */
 static volatile uint8_t a_c1;                          /* 1 = DSP runs on the 2nd core */
 static uint8_t a_job;                                  /* a block is in progress on CPU1 */
-/* v39: the wet lanes (px_dsp.h px_wet_*, docs/STOCK-FIRMWARE.md 7.3): with the 2nd core on, the delay and the reverb make
- * their sound beside the chain, two blocks late (their taps make up for it):
- *  CPU1 runs the chain, CPU0 the lanes at the same time, in the interrupt (cut short, and counted, if they ever reach
- *  85 % of the block).
- * (OpenPocket Synth: the NAM amp's pipelined and layer-split two-core modes are gone.) */
-#ifndef OP_WET_LANES
-#define OP_WET_LANES 1                                 /* 0: the delay and the reverb in the chain, as in v38 */
-#endif
+/* CPU1 runs the chain; CPU0 handles the interrupt. (v99: the wet lanes went with the delay and reverb; OpenPocket Synth: the NAM amp's
+ * pipelined and layer-split two-core modes are gone.) */
 #if DSP_CPU1
-#define A_WLAG (2 * (int)A_FR)
-static void a_c1_off(void)                             /* one core from now on: no lanes */
-{
-    a_c1 = 0;
-    px_wet_mode(&g_eng, 0, 0);
-}
+static void a_c1_off(void) { a_c1 = 0; }               /* one core from now on */
 static void dsp_job(uint32_t arg) { (void)arg; dsp_block(); }
 #endif
 static void a_collect(void)                            /* collects the block in progress on CPU1 */
@@ -308,15 +296,7 @@ static void a_testsig(void)
 #endif
 static void a_block(const uint8_t *data, int len)      /* a guitar block: its DSP started, or run */
 {
-#if DSP_CPU1
-    const uint32_t t_irq = fm1_ticks();
-#endif
-#if DSP_CPU1
-#endif
     a_collect();                                       /* a_in must no longer be read by CPU1 */
-#if DSP_CPU1
-    if (g_eng.wl_on) px_wet_swap(&g_eng);              /* v39: nothing runs: the lanes' buffers change roles */
-#endif
     const uint32_t *s = (const uint32_t *)data;
     uint32_t n = (uint32_t)len / 8u;                   /* 2 32-bit words per frame */
     if (n > A_FR) n = A_FR;
@@ -341,11 +321,10 @@ static void a_block(const uint8_t *data, int len)      /* a guitar block: its DS
 #endif
     tn_capture(a_in, A_FR);
 #if DSP_CPU1
-    if (a_c1) {                                        /* CPU1 runs the chain, CPU0 the wet lanes */
-        a_commit();                                    /* v39: here, before the lanes run beside the chain */
+    if (a_c1) {                                        /* CPU1 runs the chain */
+        a_commit();
         if (fm1_cpu1_run(dsp_job, 0)) {
             a_job = 1;
-            if (g_eng.wl_on) px_wet_run(&g_eng, t_irq + A_BUDGET * 85u / 100u, 0);   /* v39: the lanes, on CPU0 */
             return;
         }
         a_c1_off();
@@ -434,9 +413,6 @@ static void audio_reset(void)                          /* after a NaN: engine re
     if (a_running) fm1_irq_mask(FM1_IRQ_ALNK0);
     a_collect();
     px_engine_init(&g_eng, 44100.0f);
-#if DSP_CPU1
-    px_wet_mode(&g_eng, a_c1 && OP_WET_LANES, A_WLAG);   /* (the init cleared it) */
-#endif
     px_engine_globals(&g_eng, &a_gl);                  /* v75 (the init cleared them) */
     px_engine_set(&g_eng, &pp);
     a_kpend = 0; a_xf = 0.0f; a_xft = 1;               /* (back from silence) */
@@ -490,7 +466,6 @@ static void audio_start(void)
     op_stage(ST_ENG_SET, "ENGINE SET...");
 #if DSP_CPU1
     a_c1 = fm1_cpu1_on;                                /* started by app_main at the very start (fm1_cpu1_start) */
-    px_wet_mode(&g_eng, a_c1 && OP_WET_LANES, A_WLAG);   /* v39: the wet lanes, with the 2nd core */
 #endif
     audio_volume(master_vol);
     audio_apply();
@@ -522,15 +497,10 @@ static void audio_prof(uint32_t now)                    /* (main loop) once a se
     for (int i = 0; i < PX_NBLK; i++) {
         uint32_t t = g_eng.pf[i];
         g_eng.pf[i] = 0;
-        if (i == PX_B_DELAY || i == PX_B_REVERB) {     /* v39: with the lanes, their time beside the chain */
-            const int L = i == PX_B_REVERB;
-            t += g_eng.wl_pf[L]; g_eng.wl_pf[L] = 0;
-        }
         const uint32_t den = A_BUDGET * nb / 100u;      /* (32-bit: the pedal has no 64-bit division) */
         const uint32_t pc = den ? t / den : 0u;
         a_pf[i] = (uint8_t)(pc > 255u ? 255u : pc);
     }
-    a_wcut = g_eng.wl_late;
 }
 /* v40.3: the status corner's LOADING (a_ld) was for NAM models; nothing loads now. PING still reports a_ldms, a_ldn. */
 static uint8_t a_ld;

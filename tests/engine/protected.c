@@ -1,5 +1,5 @@
 /* Synth2 stage 1: the protected effects, hashed bit for bit.
- *   POLY OCTAVE HQ (PX_PIT_POLYOCT_HQ, the OCTAVE block) and POLY OCT FUZZ (PX_SYN_OCT_FUZZ, the SYNTH block)
+ *   POLY OCTAVE HQ (PX_PIT_POLYOCT_HQ, the OCTAVE block) and POLY OCT FUZZ (PX_DRV_OCTFUZZ, the DRIVE block since v99; the SYNTH block before)
  *   P  each effect alone: 33 settings (8 corner/mixed sets + each control swept 0..100 with the others at 50)
  *      x 11 signals (6 synthetic: low E, bass E1, bass B0, open E chord, power chord + dyad, picked transients;
  *      5 bundled guitar loops assets/loops/*.wav, mono PCM16) x block of 64 frames; the first 3 signals also at 48, 16, 1
@@ -105,7 +105,7 @@ int main(int argc, char **argv)
     static const uint8_t V[8][5] = {{0, 0, 0, 0, 0}, {100, 100, 100, 100, 100}, {50, 50, 50, 50, 50}, {0, 50, 100, 0, 50},
                                     {100, 0, 50, 100, 0}, {30, 70, 10, 90, 60}, {80, 20, 95, 5, 40}, {65, 100, 0, 75, 100}};
     static const int SW[5] = {0, 25, 50, 75, 100};
-    static const struct { int blk, type; const char *nm; } FX[2] = {{PX_B_PITCH, PX_PIT_POLYOCT_HQ, "POLYOCT_HQ"}, {PX_B_SYN, PX_SYN_OCT_FUZZ, "OCT_FUZZ"}};
+    static const struct { int blk, type; const char *nm; } FX[2] = {{PX_B_PITCH, PX_PIT_POLYOCT_HQ, "POLYOCT_HQ"}, {PX_B_DRIVE, PX_DRV_OCTFUZZ, "OCT_FUZZ"}};
     uint8_t S[33][5]; int ns = 0;
     for (int a = 0; a < 8; a++) memcpy(S[ns++], V[a], 5);
     for (int k = 0; k < 5; k++) for (int j = 0; j < 5; j++) { memset(S[ns], 50, 5); S[ns][k] = (uint8_t)SW[j]; ns++; }
@@ -133,12 +133,11 @@ int main(int argc, char **argv)
             for (int k = 0; k < 5; k++) p.p[z][k] = (uint8_t)(rnd() % 101);
         }
         p.type[FX[f].blk] = (uint8_t)FX[f].type; p.on[FX[f].blk] = 1;
-        if (FX[f].blk != PX_B_SYN) p.on[PX_B_SYN] = 0; else p.type[PX_B_SYN] = PX_SYN_OCT_FUZZ;
+        p.on[PX_B_SYN] = 0;
         if (c & 1) px_order_default(p.order);
         const int wet = (c >> 1) & 1, bs = BSQ[(c >> 2) & 3], frames = bs == 1 ? 6000 : NSYN;
         uint64_t h = 1469598103934665603ull;
         px_engine_init(&e, 44100.0f); px_engine_set(&e, &p);
-        if (wet) px_wet_mode(&e, 1, 128);
         static float out[64]; const float *in = sig[(c * 5) % NSIG];
         for (int at = 0, b = 0; at + bs <= frames; at += bs, b++) {
             if (b % 97 == 40) {
@@ -147,9 +146,7 @@ int main(int argc, char **argv)
                 const int z = (int)(rnd() % PX_NBLK); if (z != FX[f].blk && z != PX_B_SYN) q.on[z] ^= 1; else (void)0;
                 if (px_engine_change(&e, &q) == PX_CH_KNOBS) { px_engine_prepare(&e, &q); px_engine_knobs(&e, &q); }
             }
-            if (wet && bs == 64 && !(b & 1)) px_wet_swap(&e);
             px_engine_process(&e, in + at, out, bs);
-            if (wet && bs == 64 && (b & 1)) px_wet_run(&e, 0, 0);
             h = H(h, out, bs);
         }
         printf("Q %s chain %d wet %d bs %d %016llx\n", FX[f].nm, c, wet, bs, (unsigned long long)h); n++;

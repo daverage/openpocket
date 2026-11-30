@@ -12,12 +12,7 @@ int main(void){ mksig(); int bad=0, n=0; static const int V[3]={0,50,100};
     px_preset_t p; px_preset_base(&p); for(int z=0;z<PX_NBLK;z++) p.on[z]=(z==PX_B_GATE||z==blk);
     p.type[blk]=t; for(int k=0;k<5;k++) p.p[blk][k]=(a==2)?100:V[(a+k)%3];
     px_engine_init(&e,44100.0f); px_engine_set(&e,&p); n++;
-    const int max_feedback = blk == PX_B_DELAY && p.p[blk][1] == 100;
-    const int self_oscillates = max_feedback &&
-      (t == PX_DLY_ANALOG || t == PX_DLY_MEMORY || t == PX_DLY_TAPE || t == PX_DLY_SPACE || t == PX_DLY_LOFI);
-    /* At maximum feedback the linear delays can take tens of seconds to die away.
-       Analog models can self-oscillate, but their output must stay bounded. */
-    const int end = max_feedback && !self_oscillates ? 60 : 11;
+    const int end = 11;
     float out[64], in[64] = {0};
     double pk = 0, last = 0;
     long cnt = 0;
@@ -36,8 +31,7 @@ int main(void){ mksig(); int bad=0, n=0; static const int V[3]={0,50,100};
       }
     }
     last=sqrt(last/cnt);
-    int lim_ok = !(blk==PX_B_REVERB && (t==PX_REV_AMBIENT||t==PX_REV_CATHEDRAL||t==PX_REV_SHIMMER));
-    if (nonfinite || pk > 50.0 || (lim_ok && !self_oscillates && last > 0.02) || last > 0.2) {
+    if (nonfinite || pk > 50.0 || last > 0.02) {
       bad++;
       printf("%-12s %-14s set%d  peak %.2f  tail(%d-%ds) %.4f %s\n",
              px_block_name(blk), px_type_name(blk,t), a, pk, end - 1, end, last,

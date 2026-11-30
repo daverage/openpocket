@@ -6,10 +6,9 @@
  *   px_midi_decode   one 4-byte USB-MIDI event packet (from usb.c's input ring) -> a message, or "ignore"
  *   px_midi_cc_apply a Control Change -> the preset (and the MASTER volume)
  *   px_midi_tx_next  the next message the pedal sends so the host follows the pedal (Program Change, then CCs)
- *   px_midi_clock_*  MIDI clock -> a quarter-note time, for the delay TIME
  *
- * Needs px_dsp.h (px_preset_t, px_ntypes, px_dly_value_for_ms). SysEx never comes here: usb.c routes it to the
- * update / editor code, and only channel voice messages and clock reach the ring this file reads.
+ * Needs px_dsp.h (px_preset_t, px_ntypes). SysEx never comes here: usb.c routes it to the update / editor code.
+ * v99: MIDI clock is ignored (it set the delay TIME; the delay is gone).
  */
 #pragma once
 
@@ -17,20 +16,18 @@
 typedef struct {
     uint8_t chan;          /* 0 = omni (receive any channel; send on 1), 1..16 = that channel */
     uint8_t send;          /* 1 = the pedal sends Program Change / Control Change when its sound changes */
-    uint8_t clock;         /* 1 = MIDI clock sets the delay TIME to a quarter note */
 } px_midi_cfg_t;
 #define PXM_CFG_NOSEND 0x20u
-#define PXM_CFG_CLOCK  0x40u
+#define PXM_CFG_CLOCK  0x40u                    /* v99: reserved (was clock sync to the delay); never written, ignored when read */
 static uint8_t px_midi_cfg_pack(const px_midi_cfg_t *c)
 {
-    return (uint8_t)((c->chan & 31u) | (c->send ? 0u : PXM_CFG_NOSEND) | (c->clock ? PXM_CFG_CLOCK : 0u));
+    return (uint8_t)((c->chan & 31u) | (c->send ? 0u : PXM_CFG_NOSEND));
 }
 static void px_midi_cfg_unpack(px_midi_cfg_t *c, uint8_t b)
 {
     c->chan = (uint8_t)(b & 31u);
     if (c->chan > 16u) c->chan = 0;                    /* a byte this firmware never wrote: omni */
     c->send = (b & PXM_CFG_NOSEND) ? 0u : 1u;
-    c->clock = (b & PXM_CFG_CLOCK) ? 1u : 0u;
 }
 /* v42: USB AUDIO (docs/USB-AUDIO.md): 1 = the pedal is a USB sound card too. The MIDI page's fourth row and the editor
  * (USB_AUDIO) set it, the store keeps it (px_store.h, st_usb), px_usb.h presents the USB device with or without the
@@ -42,7 +39,7 @@ static void px_midi_cfg_unpack(px_midi_cfg_t *c, uint8_t b)
 #endif
 static uint8_t px_ua_on;
 /* the pedal's MIDI state, shared by the screen (ui.h) and the glue (px_midi_io.h) */
-static px_midi_cfg_t mid_cfg;           /* all-zero until the store is read: omni, send on, clock off */
+static px_midi_cfg_t mid_cfg;           /* all-zero until the store is read: omni, send on */
 static uint8_t mid_usb_up;              /* a USB host is connected */
 static uint8_t mid_last[3];
 static uint8_t mid_c1_off;              /* v41: the second core stopped: 1 misread, 2 late, 3 barred, 4 fault, 5 silent, 0xFF other; 0 runs */             /* the last message received: type (PXM_*), data 1, data 2 */
@@ -97,22 +94,16 @@ static uint32_t pxm_type_to_cc(uint32_t t, uint32_t n) { return (t * 128u + 64u)
 static uint32_t pxm_type_from_cc(uint32_t c, uint32_t n) { return c * n / 128u; }
 
 /* ---- a received message ---- */
-enum { PXM_IGNORE, PXM_PC, PXM_CC, PXM_CLOCK, PXM_START, PXM_STOP };
+enum { PXM_IGNORE, PXM_PC, PXM_CC };
 typedef struct { uint8_t type, d1, d2; } px_midi_msg_t;
 
 /* One USB-MIDI event packet: byte 0 = cable number << 4 | code index, bytes 1..3 = the MIDI message. Only the
- * channel voice messages the map uses and the realtime clock / transport bytes pass; everything else is ignored.
+ * channel voice messages the map uses pass; everything else (v99: the clock and transport bytes too) is ignored.
  * A message on another channel than the setting is ignored (omni: any). */
 static px_midi_msg_t px_midi_decode(const px_midi_cfg_t *cfg, uint32_t pkt)
 {
     px_midi_msg_t m = {PXM_IGNORE, 0, 0};
     uint32_t cin = pkt & 15u, st = (pkt >> 8) & 0xFFu, d1 = (pkt >> 16) & 0xFFu, d2 = (pkt >> 24) & 0xFFu;
-    if (cin == 0xFu) {                                 /* a single byte: realtime */
-        if (st == 0xF8u) m.type = PXM_CLOCK;
-        else if (st == 0xFAu || st == 0xFBu) m.type = PXM_START;
-        else if (st == 0xFCu) m.type = PXM_STOP;
-        return m;
-    }
     if (cin != 0xBu && cin != 0xCu) return m;          /* not a Control Change or a Program Change */
     if ((st >> 4) != cin || (d1 & 0x80u)) return m;    /* the status does not match the code index, or bad data */
     if (cin == 0xBu && (d2 & 0x80u)) return m;
@@ -219,26 +210,3 @@ static uint32_t px_midi_tx_next(px_midi_tx_t *t, const px_midi_cfg_t *cfg, const
     return 0;
 }
 
-/* ---- MIDI clock -> a quarter note ----
- * 24 clocks per quarter note. The time of 24 clocks is measured from the first of a run to the 25th (one run is
- * one quarter note), so a timestamp's jitter of a millisecond or two is spread over the whole note. A run that is
- * broken (a gap of more than 100 ms between two clocks, or a Stop) starts over. A time is reported once two runs in
- * a row agree within 3 ms, so a drifting host does not make the delay time jump. */
-typedef struct { uint32_t first_ms, last_ms, n, prev_q; } px_midi_clock_t;
-static void px_midi_clock_reset(px_midi_clock_t *c) { c->n = 0; c->prev_q = 0; }
-/* feed one clock at time `ms`; returns the quarter note in ms (200..2000), or 0 */
-static uint32_t px_midi_clock_tick(px_midi_clock_t *c, uint32_t ms)
-{
-    uint32_t q;
-    if (c->n && ms - c->last_ms > 100u) c->n = 0;
-    c->last_ms = ms;
-    if (c->n == 0) { c->first_ms = ms; c->n = 1; return 0; }
-    if (++c->n < 25u) return 0;
-    q = ms - c->first_ms;
-    c->first_ms = ms;
-    c->n = 1;
-    if (q < 200u || q > 2000u) { c->prev_q = 0; return 0; }
-    if (c->prev_q && (q > c->prev_q ? q - c->prev_q : c->prev_q - q) <= 3u) { c->prev_q = q; return q; }
-    c->prev_q = q;
-    return 0;
-}
