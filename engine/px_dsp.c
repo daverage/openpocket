@@ -1068,6 +1068,7 @@ static void signature_set(px_signature *s, float sr, const uint8_t *q)
 {
     const float body = f01(q[0]), focus = f01(q[1]);
     bq_lowshelf(&s->low, sr, 230.0f, -8.0f * focus);
+    bq_peak(&s->mid, sr, 650.0f, 0.7f, 4.0f * focus);   /* v99: the Rangemaster's mid hump (our RANGEMASTER: +2 dB at 400-700 Hz re 1 kHz, the bass rolled off); FOCUS 100: -7.7 dB at 80 Hz, +3.9 at 700, +4.8 at 8 kHz */
     bq_peak(&s->body, sr, 350.0f, 0.65f, 8.0f * (body - 0.5f));
     bq_highshelf(&s->definition, sr, 2800.0f, 4.8f * focus);
     s->color_k = onepole_k(sr, 1.0f / (2.0f * PI_F * 4000.0f));
@@ -1088,16 +1089,18 @@ static void signature_set(px_signature *s, float sr, const uint8_t *q)
 
 static inline float signature_tick(px_signature *s, float x)
 {
-    float y = bq_run(&s->body, bq_run(&s->low, x));
+    float y = bq_run(&s->body, bq_run(&s->mid, bq_run(&s->low, x)));
     /* The AC-coupled quadratic residual of a common-source JFET, with unity
      * small-signal gain. Low-pass the drive and bound the color on hot inputs. */
     s->color_lp[0] += s->color_k * (y - s->color_lp[0]);
     s->color_lp[1] += s->color_k * (s->color_lp[0] - s->color_lp[1]);
     /* v98: the drive normalised to the playing level (a DI guitar at 0.05 had -30 dB of 2nd at RICHNESS 100: inaudible);
      * the residual scaled back, so the colour is the same at any level */
+    /* v99: the floor 0.003 -> 0.0006 and the cap 12 -> 1000: a re-amp at about -55 dBFS RMS (engine units) got 15 % of the colour on the pedal
+     * (docs/SIGNATURE.md); now the same from -20 to about -65 dBFS. On -80 dBFS noise the colour is about -35 dB below the noise */
     const float ay = px_abs(y);
     s->env += s->env_k * (ay - s->env);
-    float gn = 0.35f / (s->env + 0.003f); if (gn > 12.0f) gn = 12.0f; if (gn < 1.0f) gn = 1.0f;
+    float gn = 0.35f / (s->env + 0.0006f); if (gn > 1000.0f) gn = 1000.0f; if (gn < 1.0f) gn = 1.0f;
     const float u = s->color_lp[1] * gn;
     const float square = u * u;
     const float bounded = square < 0.25f ? square : 0.25f;
@@ -1112,7 +1115,7 @@ static inline float signature_tick(px_signature *s, float x)
     s->fast += s->fast_k * (magnitude - s->fast);
     s->slow += s->slow_k * (magnitude - s->slow);
     const float rise = s->fast - 1.15f * s->slow;
-    const float attack = rise > 0.0f ? rise / (s->fast + 0.004f) : 0.0f;
+    const float attack = rise > 0.0f ? rise / (s->fast + 0.001f) : 0.0f;   /* v99: floor 0.004 -> 0.001: +3.4 dB at -54 dBFS RMS (was about +2); on -80 dBFS hiss under 0.7 dB of flutter */
     s->punch += s->glide_k * (s->punch_target - s->punch);
     y *= 1.0f + s->punch * attack;
 

@@ -84,11 +84,11 @@ Host cost 0.45 ms/s (PRE) and 0.56 ms/s (DRIVE) against RANGEMASTER's 1.9 (12 % 
 
 ## SIGNATURE (BST)
 
-SIGNATURE is a selectable preamp voicing for electric guitar. BODY shapes the low mids. FOCUS tightens the bass before coloration and adds a gentle high shelf at the end. RICHNESS adds an even-order component. PUNCH follows the difference between fast and slow envelopes to lift the pick attack. LEVEL applies independent output gain from −12 to +12 dB. The default voicing is BODY 60, FOCUS 55, RICHNESS 25, PUNCH 30 and LEVEL 0 dB. For always-on use, enable PRE / BOOST in the preset. Valve can be enabled independently and runs ahead of PRE / BOOST.
+SIGNATURE is a selectable preamp voicing for electric guitar. BODY shapes the low mids. FOCUS tightens the bass and pushes the mids before coloration (a −8 dB low shelf at 230 Hz and, since v99, a broad +4 dB bell at 650 Hz after the RANGEMASTER's mid hump) and adds a gentle high shelf at the end. RICHNESS adds an even-order component. PUNCH follows the difference between fast and slow envelopes to lift the pick attack. LEVEL applies independent output gain from −12 to +12 dB. The default voicing is BODY 60, FOCUS 55, RICHNESS 25, PUNCH 30 and LEVEL 0 dB. For always-on use, enable PRE / BOOST in the preset. Valve can be enabled independently and runs ahead of PRE / BOOST.
 
 The color stage uses an AC-coupled, bandwidth-limited square-law residual inspired by the common-source MMBF5457 in the traced Xotic EP Booster V2. Its 4.7 kΩ source resistor and gain-dependent bypass establish the circuit context. The residual's strength and bandwidth are prototype voicing choices. A circuit-level fit would need to account for the source bypass setting, device bias and input calibration. [Aion FX circuit trace](https://aionfx.com/app/files/schematics/xotic-ep-booster-trace-schematic.pdf)
 
-Three biquads handle the tonal shaping, with a broad low-mid bell and shelves for bass and definition. The Maximizer influence is spectral. The target is under 5% of the BlackBox's audio processing budget, pending pedal measurement.
+Four biquads handle the tonal shaping: a broad low-mid bell (BODY), a mid bell and shelves for bass and definition (FOCUS). The Maximizer influence is spectral. The target is under 5% of the BlackBox's audio processing budget, pending pedal measurement.
 
 ## Not done / open
 * None of this has been **heard or measured on the pedal**. Level matching between the types and the factory presets is not done (their SFX trim is 0).

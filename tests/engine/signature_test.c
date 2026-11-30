@@ -10,12 +10,13 @@ static px_engine engine;
 static int failures;
 #define CHECK(result, message) do { if (!(result)) { puts("FAIL " message); ++failures; } } while (0)
 
+static float amplitude = 0.12f;
 static void render(const px_preset_t *preset, float hz, int onset)
 {
     px_engine_init(&engine, RATE);
     px_engine_set(&engine, preset);
     for (int i = 0; i < SAMPLES; i++)
-        input[i] = i < onset ? 0.0f : 0.12f * sinf(6.2831853f * hz * (i - onset) / RATE);
+        input[i] = i < onset ? 0.0f : amplitude * sinf(6.2831853f * hz * (i - onset) / RATE);
     for (int i = 0; i < SAMPLES; i += BLOCK)
         px_engine_process(&engine, input + i, output + i, BLOCK);
 }
@@ -56,7 +57,9 @@ int main(void)
     q[0] = 50;
     const float low = sustained(&preset, 100.0f);
     const float high = sustained(&preset, 4800.0f);
+    const float mid = sustained(&preset, 700.0f);
     q[1] = 100;
+    CHECK(sustained(&preset, 700.0f) > mid * 1.4f, "FOCUS pushes the mids (v99: the Rangemaster's hump)");
     CHECK(sustained(&preset, 100.0f) < low * 0.65f, "FOCUS tightens the bass");
     CHECK(sustained(&preset, 4800.0f) > high * 1.2f, "FOCUS adds definition");
 
@@ -86,6 +89,25 @@ int main(void)
     CHECK(magnitude(900.0f, onset, attack_window) > attack * 1.15f, "PUNCH lifts the attack");
     CHECK(fabsf(magnitude(900.0f, SAMPLES - RATE / 5, RATE / 5) / tail - 1.0f) < 0.001f,
           "PUNCH returns to unity on sustain");
+
+    /* v99: the same strength on a quiet input (0.0015: about -60 dBFS RMS, a quiet re-amp on the pedal) */
+    q[2] = 100; q[3] = 0;
+    float ratio[2];
+    for (int k = 0; k < 2; k++) {
+        amplitude = k ? 0.0015f : 0.12f;
+        const float f = sustained(&preset, 440.0f);
+        ratio[k] = magnitude(880.0f, SAMPLES - RATE / 5, RATE / 5) / f;
+    }
+    CHECK(ratio[1] > ratio[0] * 0.7f, "RICHNESS keeps its strength on a quiet input");
+    q[2] = 0;
+    float lift[2];
+    for (int k = 0; k < 2; k++) {
+        amplitude = k ? 0.0015f : 0.12f;
+        q[3] = 0; render(&preset, 900.0f, onset); const float a0 = magnitude(900.0f, onset, attack_window);
+        q[3] = 100; render(&preset, 900.0f, onset); lift[k] = magnitude(900.0f, onset, attack_window) / a0;
+    }
+    CHECK(logf(lift[1]) > 0.5f * logf(lift[0]), "PUNCH keeps at least half its lift (in dB) on a quiet input");   /* v99: +4.6 of +8.8 dB; v99: about +2 */
+    amplitude = 0.12f;
 
     if (!failures) puts("signature_test: ok");
     return failures != 0;
