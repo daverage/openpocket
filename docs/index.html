@@ -107,14 +107,14 @@ footer a,.note a{color:inherit}
     </details>
   </section>
 
-  <section class="card" id="build997">
-    <h2>What’s new in build 997</h2>
+  <section class="card" id="build998">
+    <h2>What’s new in build 998</h2>
     <ul>
-      <li>Two or three scenes per patch, editable on the pedal and in the web editor.</li>
-      <li>Strings Octave and Choir Octave with adjustable octave layers.</li>
-      <li>Poly Shifter uses the Poly Octave HQ voices at exact octaves.</li>
+      <li>POG OCTAVE HQ: a POG-inspired polyphonic octave with OCT −1, OCT +1, OCT +2 and CHARACTER, on a finer filter bank that keeps chords steady.</li>
+      <li>Lighter delay and reverb, and fixes from a full code review.</li>
+      <li>The editor picks up new controls without clearing its cache.</li>
     </ul>
-    <div class="row links"><a href="WHATS-NEW-v97.md">Build 996 release notes</a><a href="SOUNDS-AND-CONTROLS.md">Pedal controls guide</a></div>
+    <div class="row links"><a href="WHATS-NEW-v98.md">Build 998 release notes</a><a href="SOUNDS-AND-CONTROLS.md">Pedal controls guide</a></div>
   </section>
 
   <section class="card">
@@ -221,7 +221,7 @@ let sawV21 = false;
 
 if (!navigator.requestMIDIAccess) { $("nomidi").hidden = false; $("connect").disabled = true; }
 $("testchan").hidden = !CHANNEL;
-$("build997").hidden = !!CHANNEL;
+$("build998").hidden = !!CHANNEL;
 
 async function loadManifest() {
   try {
@@ -231,7 +231,7 @@ async function loadManifest() {
     if (!Number.isInteger(m.version) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version} · build ${900 + m.version}` + (CHANNEL ? ` (${CHANNEL})` : "");
-    if (m.version < 97) $("build997").hidden = true;
+    if (m.version < 98) $("build998").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;

@@ -5,7 +5,7 @@ It is a fork of [OpenPocket by isod89](https://github.com/isod89/openpocket). Th
 synths, chord-friendly pitch shifting, a dedicated preamp and boost block, and patch scenes you can switch from
 the footswitches or web editor. Plug in a regular guitar and play without a special pickup.
 
-[Web installer](https://daverage.github.io/openpocket/) · [Preset editor](https://daverage.github.io/openpocket/editor.html) · [Pedal controls](docs/SOUNDS-AND-CONTROLS.md) · [v97 release notes](docs/WHATS-NEW-v97.md)
+[Web installer](https://daverage.github.io/openpocket/) · [Preset editor](https://daverage.github.io/openpocket/editor.html) · [Pedal controls](docs/SOUNDS-AND-CONTROLS.md) · [v98 release notes](docs/WHATS-NEW-v98.md)
 
 ![OpenPocket Synth2 editor showing the String Pad preset, active scene and ten-block signal chain](docs/screenshots/editor-scenes.png)
 
@@ -64,12 +64,10 @@ your computer’s input. [Simulator guide](docs/SIMULATOR.md)
 1. Back up your presets and keep a copy of the official firmware for your pedal.
 2. Open the [web installer](https://daverage.github.io/openpocket/) in desktop Chrome or Edge. Connect the
    powered pedal with a USB data cable, click **Connect**, and allow MIDI access.
-3. Confirm your model and **v97 · build 997** under **Available firmware**, then click **Install**. Leave the pedal
+3. Confirm your model and **v98 · build 998** under **Available firmware**, then click **Install**. Leave the pedal
    powered and connected until the installer verifies it after restart.
 
-The published packages are `PocketX_997.fwsc` and `BlackBox_997.fwsc`. The current source also includes follow-up
-fixes for the stability of three legacy synth effects and the loudness of 12 factory patches. Those fixes
-are available in local builds. Factory level adjustments apply when loading the factory patch for a slot.
+The published packages are `PocketX_998.fwsc` and `BlackBox_998.fwsc`. They include the stability fixes for three legacy synth effects and the loudness of 12 factory patches. Factory level adjustments apply when loading the factory patch for a slot.
 
 When migrating from the original multi-effects preset format, Synth2 retains global settings and starts
 with its factory bank. Retired synth types and Drop Tune load bypassed. Firmware older than v75 cannot read
