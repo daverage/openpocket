@@ -160,8 +160,16 @@ export class Editor {
       const old = cached.blocks[i];
       return old?.label === b.label && old.name === b.name && old.color === b.color && old.types?.length === b.types.length;
     })) {
-      this.cat = cached;
-      return cached;
+      // v98: and a type can gain a parameter (POG OCTAVE HQ's OCT +2): check each type's name and parameters too
+      let same = true;
+      for (let b = 0; b < blocks.length && same; b++) for (let t = 0; t < blocks[b].types.length && same; t++) {
+        const r = new Reader(await this.request(C.CAT_TYPE, [b, t]));
+        r.b(); r.b();
+        const name = r.s(), np = r.b(); r.b();
+        const old = cached.blocks[b].types[t];
+        same = old?.name === name && old.params?.length === np && old.params.every((q, k) => q.name === r.s());
+      }
+      if (same) { this.cat = cached; return cached; }
     }
     const total = blocks.reduce((s, b) => s + b.types.length, 0);
     let done = 0;

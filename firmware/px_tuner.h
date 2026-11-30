@@ -18,7 +18,9 @@
 #define TN_TMIN 7u                                      /* 1 575 Hz */
 #define TN_TMAX 420u                                    /* 26 Hz */
 #define TN_FIR  24u
-static float tn_buf[TN_N] TN_MEM;
+#define TN_Q    16384.0f                                /* v98: the ring is 16-bit, TN_Q a unit (+-2.0): 4 KB, was 8 */
+static int16_t tn_buf[TN_N] TN_MEM;
+static inline float tn_at(uint32_t i) { return (float)tn_buf[i & (TN_N - 1u)] * (1.0f / TN_Q); }
 static volatile uint32_t tn_w;
 static float tn_lin[TN_W + TN_TMAX] TN_MEM;             /* the newest W + TMAX samples in order */
 static float tn_d[TN_TMAX + 2u] TN_MEM;
@@ -50,7 +52,8 @@ static void tn_capture(const float *x, uint32_t n)      /* (the audio interrupt)
             ph = 0;
             float y = 0.0f;
             for (uint32_t j = 0; j < TN_FIR; j++) y += tn_fir[j] * tn_hist[(hp - 1u - j) & 31u];
-            tn_buf[w] = y;
+            y = y * TN_Q + (y >= 0.0f ? 0.5f : -0.5f);
+            tn_buf[w] = (int16_t)(y > 32767.0f ? 32767.0f : y < -32767.0f ? -32767.0f : y);
             w = (w + 1u) & (TN_N - 1u);
         }
     }
@@ -80,13 +83,13 @@ static float tn_refine(float f)
     if (M > 1536u) M = 1536u;
     const uint32_t S = M / 3u, L = M + S, w = tn_w;
     float mean = 0.0f;
-    for (uint32_t i = 0; i < L; i++) mean += tn_buf[(w + TN_N - L + i) & (TN_N - 1u)];
+    for (uint32_t i = 0; i < L; i++) mean += tn_at(w + TN_N - L + i);
     mean /= (float)L;
     const float om = 6.2831853f * f / fs, cr = cosf(om), ci = -sinf(om), th = 6.2831853f / (float)M, c2 = 2.0f * cosf(th);
     float a1r = 0, a1i = 0, a2r = 0, a2i = 0, rr = 1.0f, ri = 0.0f, c0 = 1.0f, c1 = cosf(th);   /* the rotation e^{-j w0 i}, the Hann window by its recurrence */
     for (uint32_t i = 0; i < M; i++) {
         const float win = 0.5f - 0.5f * c0;
-        const float x1 = (tn_buf[(w + TN_N - L + i) & (TN_N - 1u)] - mean) * win, x2 = (tn_buf[(w + TN_N - L + S + i) & (TN_N - 1u)] - mean) * win;
+        const float x1 = (tn_at(w + TN_N - L + i) - mean) * win, x2 = (tn_at(w + TN_N - L + S + i) - mean) * win;
         a1r += x1 * rr; a1i += x1 * ri; a2r += x2 * rr; a2i += x2 * ri;
         const float nr = rr * cr - ri * ci, ni = rr * ci + ri * cr; rr = nr; ri = ni;
         const float c3 = c2 * c1 - c0; c0 = c1; c1 = c3;
@@ -105,7 +108,7 @@ static float tuner_estimate(void)
     if (!TN_READY) return 0.0f;
     const uint32_t W = TN_W, TMAX = TN_TMAX, TMIN = TN_TMIN, L = W + TMAX, w = tn_w;
     float e = 0.0f, mean = 0.0f;
-    for (uint32_t i = 0; i < L; i++) { const float v = tn_buf[(w + TN_N - L + i) & (TN_N - 1u)]; tn_lin[i] = v; mean += v; }
+    for (uint32_t i = 0; i < L; i++) { const float v = tn_at(w + TN_N - L + i); tn_lin[i] = v; mean += v; }
     mean /= (float)L;
     for (uint32_t i = 0; i < L; i++) { tn_lin[i] -= mean; e += tn_lin[i] * tn_lin[i]; }
     if (e < (float)L * 1.0e-6f) return 0.0f;           /* under -60 dBFS: nothing to tune */

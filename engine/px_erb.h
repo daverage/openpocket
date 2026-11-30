@@ -1,0 +1,333 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * OpenPocket engine: the ERB octave bank (POLY OCTAVE HQ, OCT FUZZ, ORGAN).
+ * v98: split out of px_dsp.c, which includes it at this point (one translation unit, as before): it uses px_dsp.c's tools
+ * above the include and is not a header to include anywhere else. */
+#pragma once
+/* HQ octave (and v49 note tracker) analysis: complex band-pass filters (Noga's transform of the cookbook low-pass,
+ * Thuillier's phase scaling; docs/research/POLYPHONIC-PITCH-RESEARCH.md). v49: 29 bands from 60 Hz, each ERB_S0 + ERB_SC x
+ * its centre from the next and ERB_WIDTH of that wide, at a quarter of the rate after two half-band stages
+ * (docs/archive/NOTE-TRACKING.md). The coefficients
+ * depend only on the rate: shared by every engine and every user (PITCH, SYN, the tracker), each with its own state. */
+#define ERB_LOW   60.0f                                /* the first band's centre (Hz) */
+#define ERB_S0    37.5f                                /* the spacing to the next band: ERB_S0 + ERB_SC x centre (Hz) */
+#define ERB_SC    0.04f
+#define ERB_WIDTH 0.8f                                 /* bandwidth, of the spacing */
+static px_erb_band erb_band[PX_ERB_BANDS];
+static float erb_hb[8], erb_fc[PX_ERB_BANDS], erb_bw[PX_ERB_BANDS], erb_rate;
+/* v62 (poly-test): the octave voices get their own bank, 26 bands 60 Hz + 2% apart and 0.7 of the spacing wide
+ * (docs/archive/OCTAVE-LAYOUT-v62.md: less added wobble, faster low notes); the note tracker keeps erb_band */
+#define ERB_O_BANDS 26
+#define ERB_O_S0    60.0f
+#define ERB_O_SC    0.02f
+#ifndef ERB_O_WIDTH
+#define ERB_O_WIDTH 0.7f
+#endif
+static px_erb_band erb_oband[ERB_O_BANDS];
+static float erb_ofc[ERB_O_BANDS];
+/* v98: what erb_bank worked out per band at every sample, once per rate: the bands under the 2' and 2 2/3' limits
+ * (erb_ofc rises), and each band's -24 floor ((0.25 fc - 30) 0.1, at most 1; 0: the band takes no part) */
+static int erb_o_up2_n, erb_o_up3_n;
+static float erb_o_floor2[ERB_O_BANDS];
+/* v98 POG OCTAVE HQ's own, finer layout: 46 bands from 60 Hz, 20 Hz + 3 % apart (at 100 Hz 23 Hz, POLY OCTAVE HQ's 62): fewer
+ * partials of a chord share a band, so the +1 no longer warbles (a major third's off-octave energy -17.7 dB, -1.4 in the
+ * 26 bands; docs/research/POG-OCTAVE.md 4b); its notes build up more slowly (half level ~30 ms on a low E, 13 in the 26) */
+#define ERB_P_BANDS 46
+#define ERB_P_S0    20.0f
+#define ERB_P_SC    0.03f
+#define ERB_P_WIDTH 0.7f
+static px_erb_band erb_pband[ERB_P_BANDS];
+static float erb_pfc[ERB_P_BANDS], erb_p_floor2[ERB_P_BANDS];
+static int erb_p_up2_n, erb_p_up3_n;
+#define ERB_FULL  ((float)ERB_O_BANDS)
+#ifndef PX_UP_STAB
+#define PX_UP_STAB 1                                   /* v98: 0 = POLY / LOWEST OCTAVE HQ's +1 as before v98 */
+#endif
+#ifndef ERB_UP_GEO
+#define ERB_UP_GEO 0
+#endif
+#ifndef ERB_UP_ATTACK
+#define ERB_UP_ATTACK  0.02f                           /* v98: the steadied +1's level follower, 4.5 ms up, */
+#define ERB_UP_RELEASE 0.0018f                         /* 50 ms down, at 11.025 kHz */
+#endif
+#ifndef ERB_UP_TRIM
+#define ERB_UP_TRIM    0.88f                           /* (its level as the plain +1's: the follower's peaks read ~1 dB high) */
+#endif
+#define ERB_UP2_TOP 1250.0f                            /* the 2' from the bands under this (their fourfold under the rate's limit) */
+#ifndef LOW_SEL_MIN
+#define LOW_SEL_MIN 0.1f
+#endif
+#ifndef LOW_MAKEUP
+#define LOW_MAKEUP 2.8f                                /* v73: +9 dB at RANGE 1 */
+#endif
+#ifndef PX_LOWEST_HQ_GAIN
+#define PX_LOWEST_HQ_GAIN 1.4f                         /* Synth2: LOWEST OCTAVE HQ's own octave-down gain, on top of LOW_MAKEUP (not shared with POLY OCTAVE HQ) */
+#endif
+#ifndef PX_POLY_RANGE_MAKEUP
+#define PX_POLY_RANGE_MAKEUP 0.196f                 /* POLY OCTAVE HQ: the -1's make-up exponent as RANGE cuts (0 = none): the measured drop is about 1.7 dB per ln step of RANGE */
+#endif
+#ifndef PX_POLY_RANGE_LIFT
+#define PX_POLY_RANGE_LIFT 9.0f                     /* POLY OCTAVE HQ: dB added to the -1 once RANGE is engaged (LOWEST OCTAVE HQ's level), full by RANGE 90 */
+#endif
+#ifndef LOW_RANGE_BOOST
+#define LOW_RANGE_BOOST 0.7f                           /* Synth2: LOWEST OCTAVE HQ extra make-up at RANGE 1 (x1.7, +4.6 dB) */
+#endif
+#ifndef LOW_ATTACK
+#define LOW_ATTACK  0.06f                              /* v73: 1.5 ms at 11.025 kHz */
+#define LOW_RELEASE 0.0018f                            /* v73: 50 ms */
+#endif
+static void erb_layout(px_erb_band *band, float *fc, float *bw, int n, float s0, float sc, float width, float rate)
+{
+    float center = ERB_LOW;
+    for (int i = 0; i < n; ++i, center += s0 + sc * center) {
+        const float omega = PI_F * width * (s0 + sc * center) / rate;
+        const float a0 = 1.0f / (1.0f + 0.70710678f * sinf(omega));
+        const float half_sine = sinf(0.5f * omega);
+        const float b0 = a0 * half_sine * half_sine;
+        const float a1 = -2.0f * cosf(omega) * a0, a2 = 2.0f * a0 - 1.0f;
+        const float phase = 2.0f * PI_F * center / rate;
+        const float c = cosf(phase), s = sinf(phase);
+        const float c2 = c * c - s * s, s2 = 2.0f * c * s;
+        fc[i] = center; if (bw) bw[i] = width * (s0 + sc * center);
+        band[i] = (px_erb_band){ b0, {2.0f * b0 * c, 2.0f * b0 * s},
+                                 {b0 * c2, b0 * s2}, {a1 * c, a1 * s}, {a2 * c2, a2 * s2} };
+    }
+}
+static void erb_prepare(px_engine *e)
+{
+    const float rate = e->sr * 0.25f;
+    if (erb_rate == rate) return;
+    erb_layout(erb_band, erb_fc, erb_bw, PX_ERB_BANDS, ERB_S0, ERB_SC, ERB_WIDTH, rate);
+    erb_layout(erb_oband, erb_ofc, NULL, ERB_O_BANDS, ERB_O_S0, ERB_O_SC, ERB_O_WIDTH, rate);
+    erb_o_up2_n = erb_o_up3_n = 0;
+    for (int i = 0; i < ERB_O_BANDS; ++i) {
+        if (erb_ofc[i] < ERB_UP2_TOP) erb_o_up2_n = i + 1;
+        if (erb_ofc[i] < 1800.0f) erb_o_up3_n = i + 1;
+        const float floor2 = (0.25f * erb_ofc[i] - 30.0f) * 0.1f;
+        erb_o_floor2[i] = floor2 > 0.0f ? (floor2 < 1.0f ? floor2 : 1.0f) : 0.0f;
+    }
+    erb_layout(erb_pband, erb_pfc, NULL, ERB_P_BANDS, ERB_P_S0, ERB_P_SC, ERB_P_WIDTH, rate);
+    erb_p_up2_n = erb_p_up3_n = 0;
+    for (int i = 0; i < ERB_P_BANDS; ++i) {
+        if (erb_pfc[i] < ERB_UP2_TOP) erb_p_up2_n = i + 1;
+        if (erb_pfc[i] < 1800.0f) erb_p_up3_n = i + 1;
+        const float floor2 = (0.25f * erb_pfc[i] - 30.0f) * 0.1f;
+        erb_p_floor2[i] = floor2 > 0.0f ? (floor2 < 1.0f ? floor2 : 1.0f) : 0.0f;
+    }
+    for (int i = 0; i < 8; ++i) {
+        const float offset = (float)(2 * i + 1);
+        const float window = 0.54f + 0.46f * cosf(2.0f * PI_F * offset / 30.0f);
+        erb_hb[i] = (i & 1 ? -window : window) / (PI_F * offset);
+    }
+    erb_rate = rate;
+}
+
+static inline float erb_halfband(const float *samples, unsigned pos, const float *coeff)
+{
+    float y = 0.5f * samples[(pos - 15) & 31];
+    for (unsigned i = 0; i < 8; ++i) {
+        const unsigned offset = 2 * i + 1;
+        y += coeff[i] * (samples[(pos - 15 + offset) & 31] + samples[(pos - 15 - offset) & 31]);
+    }
+    return y;
+}
+
+#ifndef ERB_UP_CAP
+#define ERB_UP_CAP 1.5f
+#endif
+static inline float erb_inverse_root(float power)
+{
+    union { float f; uint32_t u; } root = { .f = power };
+    root.u = 0x5f3759dfu - (root.u >> 1);
+    float inv = root.f;
+    inv *= 1.5f - (0.5f * power * inv) * inv;
+    inv *= 1.5f - (0.5f * power * inv) * inv;
+    return inv;
+}
+
+/* the bank at 11.025 kHz: one sample in, the octaves out, mixed by their levels: up (+12), down (-12) and, v49, up2
+ * (+24: CHURCH ORGAN HQ's 2', phase x4, from the bands below ERB_UP2_TOP, whose fourfold stays under the rate's limit) */
+#include "px_erb_host.h"                               /* v98: the host-only experiment hooks (tools/research); nothing on the pedal */
+/* v98: the voice switches read once (state's floats could alias the band state it writes, so they were read again for
+ * every band), the per-band limits from erb_prepare's tables; FULL = 0: a build without the 2', the 2 2/3' and the -24 */
+PX_AINL static inline float erb_bank_t(px_erb_octave *state, float x, float up, float down, float up2, float range, const int FULL,
+                                      const int STAB, float *upo, const int SPLIT)
+{   /* v98: SPLIT (POG OCTAVE HQ) runs over its own finer layout; the rest over POLY OCTAVE HQ's (constants: the same code as before) */
+    const px_erb_band *const bands = SPLIT ? erb_pband : erb_oband;
+    const float *const floor2s = SPLIT ? erb_p_floor2 : erb_o_floor2;
+    const int nb = SPLIT ? ERB_P_BANDS : ERB_O_BANDS, up2n = SPLIT ? erb_p_up2_n : erb_o_up2_n, up3n = SPLIT ? erb_p_up3_n : erb_o_up3_n;
+    float raised = 0.0f, lowered = 0.0f, raised2 = 0.0f;
+    float lowered2 = 0.0f, raised3 = 0.0f, mid8 = 0.0f;
+    float below = 0.0f, neighbour = 0.0f;              /* v73: the level of the bands under this one (bar the next) */
+    const float sel = state->low_sel, up3 = state->up3, down2 = state->down2, mid8w = state->mid8;
+    const int use_up2 = FULL && up2 != 0.0f, use_up3 = FULL && up3 != 0.0f, use_down2 = FULL && down2 != 0.0f;
+    const int use_sel = sel > 0.0f, use_down = down != 0.0f;
+    for (int i = 0; i < nb; ++i) {
+        const px_erb_band *b = &bands[i];
+        const float real = b->b0 * x + state->z1[i].r;
+        const float imag = state->z1[i].i;
+        state->z1[i].r = b->b1.r * x - (b->a1.r * real - b->a1.i * imag) + state->z2[i].r;
+        state->z1[i].i = b->b1.i * x - (b->a1.r * imag + b->a1.i * real) + state->z2[i].i;
+        state->z2[i].r = b->b2.r * x - (b->a2.r * real - b->a2.i * imag);
+        state->z2[i].i = b->b2.i * x - (b->a2.r * imag + b->a2.i * real);
+
+        /* Phase doubling is Re(z² / |z|). For phase halving, track the
+         * square root's sign across each crossing of the negative real axis. */
+        const float rr = real * real, ii = imag * imag, power = rr + ii + 1e-24f;
+        const float inv = erb_inverse_root(power);
+        float g = 1.0f;
+        if (use_sel) {                              /* v73: the lowest sounding band (Roland EP3929910B1's rule): a
+                                                          band with much more level under it (bar its neighbour) is muted */
+            float *env = &state->low_env[i];
+            const float lvl = power * inv;             /* |z| */
+            *env += (lvl - *env) * (lvl > *env ? LOW_ATTACK : LOW_RELEASE);
+            const float den = *env + 1e-12f, se = sel * den;
+            if (below < 0.5f * se) g = 1.0f;          /* v98: clear of the ramp (by a factor of 2 either side: the same */
+            else if (below > 4.0f * se) g = 0.0f;     /* answer as the division's), no division */
+            else {
+                const float r = below / den;
+                g = r < sel ? 1.0f : (r > 2.0f * sel ? 0.0f : 2.0f - r / sel);
+            }
+            below += neighbour; neighbour = *env;
+        }
+        ERB_HOST_COHERE(i, power);
+        float wst = 0.0f, c2 = 0.0f;                              /* (STAB: the smoothed level, for the +1 and, in POG, the other upper voices) */
+        if (STAB) {                                    /* v98: the +1 steadied: |z| cos 2a, with |z| the band's smoothed level
+                                                          (the beating of two partials in one band no longer flutters it: on an A
+                                                          major chord 1.40 dB of level flutter, 2.51 before; the -1 is untouched) */
+            float *ue = &state->up_env[i];
+            const float lvl = power * inv, prev = *ue;
+            *ue += (lvl - prev) * (lvl > prev ? ERB_UP_ATTACK : ERB_UP_RELEASE);
+#if ERB_UP_GEO
+            const float g2 = *ue * lvl;                 /* the geometric mean of the smoothed and the instant level: it dips with a dying band */
+            const float w = g2 > 0.0f ? g2 * erb_inverse_root(g2) * ERB_UP_TRIM : 0.0f;
+#else
+            float w = *ue * ERB_UP_TRIM;
+            if (w > ERB_UP_CAP * lvl) w = ERB_UP_CAP * lvl;   /* v98: a dying band (its phase gone to noise) no longer
+                                                          plays at its old level for 50 ms: the crackle */
+#endif
+            c2 = (rr - ii) * inv * inv;                 /* cos 2a, shared with POG's other voices */
+            raised += w * c2;
+            wst = w;
+        } else
+            raised += ERB_HOST_W(cohere) (rr - ii) * inv;
+        if (STAB && SPLIT) {                           /* v98 POG: the 4th, 3rd and 1st multiples at the smoothed level too, |z| cos k a
+                                                          -> w cos k a (with the instant level they beat on chords: the warble) */
+            /* v98: from cos a and cos 2a (cos 4a = 2 cos²2a - 1, cos 3a = cos a (2 cos 2a - 1)): fewer multiplies */
+            const float wc = wst * real * inv;         /* w cos a */
+            if (use_up2 && i < up2n) raised2 += wst * (2.0f * c2 * c2 - 1.0f);
+            if (use_up3 && i < up3n) raised3 += wc * (2.0f * c2 - 1.0f);
+            mid8 += wc;
+        } else {
+        if (use_up2 && i < up2n) {     /* v49: Re(z⁴) / |z|³, two octaves up */
+            const float d = rr - ii;
+            raised2 += (d * d - 4.0f * rr * ii) * inv * inv * inv;
+        }
+        if (use_up3 && i < up3n) raised3 += real * (rr - 3.0f * ii) * inv * inv;   /* ORGAN: Re(z³) / |z|², the 2 2/3' */
+        mid8 += real;                                  /* ORGAN: the band itself, the 8' */
+        }
+        const unsigned negative = imag < 0.0f;
+        unsigned phase = state->half_phase[i];
+        /* v64: two octaves down, |z| cos((a + 2 pi k) / 4): k counts the crossings of the negative real axis modulo 4
+         * (tools/research/sub2_proto.c); a band whose -24 would sound under 35 Hz fades out (a low E's 20.6 Hz) */
+        if (real < 0.0f && (phase & 1) != negative) state->quarter[i] = (uint8_t)((state->quarter[i] + (negative ? 1 : 3)) & 3);
+        if (use_down2) {
+            const float floor2 = floor2s[i];
+            if (floor2 > 0.0f) {
+                const unsigned k = state->quarter[i];
+                const float hc = 0.5f + 0.5f * real * inv;
+                const float h = hc > 0.0f ? hc * erb_inverse_root(hc + 1e-30f) : 0.0f;
+                const float qc = 0.5f + 0.5f * ((k & 1) ? -h : h);
+                const float qa = qc > 0.0f ? qc * erb_inverse_root(qc + 1e-30f) : 0.0f;
+                const float sign = k == 0 ? 1.0f : k == 2 ? -1.0f : ((k == 1) == (negative != 0) ? 1.0f : -1.0f);
+                lowered2 += power * inv * sign * qa * floor2 * g;
+            }
+        }
+        if (real < 0.0f && (phase & 1) != negative) phase ^= 2;
+        state->half_phase[i] = (uint8_t)((phase & 2) | negative);
+        /* Taper the octave-down band mix around the selected input pitch.
+         * Keep phase history for every band while the dial moves. */
+        float weight = range + 0.5f - (float)i;
+        if (g < 1.0f) weight = weight < g ? weight : g;
+        ERB_HOST_SIG(real * g);
+        if (use_down && weight > 0.0f) {
+            /* |z| cos(arg(z)/2), evaluated without a per-band division. */
+            const float half_cosine_squared = 0.5f + 0.5f * real * inv;
+            const float squared = half_cosine_squared > 0.0f ? power * half_cosine_squared + 1e-30f : 1e-30f;
+            float sample = squared * erb_inverse_root(squared);
+            if (SPLIT) sample *= 1.0f + state->pog_dsq * (1.0f - half_cosine_squared);   /* v98 POG: |z| (u (1 + a) - a u^3), u^2 = hc */
+            if (weight < 1.0f) sample *= weight;
+            ERB_HOST_SAMPLE(sample, i, cohere);
+            lowered += (phase & 2) ? -sample : sample;
+        }
+    }
+    if (SPLIT) {                                       /* v98 POG OCTAVE HQ: the upper voices apart from the lower, for their voicing */
+        *upo = up * raised * ERB_GAIN_UP + up2 * raised2 * ERB_GAIN_UP2 + up3 * raised3 * 0.55f + mid8w * mid8;
+        return down * lowered * ERB_GAIN_DOWN + down2 * lowered2 * ERB_GAIN_DOWN2;
+    }
+    return up * raised * ERB_GAIN_UP + down * lowered * ERB_GAIN_DOWN + up2 * raised2 * ERB_GAIN_UP2
+         + down2 * lowered2 * ERB_GAIN_DOWN2 + up3 * raised3 * 0.55f + mid8w * mid8;
+}
+static inline float pog_bq(const float *c, float *z, float x)   /* a biquad, coefficients apart from the state (bq_run's form) */
+{
+    const float y = c[0] * x + z[0];
+    z[0] = c[1] * x - c[3] * y + z[1];
+    z[1] = c[2] * x - c[4] * y;
+    return y;
+}
+static PX_HOT float erb_bank(const px_engine *e, px_erb_octave *state, float x, float up, float down, float up2, float range)
+{
+    const int stab = state == &e->erb_pitch && up != 0.0f ? e->up_stab : 0;
+    if (state == &e->erb_pitch && e->pog.on) {         /* v98 POG OCTAVE HQ: the +1 enriched by the input's own multiples (the 1st,
+                                                          3rd and 4th, from each band: what the POGs add, ~25 dB under the octave),
+                                                          then each voice through its own voicing; the -1 made as POLY OCTAVE HQ's */
+        state->up3 = e->pog.h3 * up; state->mid8 = e->pog.h1 * up; state->pog_dsq = e->pog.dsq;
+        float upo;
+        const float u2 = e->pog.h4 * up + e->pog.o2;  /* the 4th multiple: CHARACTER's share, and OCT +2 */
+        (void)range;                                   /* (every band: POG has no RANGE) */
+        const float dn = stab ? erb_bank_t(state, x, up, down, u2, (float)ERB_P_BANDS, 1, 1, &upo, 1)
+                              : erb_bank_t(state, x, up, down, u2, (float)ERB_P_BANDS, 1, 0, &upo, 1);
+        upo = pog_bq(e->pog.eq[2], state->pog_z[2], pog_bq(e->pog.eq[1], state->pog_z[1], pog_bq(e->pog.eq[0], state->pog_z[0], upo)));
+        const float lo = pog_bq(e->pog.eq[4], state->pog_z[4], pog_bq(e->pog.eq[3], state->pog_z[3], dn)) * e->pog.dtrim;
+        return (upo + lo) * e->pog.trim;
+    }
+    if (up2 == 0.0f && state->up3 == 0.0f && state->down2 == 0.0f) {
+        if (stab) return erb_bank_t(state, x, up, down, 0.0f, range, 0, 1, 0, 0);
+        return erb_bank_t(state, x, up, down, 0.0f, range, 0, 0, 0, 0);
+    }
+    if (stab) return erb_bank_t(state, x, up, down, up2, range, 1, 1, 0, 0);
+    return erb_bank_t(state, x, up, down, up2, range, 1, 0, 0, 0);
+}
+
+/* one 44.1 kHz sample in, the octave voices (mixed by their levels) out: down to 11.025 kHz in two half-band stages,
+ * the bank, and back up */
+#define ERB_IDLE 64                                    /* v49: (the halfband tails are 32 samples) */
+static PX_HOT float erb_octaves2(const px_engine *e, px_erb_octave *state, float input, float up, float down, float up2, float range)
+{
+    /* v49: with every voice at zero (STRINGS HQ with OCT at 0, say) the bank's output is silent: once its tail is out
+     * the bank rests and its state is cleared. A voice turned up again starts from silence and builds up with the
+     * bands (their own ~10-17 ms), so it fades in rather than stepping in on stale filter state. */
+    if (up == 0.0f && down == 0.0f && up2 == 0.0f && state->down2 == 0.0f && state->up3 == 0.0f && state->mid8 == 0.0f && state->pog_o2 == 0.0f) {
+        if (state->idle >= ERB_IDLE) return 0.0f;
+        if (++state->idle == ERB_IDLE) { memset(state, 0, sizeof *state); state->idle = ERB_IDLE; return 0.0f; }
+    } else state->idle = 0;
+    const unsigned pos = state->pos;
+    state->input[pos] = input;
+    if ((pos & 1) == 0) {                              /* 22.05 kHz */
+        const unsigned p2 = state->pos2;
+        state->in2[p2] = erb_halfband(state->input, pos, erb_hb);
+        if ((p2 & 1) == 0)                             /* 11.025 kHz: the bank */
+            state->up2[p2] = erb_bank(e, state, erb_halfband(state->in2, p2, erb_hb), up, down, up2, range);
+        /* back up to 22.05 kHz (the odd slots of up2 stay zero: their centre tap alone) */
+        state->up[pos] = (p2 & 1) ? state->up2[(p2 - 15) & 31] : 2.0f * erb_halfband(state->up2, p2, erb_hb);
+        state->pos2 = (p2 + 1) & 31;
+    }
+    state->pos = (pos + 1) & 31;
+    /* The upsampler's odd samples need only the centre tap. Its even samples
+     * use the surrounding taps. The odd history slots stay zero. */
+    ERB_HOST_DUCK(state, input, pos);
+    if (pos & 1) return state->up[(pos - 15) & 31];
+    return 2.0f * erb_halfband(state->up, pos, erb_hb);
+}
+static inline float erb_octaves(const px_engine *e, px_erb_octave *state, float input, float up, float down, float range)
+{ return erb_octaves2(e, state, input, up, down, 0.0f, range); }
+

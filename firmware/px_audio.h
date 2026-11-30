@@ -167,37 +167,31 @@ static void dsp_out(void)                              /* a_out -> a_res: safety
         float v = a_out[i];
         if (v != v || v > 1.0e6f || v < -1.0e6f) { a_nan = 1; break; }
     }
-    if (a_nan) for (uint32_t i = 0; i < A_FR; i++) a_out[i] = 0.0f;
-    if (a_mute) for (uint32_t i = 0; i < A_FR; i++) a_out[i] = 0.0f;
-    {   /* tuner mute, with a short ramp both ways (no click) */
-        float tg = a_tmute ? 0.0f : 1.0f;
-        if (a_mg != tg) {
-            for (uint32_t i = 0; i < A_FR; i++) { a_mg += (tg - a_mg) * 0.005f; a_out[i] *= a_mg; }
-            if (tg > 0.5f ? a_mg > 0.999f : a_mg < 0.0005f) a_mg = tg;
-        } else if (tg == 0.0f) for (uint32_t i = 0; i < A_FR; i++) a_out[i] = 0.0f;
-    }
-    /* the output: a soft knee from 0.8 of full scale (the same slope there, then bending towards full scale, which it
-     * never reaches) instead of a hard clip, whose corners crackle on the loudest notes */
-    {   /* v38: the change fade, linear, 256 samples (5.8 ms) each way */
-        const float tg = a_xft ? 1.0f : 0.0f;
-        float xf = a_xf;
-        if (xf != tg) {
-            const float st = tg > xf ? 1.0f / 256.0f : -1.0f / 256.0f;
-            for (uint32_t i = 0; i < A_FR; i++) {
-                xf += st;
-                if (st > 0.0f ? xf > 1.0f : xf < 0.0f) xf = tg;
-                a_out[i] *= xf;
-            }
-            a_xf = xf;
-            if (xf == 1.0f && a_swin) { a_sw1 = fm1_ticks(); a_swin = 0; }
-        } else if (tg == 0.0f) for (uint32_t i = 0; i < A_FR; i++) a_out[i] = 0.0f;
-    }
+    /* v98: the mutes, the tuner ramp, the change fade, the volume and the soft knee in one pass (each sample's
+     * operations in the order the separate passes had) */
+    const int zero = a_nan || a_mute;
+    const float mtg = a_tmute ? 0.0f : 1.0f, xtg = a_xft ? 1.0f : 0.0f;
+    float mg = a_mg, xf = a_xf;
+    const int mramp = mg != mtg, mzero = !mramp && mtg == 0.0f;
+    const int xramp = xf != xtg, xzero = !xramp && xtg == 0.0f;
+    const float st = xtg > xf ? 1.0f / 256.0f : -1.0f / 256.0f;
     const float g = a_gain;                            /* v38: the volume glides there (~3 ms), no zipper */
     float gv = a_gv;
     int clip = 0;
     for (uint32_t i = 0; i < A_FR; i++) {
+        float o = zero ? 0.0f : a_out[i];
+        if (mramp) { mg += (mtg - mg) * 0.005f; o *= mg; }       /* tuner mute, with a short ramp both ways (no click) */
+        else if (mzero) o = 0.0f;
+        if (xramp) {                                   /* v38: the change fade, linear, 256 samples (5.8 ms) each way */
+            xf += st;
+            if (st > 0.0f ? xf > 1.0f : xf < 0.0f) xf = xtg;
+            o *= xf;
+        } else if (xzero) o = 0.0f;
+        a_out[i] = o;                                  /* (px_uaudio.h sends this to the computer: after the mutes and the fade, before MASTER) */
+        /* the output: a soft knee from 0.8 of full scale (the same slope there, then bending towards full scale, which
+         * it never reaches) instead of a hard clip, whose corners crackle on the loudest notes */
         gv += (g - gv) * 0.008f;
-        float v = a_out[i] * gv, m = v < 0.0f ? -v : v;
+        float v = o * gv, m = v < 0.0f ? -v : v;
         if (m > 0.8f) {
             float t = (m - 0.8f) * 5.0f;
             m = 0.8f + 0.2f * t / (1.0f + t);
@@ -205,6 +199,11 @@ static void dsp_out(void)                              /* a_out -> a_res: safety
             clip = 1;
         }
         a_res[i] = (int32_t)(v * 8388607.0f);
+    }
+    if (mramp) { if (mtg > 0.5f ? mg > 0.999f : mg < 0.0005f) mg = mtg; a_mg = mg; }
+    if (xramp) {
+        a_xf = xf;
+        if (xf == 1.0f && a_swin) { a_sw1 = fm1_ticks(); a_swin = 0; }
     }
     a_gv = gv;
     if (clip) a_clip++;

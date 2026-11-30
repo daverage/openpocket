@@ -48,6 +48,16 @@ The ideal-source column is the ElectroSmash circuit (first-order input corner 2.
 ## POLY OCTAVE HQ: the -1 and RANGE
 RANGE thins the octave-down out (the bank follows fewer notes): on a single low E the -1 was 7 dB quieter at RANGE 1 than at 100 (a chord 13 dB), and LOWEST OCTAVE HQ is about 9 dB louder than this type anyway. Engaged (RANGE 1..99) the -1 now gets the make-up `(100 / RANGE)^0.196` (`PX_POLY_RANGE_MAKEUP`) and a further +9 dB (`PX_POLY_RANGE_LIFT`, LOWEST's volume; full by RANGE 90, fading out to nothing at 100 so there is no jump): about -27 to -28 dB across RANGE 1..90 on a single low E against -36.4 dB at 100 and LOWEST's -24 to -27 dB (`tests/engine/poly_range_test.c`). A chord at RANGE 1 is -36 dB against -45 before. RANGE 0 and 100 are unchanged.
 
+## POG OCTAVE HQ (PIT, v98): a POG-inspired polyphonic octave
+
+POLY OCTAVE HQ's phase-scaled octaves on a finer bank, voiced after the Electro-Harmonix POG (the Aalto thesis's measurements; the full research, every figure and the failed experiments are in [research/POG-OCTAVE.md](research/POG-OCTAVE.md)). Controls: DRY, OCT -1, OCT +1, OCT +2, CHARACTER.
+
+- **46 bands** (20 Hz up, 3 % apart) instead of POLY's 26, so two notes of a chord rarely share a band: chord intermodulation on the +1 falls from about -1 to -3 dB to about -15 to -17 dB (the warble). Notes reach half level in about 30 ms instead of 13; the pick comes through at once.
+- **The +1 and +2 at the band's smoothed level** (4.5 ms up, 50 ms down), capped at 1.5x the band's real level so a dying band cannot crackle. The -1 is the HQ -1 with a mild shaping.
+- **OCT +2** is the POG's organ voice; at 100 it is about as loud as OCT +1. The POG sound is mostly +1 and +2 together with the dry low.
+- **CHARACTER** (0..100): 50 is the POG's measured colour, 100 is 2.5x that. It adds harmonic voices on the +1 (the fundamental, the twelfth, the 4th multiple), a short top-end burst at the pick, a top-band octave, low cut and presence on the +1, low cut, a 220 Hz bump and a squarer edge on the -1. No drive stage, no chorus, no added latency.
+- **Load** (BlackBox, the pitch block alone): 32 % with OCT +1 only, 53 % with +1, +2 and CHARACTER at 100 (POLY OCTAVE HQ 26 %). No late blocks. Heavy blocks alongside it can push the pedal into its overload safeguard.
+
 ## FUZZ FACE (BST, v75): the circuit solved, not a clipper
 
 The first Dallas Arbiter Fuzz Face, two transistors with the Q2 emitter feeding back to Q1's base through 100k. Topology and values follow the ElectroSmash analysis (their text; their schematic image is not used). `pxp_ff_*` in `engine/px_pedals.h` solves the four node voltages (Q1 base, Q1 collector = Q2 base, Q2 emitter, Q2 collector) per sample with Newton's method: Ebers-Moll transistors, the 2.2 uF input and 20 uF wiper capacitors as trapezoid companions, and the pickup as a source with series resistance and inductance (as in RANGEMASTER), so the pedal loads the guitar and **cleans up when the guitar's volume comes down**, which a clipper cannot do. Two times oversampling (half-band in and out); a 3x3 solve while Q2's collector is above its base (almost always), the full 4x4 only when it saturates; 1.1 to 1.5 iterations per circuit step.

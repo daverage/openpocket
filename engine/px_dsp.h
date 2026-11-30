@@ -45,6 +45,7 @@ enum { PX_PIT_OCTAVER, PX_PIT_WHAMMY, PX_PIT_HARMONY, PX_PIT_DETUNE, PX_PIT_POLY
        PX_PIT_LOWEST_HQ,
        PX_PIT_POLYSHIFT,                                /* POLY SHIFTER, a shifter for chords on the bank (engine/px_banksyn.h; v75's phase vocoder retired) */
        PX_PIT_DROP,                                     /* retired Drop Tune ID, kept for saved presets */
+       PX_PIT_POG_HQ,                                   /* v98: POG OCTAVE HQ, POLY OCTAVE HQ's bank with a POG-inspired CHARACTER (docs/research/POG-OCTAVE.md) */
        PX_PIT_COUNT };
 enum { PX_SFX_AUTOWAH, PX_SFX_LFOWAH, PX_SFX_RING, PX_SFX_CRUSH, PX_SFX_SLICER, PX_SFX_LOFI, PX_SFX_SYNTH,
        PX_SFX_SYNTH_HQ, PX_SFX_APPLAUSE, PX_SFX_ENHANCE, PX_SFX_RANGEMASTER, PX_SFX_EPBOOST, PX_SFX_MAXIMIZER, PX_SFX_ACOUSTIC, PX_SFX_PULSE, PX_SFX_CHIP, PX_SFX_CROSS, PX_SFX_FORMANT, PX_SFX_CROSS_SAW, PX_SFX_CROSS_TRI, PX_SFX_CROSS_OSC, PX_SFX_COUNT };
@@ -158,6 +159,7 @@ typedef struct {
  * band of its own; v42 .. v48's 43 ERB-wide bands (up to 360 Hz) mixed several in one, and their doubled phases then
  * made the octave's gargle, warble and drop-outs (docs/archive/NOTE-TRACKING.md). */
 #define PX_ERB_BANDS 29
+#define PX_ERB_OBANDS 46                   /* v98: the octave banks' state (POLY OCTAVE HQ 26 bands, POG OCTAVE HQ 46) */
 typedef struct { float r, i; } px_erb_complex;
 #define BS_CHORUS_N 1024
 typedef struct {                                      /* the waveform-following synths' state (engine/px_banksyn.h) */
@@ -179,14 +181,18 @@ typedef struct {                                      /* POLY SHIFTER on POLY OC
 } px_pshift;
 typedef struct { float b0; px_erb_complex b1, b2, a1, a2; } px_erb_band;
 typedef struct {
-    px_erb_complex z1[PX_ERB_BANDS], z2[PX_ERB_BANDS];
+    px_erb_complex z1[PX_ERB_OBANDS], z2[PX_ERB_OBANDS];
     float input[32], up[32];                           /* 44.1 kHz in; 22.05 kHz out (its odd slots stay zero) */
     float in2[32], up2[32];                            /* v49: 22.05 kHz in; 11.025 kHz out (the voices, mixed) */
-    uint8_t half_phase[PX_ERB_BANDS];
-    uint8_t quarter[PX_ERB_BANDS];                     /* v64: each band's wraps modulo 4 (two octaves down) */
+    uint8_t half_phase[PX_ERB_OBANDS];
+    uint8_t quarter[PX_ERB_OBANDS];                     /* v64: each band's wraps modulo 4 (two octaves down) */
     float down2;                                       /* v64: the -24 voice's level (POLY OCTAVE HQ's OCT -2) */
-    float low_env[PX_ERB_BANDS];                       /* v73: each band's level, for the lowest-note selection */
+    float low_env[PX_ERB_OBANDS];                       /* v73: each band's level, for the lowest-note selection */
     float low_sel;                                     /* v73: 0 off; > 0 the lowest-note selection's threshold */
+    float pog_dsq;                                     /* v98 POG OCTAVE HQ: the -1's per-band shaping (set by erb_bank at each call) */
+    float pog_o2;                                      /* v98 POG OCTAVE HQ: its OCT +2 level (set before each run: the bank stays awake for it) */
+    float pog_z[5][2];                                 /* v98 POG OCTAVE HQ: its voicing filters' state, at the bank's rate ([0..2] the +1, [3..4] the -1) */
+    float up_env[PX_ERB_OBANDS];                        /* v98: each band's smoothed level, for the steadied +1 (px_engine up_stab) */
     float up3, mid8;                                   /* ORGAN: the 2 2/3' (Re z^3/|z|^2) and the bank's own 8' (Re z) levels; 0 elsewhere */
     unsigned pos, pos2;
     unsigned idle;                                     /* v49: samples with every voice at zero (the bank rests) */
@@ -235,6 +241,18 @@ typedef struct px_engine_s {
     float ps_buf[PX_PS_N]; int ps_w, ps_nv;
     float ps_ph[2], ps_inc[2], ps_W[2], ps_lvl[2], ps_off[2][2], ps_dry, ps_r, ps_rt, ps_glide, ps_invW;
     px_erb_octave erb_pitch, erb_syn;
+    struct {                                           /* v98 POG OCTAVE HQ (rc_pitch from CHARACTER; docs/research/POG-OCTAVE.md) */
+        uint8_t on;                                    /* CHARACTER above 0 (at 0 the type is POLY OCTAVE HQ, bit for bit) */
+        float h1, h3, h4;                              /* the +1's enrichment: the band itself, Re z^3 / |z|^2, Re z^4 / |z|^3, of the +1's level */
+        float dsq;                                     /* the -1's per-band shaping */
+        float o2;                                      /* OCT +2: Re z^4 / |z|^3 per band (the bands under 1250 Hz) */
+        float eq[5][5];                                /* voicing biquads at the bank's rate: [0..2] the +1 (low cut x2, presence), [3..4] the -1 (b0 b1 b2 a1 a2) */
+        float trim, dtrim;                             /* the wet voices' level match, the -1's own */
+        float tr, tr_k, tr_lp, tr_fast, tr_slow, tr_g; /* the onset path: level, high-pass coefficient and state, followers, gate */
+        float hx, hx_lp, hx_lp2;                       /* the top band's octave (above the bank): level, its two high-pass states */
+        px_bq hx_in, hx_out;                           /* its band limits: the input under 5.5 kHz (2f under 11 kHz), the output under 12 kHz */
+    } pog;
+    uint8_t up_stab;                                   /* v98: POLY / LOWEST OCTAVE HQ's +1 steadied (erb_bank): 0 off, 1 its level smoothed; erb_pitch only */
     px_pshift psh;                                     /* POLY SHIFTER's state (px_banksyn.h; v75's phase vocoder px_pv.h, ~25 KB, retired 2026-11-28) */                 /* (v49: the bank's coefficients are shared statics, px_dsp.c) */
     float erb_pitch_range;
     int erb_pitch_active;
@@ -269,7 +287,7 @@ typedef struct px_engine_s {
     px_bq eq[5]; int eq_n;
     float hum_s1[6], hum_s2[6], hum_c[6]; int hum_n, hum_hz, hum_vote;   /* v75 HUM FILTER: the mains detector (six resonators: the 1st..3rd harmonics of 50 and of 60 Hz, half-second windows), the mains it chose, its pending vote */
     /* modulation */
-    float mod_buf[2048]; int mod_w;
+    int16_t mod_buf[2048]; int mod_w;                  /* v98: 16-bit (PX_RG_Q a unit): 4 KB, was 8 */
     float mod_ph, mod_inc, mod_depth, mod_mix, mod_fb, mod_base, mod_sweep, mod_shape;
     px_bq mod_lp;
     float ph_z[4], ph_fb, ph_lo, ph_hi, uv_k[4], uv_lamp, uv_up, uv_dn, trem_g, trem_att, trem_rel;
@@ -277,8 +295,10 @@ typedef struct px_engine_s {
     /* delay */
     /* v40: the line runs at half rate (22.05 kHz) like the stock firmware's delays: one tick every two samples (the two
      * inputs averaged in), the output interpolated between the last two ticks; times and depths below are in ticks */
-    int16_t dly_buf[PX_DLY_N]; int dly_w, dly_type, dly_heads, rev_start, rev_cnt, dly_tick;
+    int16_t dly_buf[PX_DLY_N + 3];                     /* v98: line sample j at [j + 1]; [0] repeats N - 1, [N + 1], [N + 2] repeat 0, 1 (reads never wrap) */
+    int dly_w, dly_type, dly_heads, rev_start, rev_cnt, dly_tick;
     float dly_xa, dly_y0, dly_y1, dly_dp;              /* the input kept for the tick, the last two outputs, the last tap */
+    px_hb dly_hbd, dly_hbu, rv_hbd, rv_hbu;            /* v98 PX_HALF_HB: the half-band filters to and from the half rate */
     float dly_len, dly_tgt, dly_fb, dly_mix, dly_ph, dly_ph2, dly_inc, dly_inc2, dly_wow, dly_flut, dly_mod;
     float dly_sat, dly_satn, dly_q, dly_hn, dly_hf, rev_xf, dly_env, dly_rq;
     px_bq dly_lp, dly_hp;
@@ -304,7 +324,8 @@ typedef struct px_engine_s {
     float btr[PX_NBLK], patch_g;                        /* v36: per-block level trims, preset level */          /* rv_rq: rounding (0.5), or 0 once the tail is very quiet */
     int   rv_gate, rv_hold_n, sp_on; float rv_hold, rv_genv, rv_gg, rv_gate_rel;
     float sp_z[6], sp_a;
-    float sh_buf[PX_PS_N]; int sh_w; float sh_ph, sh_out, sh_lp, sh_k, rv_shim, sh_hp, sh_hk;
+    int16_t sh_buf[PX_PS_N]; int sh_w;                 /* v98: 16-bit (PX_RG_Q a unit): 4 KB, was 8 */
+    float sh_ph, sh_out, sh_lp, sh_k, rv_shim, sh_hp, sh_hk;
     px_bq rv_tone, rv_hp;
     /* v38: changes without clicks. A knob's new values glide there over PX_GLIDE_TICKS blocks (gl_t: where to, gl_left:
      * blocks to go); a block switched on or off fades in or out (bf: its gain now, bfa: at the start of this block, bfd:
@@ -333,6 +354,21 @@ typedef struct px_engine_s {
     uint8_t sp_type[2];                                /* the type each had when it was switched off: its derived settings stay as they were while it plays out */
 } px_engine;
 
+/* v98 POG OCTAVE HQ's tuning at CHARACTER 100 (docs/research/POG-OCTAVE.md); CHARACTER scales it. A variable, so that the host
+ * benches (tools/research/pog) can try each part alone; the pedal never changes it. */
+typedef struct {
+    float h1, h3, h4;                                  /* +1 enrichment: the 1st, 3rd and 4th multiples of the input, of the +1's level */
+    float tr, tr_fc;                                   /* onset path: level (of the +1's), the high-pass (Hz) it takes from the input */
+    float up_hp, up_pres_f, up_pres_db;                /* +1 voicing: low cut (Hz), presence peak (Hz, dB) */
+    float dn_hp, dn_peak_f, dn_peak_db, dn_peak_q;     /* -1 voicing: low cut (Hz), low-mid peak (Hz, dB, Q) */
+    float dn_sq;                                       /* -1: each band's sub shaped v (1 + a) - a v^3 (its own 3rd harmonic of f/2: a synth sub's edge) */
+    float hx;                                          /* the top band's octave: the input over tr_fc full-wave rectified, high-passed again (level) */
+    float trim_db;                                     /* the wet's level at CHARACTER 100, against 0 (dB) */
+    float dn_trim_db;                                  /* the -1's own (its voicing adds level) */
+    float boost;                                       /* CHARACTER 50 is the tuning above (the POGs as measured); 100 is this many times it */
+    float o2_gain;                                     /* OCT +2 at 100, of the bank's 2' */
+} px_pog_tune_t;
+extern px_pog_tune_t px_pog_tune;
 void px_engine_init(px_engine *e, float sr);
 void px_engine_set(px_engine *e, const px_preset_t *p);
 /* v38: changes without clicks.

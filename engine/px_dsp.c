@@ -78,252 +78,7 @@ static inline float db2lin(float db) { return powf(10.0f, db / 20.0f); }
 static inline float wrap1(float ph) { if (ph >= 1.0f) ph -= 1.0f; else if (ph < 0.0f) ph += 1.0f; return ph; }
 static float onepole_k(float sr, float sec) { return 1.0f - expf(-1.0f / (sec * sr)); }
 
-/* HQ octave (and v49 note tracker) analysis: complex band-pass filters (Noga's transform of the cookbook low-pass,
- * Thuillier's phase scaling; docs/research/POLYPHONIC-PITCH-RESEARCH.md). v49: 29 bands from 60 Hz, each ERB_S0 + ERB_SC x
- * its centre from the next and ERB_WIDTH of that wide, at a quarter of the rate after two half-band stages
- * (docs/archive/NOTE-TRACKING.md). The coefficients
- * depend only on the rate: shared by every engine and every user (PITCH, SYN, the tracker), each with its own state. */
-#define ERB_LOW   60.0f                                /* the first band's centre (Hz) */
-#define ERB_S0    37.5f                                /* the spacing to the next band: ERB_S0 + ERB_SC x centre (Hz) */
-#define ERB_SC    0.04f
-#define ERB_WIDTH 0.8f                                 /* bandwidth, of the spacing */
-static px_erb_band erb_band[PX_ERB_BANDS];
-static float erb_hb[8], erb_fc[PX_ERB_BANDS], erb_bw[PX_ERB_BANDS], erb_rate;
-/* v62 (poly-test): the octave voices get their own bank, 26 bands 60 Hz + 2% apart and 0.7 of the spacing wide
- * (docs/archive/OCTAVE-LAYOUT-v62.md: less added wobble, faster low notes); the note tracker keeps erb_band */
-#define ERB_O_BANDS 26
-#define ERB_O_S0    60.0f
-#define ERB_O_SC    0.02f
-#define ERB_O_WIDTH 0.7f
-static px_erb_band erb_oband[ERB_O_BANDS];
-static float erb_ofc[ERB_O_BANDS];
-#define ERB_FULL  ((float)ERB_O_BANDS)
-#ifndef LOW_SEL_MIN
-#define LOW_SEL_MIN 0.1f
-#endif
-#ifndef LOW_MAKEUP
-#define LOW_MAKEUP 2.8f                                /* v73: +9 dB at RANGE 1 */
-#endif
-#ifndef PX_LOWEST_HQ_GAIN
-#define PX_LOWEST_HQ_GAIN 1.4f                         /* Synth2: LOWEST OCTAVE HQ's own octave-down gain, on top of LOW_MAKEUP (not shared with POLY OCTAVE HQ) */
-#endif
-#ifndef PX_POLY_RANGE_MAKEUP
-#define PX_POLY_RANGE_MAKEUP 0.196f                 /* POLY OCTAVE HQ: the -1's make-up exponent as RANGE cuts (0 = none): the measured drop is about 1.7 dB per ln step of RANGE */
-#endif
-#ifndef PX_POLY_RANGE_LIFT
-#define PX_POLY_RANGE_LIFT 9.0f                     /* POLY OCTAVE HQ: dB added to the -1 once RANGE is engaged (LOWEST OCTAVE HQ's level), full by RANGE 90 */
-#endif
-#ifndef LOW_RANGE_BOOST
-#define LOW_RANGE_BOOST 0.7f                           /* Synth2: LOWEST OCTAVE HQ extra make-up at RANGE 1 (x1.7, +4.6 dB) */
-#endif
-#ifndef LOW_ATTACK
-#define LOW_ATTACK  0.06f                              /* v73: 1.5 ms at 11.025 kHz */
-#define LOW_RELEASE 0.0018f                            /* v73: 50 ms */
-#endif
-static void erb_layout(px_erb_band *band, float *fc, float *bw, int n, float s0, float sc, float width, float rate)
-{
-    float center = ERB_LOW;
-    for (int i = 0; i < n; ++i, center += s0 + sc * center) {
-        const float omega = PI_F * width * (s0 + sc * center) / rate;
-        const float a0 = 1.0f / (1.0f + 0.70710678f * sinf(omega));
-        const float half_sine = sinf(0.5f * omega);
-        const float b0 = a0 * half_sine * half_sine;
-        const float a1 = -2.0f * cosf(omega) * a0, a2 = 2.0f * a0 - 1.0f;
-        const float phase = 2.0f * PI_F * center / rate;
-        const float c = cosf(phase), s = sinf(phase);
-        const float c2 = c * c - s * s, s2 = 2.0f * c * s;
-        fc[i] = center; if (bw) bw[i] = width * (s0 + sc * center);
-        band[i] = (px_erb_band){ b0, {2.0f * b0 * c, 2.0f * b0 * s},
-                                 {b0 * c2, b0 * s2}, {a1 * c, a1 * s}, {a2 * c2, a2 * s2} };
-    }
-}
-static void erb_prepare(px_engine *e)
-{
-    const float rate = e->sr * 0.25f;
-    if (erb_rate == rate) return;
-    erb_layout(erb_band, erb_fc, erb_bw, PX_ERB_BANDS, ERB_S0, ERB_SC, ERB_WIDTH, rate);
-    erb_layout(erb_oband, erb_ofc, NULL, ERB_O_BANDS, ERB_O_S0, ERB_O_SC, ERB_O_WIDTH, rate);
-    for (int i = 0; i < 8; ++i) {
-        const float offset = (float)(2 * i + 1);
-        const float window = 0.54f + 0.46f * cosf(2.0f * PI_F * offset / 30.0f);
-        erb_hb[i] = (i & 1 ? -window : window) / (PI_F * offset);
-    }
-    erb_rate = rate;
-}
-
-static inline float erb_halfband(const float *samples, unsigned pos, const float *coeff)
-{
-    float y = 0.5f * samples[(pos - 15) & 31];
-    for (unsigned i = 0; i < 8; ++i) {
-        const unsigned offset = 2 * i + 1;
-        y += coeff[i] * (samples[(pos - 15 + offset) & 31] + samples[(pos - 15 - offset) & 31]);
-    }
-    return y;
-}
-
-static inline float erb_inverse_root(float power)
-{
-    union { float f; uint32_t u; } root = { .f = power };
-    root.u = 0x5f3759dfu - (root.u >> 1);
-    float inv = root.f;
-    inv *= 1.5f - (0.5f * power * inv) * inv;
-    inv *= 1.5f - (0.5f * power * inv) * inv;
-    return inv;
-}
-
-/* the bank at 11.025 kHz: one sample in, the octaves out, mixed by their levels: up (+12), down (-12) and, v49, up2
- * (+24: CHURCH ORGAN HQ's 2', phase x4, from the bands below ERB_UP2_TOP, whose fourfold stays under the rate's limit) */
-#define ERB_UP2_TOP 1250.0f
-#ifdef PX_LOWEST_HOST
-static float erb_host_mask[ERB_O_BANDS];
-#endif
-#ifdef ERB_HOST_EXPERIMENTS
-/* v64 host experiments (tools/research/octave_banks.c, docs/archive/OCTAVE-LAYOUT-v62.md): reconstruction weighting by each
- * band's dominance over its neighbours, (p_i / max(p_i-1, p_i, p_i+1))^beta from the previous sample's powers;
- * and ducking the octave voices after a pick (erb_octaves2) */
-static float erb_host_beta, erb_host_pw[ERB_O_BANDS + 2], erb_host_duck_ms, erb_host_duck_ratio = 2.0f, erb_host_duck_depth;
-#endif
-#ifdef PX_LOWSIG_HOST
-static float px_lowsig_acc;
-#endif
-static PX_HOT float erb_bank(const px_engine *e, px_erb_octave *state, float x, float up, float down, float up2, float range)
-{
-    (void)e;
-    float raised = 0.0f, lowered = 0.0f, raised2 = 0.0f;
-    float lowered2 = 0.0f, raised3 = 0.0f, mid8 = 0.0f;
-    float below = 0.0f, neighbour = 0.0f;              /* v73: the level of the bands under this one (bar the next) */
-    const float sel = state->low_sel;
-    for (int i = 0; i < ERB_O_BANDS; ++i) {
-        const px_erb_band *b = &erb_oband[i];
-        const float real = b->b0 * x + state->z1[i].r;
-        const float imag = state->z1[i].i;
-        state->z1[i].r = b->b1.r * x - (b->a1.r * real - b->a1.i * imag) + state->z2[i].r;
-        state->z1[i].i = b->b1.i * x - (b->a1.r * imag + b->a1.i * real) + state->z2[i].i;
-        state->z2[i].r = b->b2.r * x - (b->a2.r * real - b->a2.i * imag);
-        state->z2[i].i = b->b2.i * x - (b->a2.r * imag + b->a2.i * real);
-
-        /* Phase doubling is Re(z² / |z|). For phase halving, track the
-         * square root's sign across each crossing of the negative real axis. */
-        const float rr = real * real, ii = imag * imag, power = rr + ii + 1e-24f;
-        const float inv = erb_inverse_root(power);
-        float g = 1.0f;
-        if (sel > 0.0f) {                              /* v73: the lowest sounding band (Roland EP3929910B1's rule): a
-                                                          band with much more level under it (bar its neighbour) is muted */
-            float *env = &state->low_env[i];
-            const float lvl = power * inv;             /* |z| */
-            *env += (lvl - *env) * (lvl > *env ? LOW_ATTACK : LOW_RELEASE);
-            const float r = below / (*env + 1e-12f);
-            g = r < sel ? 1.0f : (r > 2.0f * sel ? 0.0f : 2.0f - r / sel);
-            below += neighbour; neighbour = *env;
-        }
-#ifdef ERB_HOST_EXPERIMENTS
-        float cohere = 1.0f;
-        if (erb_host_beta > 0.0f) {
-            float m = erb_host_pw[i + 1];
-            if (erb_host_pw[i] > m) m = erb_host_pw[i];
-            if (erb_host_pw[i + 2] > m) m = erb_host_pw[i + 2];
-            cohere = powf(erb_host_pw[i + 1] / (m + 1e-30f), erb_host_beta);
-        }
-        erb_host_pw[i + 1] = power;
-        raised += cohere * (rr - ii) * inv;
-#else
-        raised += (rr - ii) * inv;
-#endif
-        if (up2 != 0.0f && erb_ofc[i] < ERB_UP2_TOP) {     /* v49: Re(z⁴) / |z|³, two octaves up */
-            const float d = rr - ii;
-            raised2 += (d * d - 4.0f * rr * ii) * inv * inv * inv;
-        }
-        if (state->up3 != 0.0f && erb_ofc[i] < 1800.0f) raised3 += real * (rr - 3.0f * ii) * inv * inv;   /* ORGAN: Re(z³) / |z|², the 2 2/3' */
-        mid8 += real;                                  /* ORGAN: the band itself, the 8' */
-        const unsigned negative = imag < 0.0f;
-        unsigned phase = state->half_phase[i];
-        /* v64: two octaves down, |z| cos((a + 2 pi k) / 4): k counts the crossings of the negative real axis modulo 4
-         * (tools/research/sub2_proto.c); a band whose -24 would sound under 35 Hz fades out (a low E's 20.6 Hz) */
-        if (real < 0.0f && (phase & 1) != negative) state->quarter[i] = (uint8_t)((state->quarter[i] + (negative ? 1 : 3)) & 3);
-        if (state->down2 != 0.0f) {
-            const float floor2 = (0.25f * erb_ofc[i] - 30.0f) * 0.1f;
-            if (floor2 > 0.0f) {
-                const unsigned k = state->quarter[i];
-                const float hc = 0.5f + 0.5f * real * inv;
-                const float h = hc > 0.0f ? hc * erb_inverse_root(hc + 1e-30f) : 0.0f;
-                const float qc = 0.5f + 0.5f * ((k & 1) ? -h : h);
-                const float qa = qc > 0.0f ? qc * erb_inverse_root(qc + 1e-30f) : 0.0f;
-                const float sign = k == 0 ? 1.0f : k == 2 ? -1.0f : ((k == 1) == (negative != 0) ? 1.0f : -1.0f);
-                lowered2 += power * inv * sign * qa * (floor2 < 1.0f ? floor2 : 1.0f) * g;
-            }
-        }
-        if (real < 0.0f && (phase & 1) != negative) phase ^= 2;
-        state->half_phase[i] = (uint8_t)((phase & 2) | negative);
-        /* Taper the octave-down band mix around the selected input pitch.
-         * Keep phase history for every band while the dial moves. */
-        float weight = range + 0.5f - (float)i;
-        if (g < 1.0f) weight = weight < g ? weight : g;
-#ifdef PX_LOWSIG_HOST
-        px_lowsig_acc += real * g;                     /* (host bench: the selected bands at their own pitch) */
-#endif
-        if (down != 0.0f && weight > 0.0f) {
-            /* |z| cos(arg(z)/2), evaluated without a per-band division. */
-            const float half_cosine_squared = 0.5f + 0.5f * real * inv;
-            const float squared = half_cosine_squared > 0.0f ? power * half_cosine_squared + 1e-30f : 1e-30f;
-            float sample = squared * erb_inverse_root(squared);
-            if (weight < 1.0f) sample *= weight;
-#ifdef PX_LOWEST_HOST
-            sample *= erb_host_mask[i];
-#endif
-#ifdef ERB_HOST_EXPERIMENTS
-            sample *= cohere;
-#endif
-            lowered += (phase & 2) ? -sample : sample;
-        }
-    }
-    return up * raised * ERB_GAIN_UP + down * lowered * ERB_GAIN_DOWN + up2 * raised2 * ERB_GAIN_UP2
-         + state->down2 * lowered2 * ERB_GAIN_DOWN2 + state->up3 * raised3 * 0.55f + state->mid8 * mid8;
-}
-
-/* one 44.1 kHz sample in, the octave voices (mixed by their levels) out: down to 11.025 kHz in two half-band stages,
- * the bank, and back up */
-#define ERB_IDLE 64                                    /* v49: (the halfband tails are 32 samples) */
-static PX_HOT float erb_octaves2(const px_engine *e, px_erb_octave *state, float input, float up, float down, float up2, float range)
-{
-    /* v49: with every voice at zero (STRINGS HQ with OCT at 0, say) the bank's output is silent: once its tail is out
-     * the bank rests and its state is cleared. A voice turned up again starts from silence and builds up with the
-     * bands (their own ~10-17 ms), so it fades in rather than stepping in on stale filter state. */
-    if (up == 0.0f && down == 0.0f && up2 == 0.0f && state->down2 == 0.0f && state->up3 == 0.0f && state->mid8 == 0.0f) {
-        if (state->idle >= ERB_IDLE) return 0.0f;
-        if (++state->idle == ERB_IDLE) { memset(state, 0, sizeof *state); state->idle = ERB_IDLE; return 0.0f; }
-    } else state->idle = 0;
-    const unsigned pos = state->pos;
-    state->input[pos] = input;
-    if ((pos & 1) == 0) {                              /* 22.05 kHz */
-        const unsigned p2 = state->pos2;
-        state->in2[p2] = erb_halfband(state->input, pos, erb_hb);
-        if ((p2 & 1) == 0)                             /* 11.025 kHz: the bank */
-            state->up2[p2] = erb_bank(e, state, erb_halfband(state->in2, p2, erb_hb), up, down, up2, range);
-        /* back up to 22.05 kHz (the odd slots of up2 stay zero: their centre tap alone) */
-        state->up[pos] = (p2 & 1) ? state->up2[(p2 - 15) & 31] : 2.0f * erb_halfband(state->up2, p2, erb_hb);
-        state->pos2 = (p2 + 1) & 31;
-    }
-    state->pos = (pos + 1) & 31;
-    /* The upsampler's odd samples need only the centre tap. Its even samples
-     * use the surrounding taps. The odd history slots stay zero. */
-#ifdef ERB_HOST_EXPERIMENTS
-    if (erb_host_duck_ms > 0.0f) {                     /* (host only: one octave state at a time) */
-        static float fast, slow, duck = 1.0f; static int since = 1 << 30;
-        const float a = input < 0.0f ? -input : input;
-        fast += (a - fast) * 0.0224f; slow += (a - slow) * 0.00057f;   /* 1 ms, 40 ms at 44.1 kHz */
-        if (fast > erb_host_duck_ratio * slow && fast > 1e-3f && since > 2646) { duck = erb_host_duck_depth; since = 0; }
-        since++;                                                       /* (one duck a pick: 60 ms apart) */
-        duck += (1.0f - duck) * (1.0f / (0.001f * erb_host_duck_ms * 44100.0f));
-        const float y = (pos & 1) ? state->up[(pos - 15) & 31] : 2.0f * erb_halfband(state->up, pos, erb_hb);
-        return y * duck;
-    }
-#endif
-    if (pos & 1) return state->up[(pos - 15) & 31];
-    return 2.0f * erb_halfband(state->up, pos, erb_hb);
-}
-static inline float erb_octaves(const px_engine *e, px_erb_octave *state, float input, float up, float down, float range)
-{ return erb_octaves2(e, state, input, up, down, 0.0f, range); }
-
+#include "px_erb.h"                          /* v98: the ERB octave bank (POLY OCTAVE HQ, OCT FUZZ, ORGAN) */
 /* Match the HQ bank's voices to the delay-line Poly Octave at the same settings. */
 static float octave_down_level(float level, int hq) { return (level * 1.2f) * (hq ? 1.50f : 1.0f); }
 static float octave_up_level(float level, int hq) { return level * (hq ? 3.02f : 1.0f); }
@@ -497,12 +252,12 @@ static const tdef T_COMP[PX_CMP_COUNT] = {
 static int cmp_type(uint8_t t) { return t % PX_CMP_VALVE; }
 
 static const char *const PN_OCT[] = {"DRY", "SUB -1", "SUB -2", "UP +1", "TONE"};
-static const char *const PN_POLY[] = {"DRY", "OCT -1", "OCT +1"};
 static const char *const PN_POLY_HQ[] = {"DRY", "OCT -1", "OCT +1", "RANGE", "OCT -2"};   /* v64: OCT -2 (PX_SUB2_TEST) */
 static const char *const PN_WHAM[] = {"SHIFT", "MIX", "GLIDE"};
 static const char *const PN_HARM[] = {"INTERVAL", "MIX"};
 static const char *const PN_DET[] = {"CENTS", "MIX"};
 static const char *const PN_PSH[] = {"SHIFT", "FINE", "MIX", "ATTACK"};   /* v75 POLY SHIFTER */
+static const char *const PN_POG[] = {"DRY", "OCT -1", "OCT +1", "OCT +2", "CHARACTER"};   /* v98 POG OCTAVE HQ */
 static const tdef T_PITCH[PX_PIT_COUNT] = {
     {"OCTAVER", 5, PN_OCT},
     {"WHAMMY", 3, PN_WHAM}, {"HARMONIZER", 2, PN_HARM},
@@ -510,6 +265,7 @@ static const tdef T_PITCH[PX_PIT_COUNT] = {
     {"LOWEST OCTAVE HQ", 4, PN_POLY_HQ},   /* DRY, OCT -1, OCT +1, RANGE (the same note cut as POLY OCTAVE HQ) */
     {"POLY SHIFTER", 4, PN_PSH},           /* v75: SHIFT -12..+12 semitones, FINE -50..+50 cents, MIX, ATTACK (how readily a pick restarts the phases) */
     {"", 0, 0},                          /* retired Drop Tune ID */
+    {"POG OCTAVE HQ", 5, PN_POG},          /* v98: POLY OCTAVE HQ with a POG-inspired CHARACTER (0: POLY OCTAVE HQ itself) */
 };
 
 static const char *const PN_AWAH[] = {"SENS", "RESO", "RANGE", "DECAY"};
@@ -527,9 +283,6 @@ static const char *const PN_FF[] = {"FUZZ", "VOLUME", "PICKUP", "BIAS", "TRANSIS
 static const char *const PN_AP[] = {"LOW CUT", "DEQUACK", "BODY", "NOTCH", "LEVEL"};   /* BST ACOUSTIC PREAMP (v76): the high-pass (Hz), the piezo de-quack (dip + shelf + attack dip), the body (below 50 cuts the box, above adds low and air), the feedback notch (0 = off, else Hz), -12..+12 dB */
 static const char *const PN_SIGNATURE[] = {"BODY", "FOCUS", "RICHNESS", "PUNCH", "LEVEL"};
 static const char *const PN_AD[] = {"DRIVE", "BLEND", "PIEZO", "TONE", "LEVEL"};   /* SFX ACOUSTIC DRIVE (v76): the clipper, the dry blend, the pre-clip shaping for a piezo (high-pass, low-pass, dip), the post low-pass, -12..+12 dB */
-static const char *const PN_CROSS[] = {"CUTOFF", "RESONANCE", "SUB", "MIX"};
-static const char *const PN_FORMANT[] = {"VOWEL", "RESONANCE", "SUB", "MIX"};
-static const char *const PN_CROSS_OSC[] = {"CUTOFF", "RESONANCE", "LEVEL", "MIX"};
 static const char *const PN_ENH[] = {"BETTER", "LOUDER"};   /* ENHANCE v4: amount (harmonics + compression), clean boost 0..+12 dB: engine/px_enhance.h */
 static const tdef T_SFX[PX_SFX_COUNT] = {
     {"ENVELOPE WAH", 4, PN_AWAH}, {"AUTO WAH", 4, PN_LWAH}, {"RING MOD", 3, PN_RING}, {"BITCRUSHER", 3, PN_CRUSH},
@@ -1085,12 +838,69 @@ static void rc_dyn(px_engine *e)
 
 #include "px_banksyn.h"                                 /* the waveform-following synths */
 
+#ifndef PX_UP_STAB_POLY
+#define PX_UP_STAB_POLY 0                              /* v98 A/B build: POLY OCTAVE HQ (and POLY SHIFTER) with the plain +1; POG keeps PX_UP_STAB, so
+                                                          POG at CHARACTER 0 is the steadied POLY OCTAVE HQ (which crackles? owner's test, 2026-11-29) */
+#endif
+/* v98 POG OCTAVE HQ (docs/research/POG-OCTAVE.md): the tuning at CHARACTER 100, and its setup; CHARACTER c in 0..1 scales each
+ * part (the enrichment and the onset path by c, the voicing's dB and corner frequencies towards nothing), c = 0 is POLY OCTAVE HQ */
+px_pog_tune_t px_pog_tune = {
+    0.008f, 0.055f, 0.080f,                            /* h1, h3, h4: the 3rd and 4th ~25 dB under the octave, the 1st ~35 (sines 110..880 Hz) */
+    0.35f, 2500.0f,                                    /* onset path */
+    150.0f, 2600.0f, 3.0f,                             /* +1: low cut (4th order: the POGs' -50 dB under 90 Hz), presence */
+    40.0f, 220.0f, 2.5f, 0.9f,                         /* -1: low cut, low-mid */
+    0.5f,                                              /* -1: per-band shaping (500 Hz..2 kHz from -44 to about -24 dB of the voice) */
+    1.0f,                                              /* top band's octave (8 kHz between the Micro POG's and the POG's) */
+    0.5f,                                              /* level (46 bands: the +1 1..2 dB under the 26 bands' at 0 dB) */
+    -2.0f,                                             /* the -1's level, against the wet level above (its voicing adds ~1.2 dB) */
+    2.5f,                                              /* CHARACTER 100: 2.5 times the measured POG */
+    4.5f,                                              /* OCT +2: at 100 as loud as OCT +1 at 100 (chords, arpeggio, lead: 13 dB under at 1.0) */
+};
+static void pog_coef(float *c, const px_bq *b) { c[0] = b->b0; c[1] = b->b1; c[2] = b->b2; c[3] = b->a1; c[4] = b->a2; }
+static void pog_setup(px_engine *e, float c, float o2)
+{
+    const px_pog_tune_t *t = &px_pog_tune;
+    e->pog.on = c > 0.0f || o2 > 0.0f;
+    e->pog.o2 = o2 * t->o2_gain;
+    e->erb_pitch.pog_o2 = e->pog.o2;
+    if (!e->pog.on) return;
+    /* CHARACTER: 0..50 brings the tuning (the POGs as measured) in, 50..100 takes it on to boost times it; the voicing's
+     * dB follows, its corner frequencies stop at their values */
+    const float m = c <= 0.5f ? 2.0f * c : 1.0f + (c - 0.5f) * 2.0f * (t->boost - 1.0f);
+    const float mq = c <= 0.5f ? 2.0f * c : 1.0f + (c - 0.5f) * 2.0f * (t->boost - 1.0f) * 0.5f;   /* (the voicing's dB: half the boost) */
+    c = c <= 0.5f ? 2.0f * c : 1.0f;                   /* (the corners) */
+    const float rate = e->sr * 0.25f;                  /* the bank's rate */
+    px_bq b;
+    const float uf = 20.0f + c * (t->up_hp - 20.0f);  /* the +1's low cut: 4th order (Butterworth: Q 0.541, 1.307) */
+    bq_highpass(&b, rate, uf, 0.5412f); pog_coef(e->pog.eq[0], &b);
+    bq_highpass(&b, rate, uf, 1.3066f); pog_coef(e->pog.eq[1], &b);
+    bq_peak(&b, rate, t->up_pres_f, 0.8f, mq * t->up_pres_db); pog_coef(e->pog.eq[2], &b);
+    bq_highpass(&b, rate, 20.0f + c * (t->dn_hp - 20.0f), 0.7071f); pog_coef(e->pog.eq[3], &b);
+    bq_peak(&b, rate, t->dn_peak_f, t->dn_peak_q, mq * t->dn_peak_db); pog_coef(e->pog.eq[4], &b);
+    e->pog.hx = m * t->hx; e->pog.dsq = m * t->dn_sq;
+    {   /* (the coefficients only: the state of a running filter is kept) */
+        px_bq a = e->pog.hx_in, o = e->pog.hx_out;
+        bq_lowpass(&e->pog.hx_in, e->sr, 5500.0f, 0.7071f); bq_lowpass(&e->pog.hx_out, e->sr, 12000.0f, 0.7071f);
+        e->pog.hx_in.z1 = a.z1; e->pog.hx_in.z2 = a.z2; e->pog.hx_out.z1 = o.z1; e->pog.hx_out.z2 = o.z2;
+    }
+    e->pog.h1 = m * t->h1; e->pog.h3 = m * t->h3; e->pog.h4 = m * t->h4;
+    e->pog.trim = powf(10.0f, m * t->trim_db * 0.05f); e->pog.dtrim = powf(10.0f, m * t->dn_trim_db * 0.05f);
+    e->pog.tr = m * t->tr;
+    e->pog.tr_k = 1.0f - expf(-2.0f * PI_F * t->tr_fc / e->sr);
+}
 static void rc_pitch(px_engine *e)
 {
+    e->up_stab = 0;                                    /* (v98: set again below for POLY / LOWEST OCTAVE HQ) */
     const px_preset_t *p = &e->cur;
     float sr = e->sr;
     const uint8_t *q = p->p[PX_B_PITCH];
-    const int raw = p->type[PX_B_PITCH] % PX_PIT_COUNT;
+    const int pog = p->type[PX_B_PITCH] % PX_PIT_COUNT == PX_PIT_POG_HQ;
+    uint8_t pq[PX_NPAR];
+    if (pog) {                                         /* v98 POG OCTAVE HQ: set up as POLY OCTAVE HQ (RANGE full, no OCT -2), then CHARACTER */
+        for (int k = 0; k < PX_NPAR; ++k) pq[k] = q[k];
+        pq[3] = 100; pq[4] = 0; q = pq;
+    }
+    const int raw = pog ? PX_PIT_POLYOCT_HQ : p->type[PX_B_PITCH] % PX_PIT_COUNT;
     int t = px_type_canonical(PX_B_PITCH, raw);
     int hq = t == PX_PIT_POLYOCT_HQ;
     hq |= t == PX_PIT_LOWEST_HQ;
@@ -1115,6 +925,7 @@ static void rc_pitch(px_engine *e)
         e->ps_nv = hq ? 0 : 2; e->ps_dry = f01(q[0]);
         e->ps_W[0] = 1400.0f; e->ps_inc[0] = 0.5f / 1400.0f; e->ps_lvl[0] = octave_down_level(f01(q[1]), hq);
         e->ps_W[1] = 1000.0f; e->ps_inc[1] = -1.0f / 1000.0f; e->ps_lvl[1] = octave_up_level(f01(q[2]), hq);
+        e->up_stab = pog ? PX_UP_STAB : PX_UP_STAB_POLY;   /* v98: the +1 steadied (erb_bank); the -1 as it was. A/B build: POLY OCTAVE HQ without */
         e->erb_pitch.down2 = t == PX_PIT_POLYOCT_HQ && raw == t ? octave_down_level(f01(q[4]), 1) * PX_SUB2_LEVEL : 0.0f;
         /* v73: RANGE (and LOWEST OCTAVE HQ) no longer cut the bank at a fixed note, which left a chord over that
          * note silent: the octave-down follows the lowest sounding band (erb_bank), RANGE 1 the lowest note
@@ -1138,6 +949,7 @@ static void rc_pitch(px_engine *e)
         }
         break;
     case PX_PIT_POLYSHIFT: {                           /* on POLY OCTAVE HQ's bank (px_banksyn.h): a whole number of semitones and the cents */
+        e->up_stab = PX_UP_STAB_POLY;                  /* v98: its +12 is POLY OCTAVE HQ's +1: steadied alike (tests: pshift) */
         const int st = (int)(f01(q[0]) * 24.0f + 0.5f) - 12;
         const float semis = (float)st + (f01(q[1]) - 0.5f);
         e->psh.rt = semis == 12.0f ? 2.0f : semis == -12.0f ? 0.5f : expf(semis * 0.05776227f);         /* 2^(st/12), the cents: +-50 of 100 per semitone */
@@ -1169,6 +981,7 @@ static void rc_pitch(px_engine *e)
     } break;
     }
     if (e->ps_ph[1] == 0.0f && e->ps_ph[0] == 0.0f) e->ps_ph[1] = 0.37f;
+    pog_setup(e, pog ? f01(p->p[PX_B_PITCH][4]) : 0.0f, pog ? f01(p->p[PX_B_PITCH][3]) : 0.0f);
 }
 
 static void synth_hq_filters(px_bq *first, px_bq *second, float rate)
@@ -2064,7 +1877,7 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
         uint8_t on = (uint8_t)((p->on[b] && !(e->shed >> b & 1)) || e->bfd[b] < 0 || (b == PX_B_DELAY && e->spill[0]) || (b == PX_B_REVERB && e->spill[1]));
         if (on && !e->run.on[b]) {
             e->bf[b] = e->bfa[b] = 0.0f;
-            if (b == PX_B_PITCH && p->type[b] == PX_PIT_POLYOCT_HQ)
+            if (b == PX_B_PITCH && (p->type[b] == PX_PIT_POLYOCT_HQ || p->type[b] == PX_PIT_POG_HQ))
                 memset(&e->erb_pitch, 0, sizeof e->erb_pitch);
             if (b == PX_B_PITCH && p->type[b] == PX_PIT_LOWEST_HQ) lowest_pitch_reset(e);
             if (b == PX_B_PITCH && p->type[b] == PX_PIT_POLYSHIFT) ps_reset(e);
@@ -2142,257 +1955,29 @@ static void px_tick(px_engine *e)
 }
 
 /* ========================================================== processing ===== */
-/* Reduced two-stage germanium fuzz voicing. The biased stages clip at
- * different levels. Coupling and bandwidth are set around this shared core. */
-static inline float fuzz_face_clip(float input)
-{
-    const float first = px_tanh(0.82f * input + 0.22f) - px_tanh(0.22f);
-    return px_tanh(4.1f * first - 0.32f) + px_tanh(0.32f);
-}
-
-static inline float clip_run(const px_drive_state *state, float d)
-{
-    float a, y;
-    switch (state->clip) {
-    case CL_SOFT: return px_tanh(d);
-    case CL_ASYM: return px_tanh(d + state->bias) - state->off;
-    case CL_HARD:
-        a = px_abs(d); y = a < 0.7f ? a : 1.0f - 0.09f / (a - 0.4f);
-        return d < 0.0f ? -y : y;
-    case CL_GE: return d / (1.0f + px_abs(d));
-    case CL_LED:
-        a = px_abs(d); y = a >= 1.0f ? 1.0f : a * (1.5f - 0.5f * a * a);
-        return d < 0.0f ? -y : y;
-    case CL_MOS:
-        a = px_abs(d); y = a < 0.7f ? a : 1.0f - 0.09f / (a - 0.4f);
-        return 0.5f * (px_tanh(d) + (d < 0.0f ? -y : y));
-    case CL_MUFF:                                      /* two cascaded clipping stages */
-        d = px_tanh(d) * 3.0f;
-        a = px_abs(d); y = a < 0.7f ? a : 1.0f - 0.09f / (a - 0.4f);
-        return d < 0.0f ? -y : y;
-    case CL_FUZZ:                                      /* starved transistor: asymmetric, optional gate */
-        if (state->gate > 0.0f) { a = px_abs(d); if (a < state->gate) d *= a / state->gate; }
-        d += state->bias;
-        return d >= 0.0f ? px_tanh(d) : 0.7f * px_tanh(1.4f * d);
-    case CL_OCTA:                                      /* full-wave rectifier: octave up, then fuzz */
-        a = px_abs(d); y = a < 0.7f ? a : 1.0f - 0.09f / (a - 0.4f);
-        return 0.7f * px_tanh(1.5f * a) + 0.3f * (d < 0.0f ? -y : y);
-    case CL_FUZZ_FACE: return fuzz_face_clip(d);
-    default: return px_tanh(d * 0.4f) * 2.5f;          /* clean boost */
-    }
-}
-static inline float drive_pre(px_drive_state *state, float x)   /* base rate */
-{
-    x = bq_run(&state->hp, x);
-    if (state->pre & 2) x = bq_run(&state->lp, x);
-    if (state->pre & 4) x = bq_run(&state->mid, x);
-    if (state->pre & 1) x = x * state->shelf_lo + bq_run(&state->shelf, x);
-    return x;
-}
-/* ---- v38: oversampling by polyphase IIR half-band filters (as the stock firmware does: two all-pass branches, each
- * section y = c (x - y1) + x1, one multiply; the branches run at the lower rate). x4 = two x2 stages: stage 1 (44.1 <->
- * 88.2 kHz) passes 0..20 kHz and stops 24.1..44.1 kHz by 78 dB with 6 sections; stage 2 (88.2 <-> 176.4 kHz) has 20..68.2
- * kHz to turn and does it with 2 sections (66 dB). Coefficients: Laurent de Soras' design (HIIR), tools/halfband.py. The
- * 4th-order Butterworth filters of v37 stopped 24..30 kHz by only 6..13 dB: that much of what the clipping made up there
- * came back down as aliasing. */
-static const float HB1[6] = {0.062889286f, 0.224015205f, 0.424695820f, 0.616864442f, 0.782113520f, 0.927573355f};
-static const float HB2[2] = {0.132097462f, 0.574998436f};
-/* One branch at a time (each branch is a chain of its own: 3 sections in stage 1, 1 in stage 2), so that its state and
- * coefficients stay in registers through the loop (on the pedal the FPU works in the 16 general registers) */
-static void hb_br3(float *xs, float *ys, float c0, float c1, float c2, const float *in, float *out, int n)
-{   /* out[2i] (stride 2) = the branch on in[2i] (stride 2): x2 up and down both take every other sample */
-    float x0 = xs[0], x1 = xs[1], x2 = xs[2], y0 = ys[0], y1 = ys[1], y2 = ys[2];
-    for (int i = 0; i < n; i++) {
-        float a = in[2 * i], t;
-        t = (a - y0) * c0 + x0; x0 = a; y0 = t; a = t;
-        t = (a - y1) * c1 + x1; x1 = a; y1 = t; a = t;
-        t = (a - y2) * c2 + x2; x2 = a; y2 = t;
-        out[2 * i] = t;
-    }
-    xs[0] = x0; xs[1] = x1; xs[2] = x2; ys[0] = y0; ys[1] = y1; ys[2] = y2;
-}
-static void hb_br1(float *xs, float *ys, float c0, const float *in, float *out, int n)
-{
-    float x0 = xs[0], y0 = ys[0];
-    for (int i = 0; i < n; i++) {
-        float a = in[2 * i], t = (a - y0) * c0 + x0;
-        x0 = a; y0 = t;
-        out[2 * i] = t;
-    }
-    xs[0] = x0; ys[0] = y0;
-}
-/* x2 up: in[n] -> out[2n]: the even branch (coefficients 0, 2, 4) makes out[2i], the odd one out[2i + 1], both from in[i]
- * (state: s->x/y[0..2] the even branch, [3..5] the odd one); x2 down: in[2i + 1] through the even branch, in[2i] through
- * the odd one, out[i] = their mean. The stride-2 reads and writes go through px_os_d. */
-static float px_os_d[4 * PX_MAX_BLOCK] PX_POOL_TAIL(px_os_d);
-static void hb1_up(px_hb *s, const float *in, float *out, int n, float *d)
-{
-    for (int i = 0; i < n; i++) d[2 * i] = in[i];
-    hb_br3(s->x, s->y, HB1[0], HB1[2], HB1[4], d, out, n);
-    hb_br3(s->x + 3, s->y + 3, HB1[1], HB1[3], HB1[5], d, out + 1, n);
-}
-static void hb1_down(px_hb *s, const float *in, float *out, int n, float *d)
-{
-    hb_br3(s->x, s->y, HB1[0], HB1[2], HB1[4], in + 1, d, n);
-    hb_br3(s->x + 3, s->y + 3, HB1[1], HB1[3], HB1[5], in, d + 1, n);
-    for (int i = 0; i < n; i++) out[i] = 0.5f * (d[2 * i] + d[2 * i + 1]);
-}
-static void hb2_up(px_hb *s, const float *in, float *out, int n, float *d)
-{
-    for (int i = 0; i < n; i++) d[2 * i] = in[i];
-    hb_br1(s->x, s->y, HB2[0], d, out, n);
-    hb_br1(s->x + 1, s->y + 1, HB2[1], d, out + 1, n);
-}
-static void hb2_down(px_hb *s, const float *in, float *out, int n, float *d)
-{
-    hb_br1(s->x, s->y, HB2[0], in + 1, d, n);
-    hb_br1(s->x + 1, s->y + 1, HB2[1], in, d + 1, n);
-    for (int i = 0; i < n; i++) out[i] = 0.5f * (d[2 * i] + d[2 * i + 1]);
-}
-#undef HB_SEC
-static float px_os_m[2 * PX_MAX_BLOCK] PX_LO(px_os_m);                /* (stage 1 <-> 2) */
-static void os_up(px_hb *st, const float *in, float *out, int n, int os, float *middle, float *exchange)   /* os 2 or 4: st[0] stage 1, st[1] stage 2 */
-{
-    if (os == 2) { hb1_up(&st[0], in, out, n, exchange); return; }
-    hb1_up(&st[0], in, middle, n, exchange);
-    hb2_up(&st[1], middle, out, 2 * n, exchange);
-}
-static void os_down(px_hb *st, const float *in, float *out, int n, int os, float *middle, float *exchange)   /* st[2] stage 2, st[3] stage 1 */
-{
-    if (os == 2) { hb1_down(&st[3], in, out, n, exchange); return; }
-    hb2_down(&st[2], in, middle, 2 * n, exchange);
-    hb1_down(&st[3], middle, out, n, exchange);
-}
-
-/* the clipper over n oversampled samples in place, stage by stage; the anti-denormal offset follows the base-rate
- * sample (os samples each) */
-static float px_os_t[PX_OVERSAMPLE * PX_MAX_BLOCK] PX_LO(px_os_t),
-             px_os_u[PX_OVERSAMPLE * PX_MAX_BLOCK] PX_LO(px_os_u);
-/* v40.4: the delay's and the reverb's wet output when they run in the chain: not on px_engine_part's stack (the second
- * core's is 2.8 KB) */
-static float px_wb[2][PX_MAX_BLOCK] PX_LO(px_wb);
-
-static inline float triode_lookup(const float *table, unsigned last, float minimum, float steps, float volts)
-{
-    const float index = (volts - minimum) * steps;
-    if (!(index > 0.0f)) return table[0];
-    if (index >= (float)last) return table[last];
-    const unsigned i = (unsigned)index;
-    return table[i] + (index - (float)i) * (table[i + 1] - table[i]);
-}
-
-static inline float triode_grid_current(float volts)
-{
-    if (volts <= PXT_GRID_TAIL_MIN)
-        return triode_lookup(PXT_GRID, sizeof PXT_GRID / sizeof *PXT_GRID - 1, PXT_GRID_MIN, PXT_TABLE_STEPS, volts);
-    const unsigned last = sizeof PXT_GRID_TAIL / sizeof *PXT_GRID_TAIL - 1;
-    if (volts > PXT_GRID_TAIL_MAX)
-        return PXT_GRID_TAIL[last] + (volts - PXT_GRID_TAIL_MAX) * PXT_GRID_TAIL_SLOPE;
-    return triode_lookup(PXT_GRID_TAIL, last, PXT_GRID_TAIL_MIN, PXT_GRID_TAIL_STEPS, volts);
-}
-
-typedef struct { float plate, cathode; } triode_currents;
-
-static inline triode_currents triode_load_line(float vin, float vk)
-{
-    const float ig = triode_grid_current(vin - vk);
-    const float vg = vin - PXT_STOPPER * ig;
-    const float effective = vg - PXT_GRID_FACTOR * vk + PXT_SUPPLY_TERM + PXT_PLATE_FEEDBACK * ig;
-    const float ik = triode_lookup(PXT_CATHODE, sizeof PXT_CATHODE / sizeof *PXT_CATHODE - 1,
-                                   PXT_CATHODE_MIN, PXT_TABLE_STEPS, effective);
-    const float ia = ik - ig;
-    /* The measured fit loses accuracy below 20 V plate-to-cathode. From that point,
-     * roll off excess current with a continuous slope toward the available load-line
-     * current. Charge the cathode with the corrected plate current plus grid current.
-     */
-    const float knee_v = 20.0f;
-    const float knee_current = (PXT_SUPPLY - vk - knee_v) / PXT_PLATE_KOHM;
-    if (ia > knee_current) {
-        const float excess = ia - knee_current;
-        const float plate = knee_current + excess / (1.0f + (PXT_PLATE_KOHM / knee_v) * excess);
-        return (triode_currents){plate, plate + ig};
-    }
-    return (triode_currents){ia, ik};
-}
-
-/* Common-cathode 12AX7, 250 V / 100k plate, 1.5k || 2.2uF cathode and 33k grid stopper.
- * The tables solve the plate and grid load lines from Dempwolf & Zölzer (DAFx 2011).
- * Integrate the cathode capacitor with current held over each 2x sample. A 22 ms output
- * coupling time constant represents a high-impedance load. DRIVE raises the 4 V per
- * engine unit input scale by up to 24 dB. Reciprocal makeup matches small-signal
- * gain and the output polarity is corrected. The half-band pair filters the stage's
- * correction to the dry signal.
- */
-static __attribute__((noinline)) void triode_block(px_engine *e, float *samples, int n)
-{
-    const float drive = e->triode.drive, makeup = PXT_PLATE_SCALE / drive;
-    hb1_up(&e->triode.up, samples, px_os_u, n, px_os_d);
-    for (int i = 0; i < 2 * n; ++i) {
-        const float x = px_os_u[i], vin = drive * x, vk = e->triode.cathode_v;
-        const triode_currents current = triode_load_line(vin, vk);
-        e->triode.cathode_v += e->triode.cathode_step * (PXT_CATHODE_KOHM * current.cathode - vk);
-        const float wet = (current.plate - PXT_PLATE_IDLE) * makeup;
-        e->triode.output_dc += e->triode.dc_step * (wet - e->triode.output_dc);
-        px_os_u[i] = wet - e->triode.output_dc - x;
-    }
-    hb1_down(&e->triode.down, px_os_u, px_os_t, n, px_os_d);
-    const float level = e->triode.level;
-    if (e->triode.mix == 1.0f && e->run.valve_on) {
-        for (int i = 0; i < n; ++i) samples[i] = (samples[i] + px_os_t[i]) * level;
-        return;
-    }
-    const float goal = e->run.valve_on ? 1.0f : 0.0f;
-    const float delta = (goal ? 1.0f : -1.0f) / (0.02f * e->sr);
-    for (int i = 0; i < n; ++i) {
-        float mix = e->triode.mix + delta;
-        e->triode.mix = mix < 0.0f ? 0.0f : mix > 1.0f ? 1.0f : mix;
-        samples[i] += e->triode.mix * ((samples[i] + px_os_t[i]) * level - samples[i]);
-    }
-}
-
-static void drive_block(px_drive_state *state, float *u, int n, int os, float *t, float *h)   /* (static buffers: off the interrupt's stack) */
-{
-    for (int i = 0; i < n; i++) {
-        const float dn = ((i / os) & 1) ? 1e-15f : -1e-15f;
-        float d = clip_run(state, u[i] * state->gain) + dn;
-        if (state->dcb) { state->dcs += (d - state->dcs) * state->dck; d -= state->dcs; }
-        t[i] = d;
-    }
-    if (state->tm == TM_MUFF) {
-        memcpy(h, t, (unsigned)n * sizeof(float));
-        bq_block(&state->t1, t, n);
-        bq_block(&state->t2, h, n);
-        for (int i = 0; i < n; i++) t[i] = t[i] + (h[i] - t[i]) * state->mix;
-    } else if (state->np & 2) {
-        bq_block2(&state->t1, &state->t2, t, n);
-    } else bq_block(&state->t1, t, n);
-    if (state->np & 4) bq_block(&state->t3, t, n);
-    for (int i = 0; i < n; i++) u[i] = t[i] * state->level + u[i] * state->blend;
-}
-/* POLY OCT FUZZ's clipper over a block, oversampled (shares px_os_* with VALVE) */
-static __attribute__((noinline)) void drive_buffer(px_drive_state *state, px_hb *filters, float *samples, int n, int os)
-{
-    float *up = px_os_u, *tone = px_os_t, *middle = px_os_m, *exchange = px_os_d;
-    for (int i = 0; i < n; ++i) samples[i] = drive_pre(state, samples[i]);
-    os_up(filters, samples, up, n, os, middle, exchange);
-    drive_block(state, up, os * n, os, tone, exchange);
-    os_down(filters, up, samples, n, os, middle, exchange);
-}
-
-static inline float rd_frac(const float *buf, int mask, float pos)   /* pos in [0, mask+1) */
+#include "px_drive_os.h"                          /* v98: the clippers, the x2/x4 half-band oversampling and the 12AX7 triode stage */
+static inline float rd_fracf(const float *buf, int mask, float pos)   /* pos in [0, mask+1) (the pitch shifters: float, their
+                                                                         splice search is sensitive to the last bits) */
 {
     int i = (int)pos; float fr = pos - (float)i;
     return buf[i] + (buf[(i + 1) & mask] - buf[i]) * fr;
+}
+static inline float rd_frac(const int16_t *buf, int mask, float pos)   /* pos in [0, mask+1) */
+{
+    int i = (int)pos; float fr = pos - (float)i;
+    const float a = (float)buf[i];
+    return (a + ((float)buf[(i + 1) & mask] - a) * fr) * (1.0f / PX_RG_Q);
 }
 static inline float hermite(float y0, float y1, float y2, float y3, float f)   /* 4-point cubic between y1 and y2 */
 {
     float c1 = 0.5f * (y2 - y0), c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2), c2 = y0 - y1 + c1 - c3;
     return ((c3 * f + c2) * f + c1) * f + y1;
 }
-static inline float rd_herm(const float *buf, int mask, float pos)
+static inline float rd_herm(const int16_t *buf, int mask, float pos)
 {
     int i = (int)pos; float f = pos - (float)i;
-    return hermite(buf[(i - 1) & mask], buf[i & mask], buf[(i + 1) & mask], buf[(i + 2) & mask], f);
+    return hermite((float)buf[(i - 1) & mask], (float)buf[i & mask], (float)buf[(i + 1) & mask], (float)buf[(i + 2) & mask], f)
+         * (1.0f / PX_RG_Q);
 }
 /* 16-bit memories: values are rounded (exact decay times); once a tail is down near the last bits, they are cut
  * towards zero instead, so the loop dies out instead of holding a tiny pattern for ever (limit cycle) */
@@ -2404,20 +1989,14 @@ static inline int16_t dl_q(float v, float rq)
     return (int16_t)v;
 }
 static inline float dly_read(const int16_t *buf, int i, float f)   /* between i and i + 1 (i in 0..N-1) */
-{
-    int a = i - 1, b = i + 1, c = i + 2;
-    if (a < 0) a += PX_DLY_N;
-    if (b >= PX_DLY_N) b -= PX_DLY_N;
-    if (c >= PX_DLY_N) c -= PX_DLY_N;
-    return hermite((float)buf[a], (float)buf[i], (float)buf[b], (float)buf[c], f) * (1.0f / DL_Q);
+{   /* v98: buf[i .. i + 3] are line samples i - 1 .. i + 2, the guard samples taking the place of the wrap */
+    return hermite((float)buf[i], (float)buf[i + 1], (float)buf[i + 2], (float)buf[i + 3], f) * (1.0f / DL_Q);
 }
-static inline float dly_tap(const px_engine *e, float d)
+static inline void dly_write(int16_t *buf, int w, int16_t v)
 {
-    int di = (int)d;                                   /* whole samples apart from the fraction: no float wrap */
-    float f = d - (float)di;
-    int i = e->dly_w - di - 1;                         /* d = di + f behind the write: between i and i + 1, 1 - f */
-    if (i < 0) i += PX_DLY_N;
-    return dly_read(e->dly_buf, i, 1.0f - f);
+    buf[w + 1] = v;
+    if (w == PX_DLY_N - 1) buf[0] = v;
+    else if (w < 2) buf[PX_DLY_N + 1 + w] = v;
 }
 static inline float mod_tap(const px_engine *e, float d)
 {
@@ -2521,7 +2100,7 @@ PX_INL static inline float rv_plate(px_engine *e, float in)
             + RV_RD(6, tp[7]) + RV_RD(6, tp[8]) - RV_RD(7, tp[9]) + RV_RD(8, tp[10]) - RV_RD(10, tp[11]) - RV_RD(11, tp[12]) - RV_RD(12, tp[13]);
     return o * (0.3f / RV_Q);
 }
-static inline float ps_voice(const float *buf, int w, float *ph, float inc, float W)
+static inline float ps_voice(const int16_t *buf, int w, float *ph, float inc, float W)
 {                                                      /* plain 2-tap shifter (shimmer: smeared anyway) */
     float a = *ph + inc;
     a = wrap1(a);
@@ -2606,7 +2185,7 @@ PX_HOT static float ps_align(const float *buf, int w, float d_ref, float d_new, 
  * of it): one set a block, in the low RAM. A block's run is never on both cores at once (it is before the amp or after
  * it), and nothing is kept in them from one call to the next */
 #if !PX_RUNS                                           /* (the Bluetooth test image's pitch shifters, sample by sample; PX_RUNS=1: ps_step / pitch_run) */
-PX_INL static inline float ps_voice_al(float *buf, int w, float *ph, float *off, float inc, float W)
+PX_INL static inline float ps_voice_al(const float *buf, int w, float *ph, float *off, float inc, float W)
 {
     float a0 = *ph, a = wrap1(a0 + inc);
     *ph = a;
@@ -2619,7 +2198,7 @@ PX_INL static inline float ps_voice_al(float *buf, int w, float *ph, float *off,
     float pa = (float)w - (da + off[0]); if (pa < 0.0f) pa += (float)PX_PS_N;
     float pb = (float)w - (db + off[1]); if (pb < 0.0f) pb += (float)PX_PS_N;
     float s = lfo_sin(a * 0.5f), g = s * s;
-    return rd_frac(buf, PX_PS_N - 1, pa) * g + rd_frac(buf, PX_PS_N - 1, pb) * (1.0f - g);
+    return rd_fracf(buf, PX_PS_N - 1, pa) * g + rd_fracf(buf, PX_PS_N - 1, pb) * (1.0f - g);
 }
 #endif
 #if PX_RUNS
@@ -2764,7 +2343,7 @@ PX_AINL static inline float ps_step(const float *buf, int w, float *pa0, float *
     float pa = (float)w - (da + *po0); if (pa < 0.0f) pa += (float)PX_PS_N;
     float pb = (float)w - (db + *po1); if (pb < 0.0f) pb += (float)PX_PS_N;
     const float s = lfo_sin(a * 0.5f), g = s * s;
-    return rd_frac(buf, PX_PS_N - 1, pa) * g + rd_frac(buf, PX_PS_N - 1, pb) * (1.0f - g);
+    return rd_fracf(buf, PX_PS_N - 1, pa) * g + rd_fracf(buf, PX_PS_N - 1, pb) * (1.0f - g);
 }
 static __attribute__((noinline)) void ps_voice_run(const float *buf, int w, float *ph, float *off, float inc, float W,
                                                    float lvl, float *y, int n, float *xs)
@@ -2793,7 +2372,35 @@ static __attribute__((noinline)) void pitch_run(px_engine *e, int type, float *x
         e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
         return;
     }
-    if (type == PX_PIT_POLYOCT_HQ) {
+    if (type == PX_PIT_POLYOCT_HQ || type == PX_PIT_POG_HQ) {
+        e->erb_pitch.pog_o2 = e->pog.on ? e->pog.o2 : 0.0f;   /* (the bank's idle reset clears it) */
+        if (e->pog.on && (e->pog.tr > 0.0f || e->pog.hx > 0.0f)) {           /* v98 POG OCTAVE HQ's onset path: at a pick, the input's top (over tr_fc) joins the
+                                                          +1 for a few ms, the attack the bank's octave takes the edge off (no delay) */
+            float lp = e->pog.tr_lp, fast = e->pog.tr_fast, slow = e->pog.tr_slow, g = e->pog.tr_g;
+            const float k_ = e->pog.tr_k, ul = e->ps_lvl[1] * (1.0f / 3.02f), tl = e->pog.tr * ul, hl = e->pog.hx * ul;
+            float hlp = e->pog.hx_lp, hlp2 = e->pog.hx_lp2;
+            for (int k = 0; k < n0; ++k) {
+                const float x = xb[k], a = px_abs(x);
+                fast += (a - fast) * 0.05f; slow += (a - slow) * 0.0015f;   /* ~0.5 ms, ~15 ms */
+                if (fast > 2.5f * slow + 1e-4f) g += (1.0f - g) * 0.25f; else g *= 0.9975f;   /* (rises in a few samples, ~9 ms down) */
+                if (g < 1e-6f) g = 0.0f;
+                lp += k_ * (x - lp);
+                const float top = x - lp;              /* the input over tr_fc */
+                float hx = 0.0f;
+                if (hl != 0.0f) {                      /* its octave: |top| (twice its frequencies), high-passed twice (the rectifier's DC
+                                                          and difference tones out) */
+                    const float r = px_abs(bq_run(&e->pog.hx_in, top));   /* (band-limited first: fewer of the rectifier's harmonics fold back) */
+                    hlp += k_ * (r - hlp); const float r1 = r - hlp;
+                    hlp2 += k_ * (r1 - hlp2); hx = bq_run(&e->pog.hx_out, r1 - hlp2) * hl;
+                }
+                xb[k] = (x * e->ps_dry + erb_octaves(e, &e->erb_pitch, x, e->ps_lvl[1], e->ps_lvl[0], e->erb_pitch_range)
+                         + top * g * tl + hx) * strim;
+            }
+            e->pog.hx_lp = hlp; e->pog.hx_lp2 = hlp2;
+            e->pog.tr_lp = lp; e->pog.tr_fast = fast; e->pog.tr_slow = slow; e->pog.tr_g = g;
+            e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
+            return;
+        }
         for (int k = 0; k < n0; ++k) {
             const float x = xb[k];
             xb[k] = (x * e->ps_dry + erb_octaves(e, &e->erb_pitch, x, e->ps_lvl[1], e->ps_lvl[0], e->erb_pitch_range)) * strim;
@@ -2840,20 +2447,21 @@ static __attribute__((noinline)) void gate_run(px_engine *e, int on, float *xb, 
 {
     float env = e->gate_env, g = e->gate_g;
     const float thr = e->gate_thr, rel = e->gate_rel;
-    for (int k = 0; k < n; k++) {
-        float x = xb[k];
-        if (on && e->suppressor.active) x = suppressor_sample(e, x, sg[k], hf[k]);
-        else if (on) {
+    if (on && e->suppressor.active)                   /* v98: the mode chosen once for the block */
+        for (int k = 0; k < n; k++) xb[k] = (suppressor_sample(e, xb[k], sg[k], hf[k]) + ((k & 1) ? 1e-15f : -1e-15f)) * strim;
+    else if (on)
+        for (int k = 0; k < n; k++) {
+            float x = xb[k];
             const float a = px_abs(x);
             env = (a > env) ? a : a + (env - a) * 0.9995f;
             const float tg = (env > thr) ? 1.0f : 0.0f;
             g = (tg > g) ? tg : tg + (g - tg) * rel;
             if (g < 1e-6f) g = 0.0f;                   /* closed: exact zero, never a denormal */
             x *= g;
+            x += (k & 1) ? 1e-15f : -1e-15f;
+            xb[k] = x * strim;
         }
-        x += (k & 1) ? 1e-15f : -1e-15f;
-        xb[k] = x * strim;
-    }
+    else for (int k = 0; k < n; k++) xb[k] = (xb[k] + ((k & 1) ? 1e-15f : -1e-15f)) * strim;
     e->gate_env = env; e->gate_g = g;
     if (n > 0) e->dn = ((n - 1) & 1) ? 1e-15f : -1e-15f;
 }
@@ -2882,7 +2490,12 @@ static __attribute__((noinline)) void comp_run(px_engine *e, int swell, float *x
             float x = xb[k];
             const float a = px_abs(x), c = (a > env) ? att : rel;
             env = a + (env - a) * c;
-            const float y = x * make / (1.0f + ck * env * 4.0f);
+            const float den = 1.0f + ck * env * 4.0f;    /* v98: >= 1: 1 / den without a division (slow on the pedal) */
+            union { float f; uint32_t u; } r0 = { .f = den };
+            r0.u = 0x7EF311C7u - r0.u;
+            float r = r0.f;
+            r *= 2.0f - den * r; r *= 2.0f - den * r; r *= 2.0f - den * r;   /* (three Newton steps: 1e-7) */
+            const float y = x * make * r;
             x = x + (y - x) * mix;
             xb[k] = x * strim;
         }
@@ -2892,159 +2505,7 @@ static __attribute__((noinline)) void comp_run(px_engine *e, int swell, float *x
 }
 #endif
 
-/* ---- v38: the delay and the reverb over a block, each type's branches decided once for the block (on the pedal a taken
- * branch costs about 8 cycles: the per-sample code had 6 to 10 of them). Each call with constants is its own copy of
- * the loop; the operations and their order are the per-sample code's, so the output is the same, bit for bit. */
-PX_AINL static inline void dly_loop(px_engine *e, const float *xb, float *wo, int n, const int T, const int M, const int FL,
-                                    const int Q, const int S)
-{
-    /* v39: in a wet lane its output is heard lg frames late: the taps heard read lg frames less far back, the ones fed
-     * back keep the delay time (the repeats keep their spacing). v40: the line runs at half rate, as the stock delays
-     * (one tick every two samples), so lg is in ticks there */
-    const float lg = e->wl_dlag * 0.5f;
-    for (int k = 0; k < n; k++) {
-        float x = xb[k];
-        if (!e->dly_tick) {                            /* v40: the first sample of a pair: kept, the last output held */
-            e->dly_xa = x; e->dly_tick = 1;
-            wo[k] = e->dly_y1 * e->dly_mix;
-            continue;
-        }
-        x = 0.5f * (e->dly_xa + x);                    /* the tick's input: the pair averaged (a zero at 22.05 kHz) */
-            e->dly_len += (e->dly_tgt - e->dly_len) * 0.0008f;   /* time glides (no click); 0.0004 a sample before */
-            float rd = e->dly_len, d, fsrc;
-            if (M) {
-                e->dly_ph = wrap1(e->dly_ph + e->dly_inc);
-                rd += (e->dly_wow + e->dly_mod) * (1.0f + lfo_sin(e->dly_ph));
-                if (FL) { e->dly_ph2 = wrap1(e->dly_ph2 + e->dly_inc2); rd += e->dly_flut * (1.0f + lfo_sin(e->dly_ph2)); }
-            }
-            if (T == PX_DLY_REVERSE) {
-                int G = (int)e->dly_len;
-                if (e->rev_cnt >= G) { e->rev_cnt = 0; e->rev_start = e->dly_w; }
-                int rp = e->rev_start - 1 - e->rev_cnt; if (rp < 0) rp += PX_DLY_N;
-                float c = (float)e->rev_cnt, wg = c * e->rev_xf, w2 = (float)(G - e->rev_cnt) * e->rev_xf;
-                if (wg > w2) wg = w2;
-                if (wg > 1.0f) wg = 1.0f;
-                d = (float)e->dly_buf[rp] * (1.0f / DL_Q) * wg;
-                e->rev_cnt++;
-                fsrc = d;
-            } else if (T == PX_DLY_SPACE) {
-                float s = 0.0f;
-                if (e->dly_heads & 1) s += dly_tap(e, rd * 0.33333f);
-                if (e->dly_heads & 2) s += dly_tap(e, rd * 0.66667f);
-                if (e->dly_heads & 4) s += dly_tap(e, rd);
-                d = s * e->dly_hn; fsrc = s * e->dly_hf;   /* loop gain stays <= FDBK whatever the heads */
-                if (lg > 0.0f) {
-                    s = 0.0f;
-                    if (e->dly_heads & 1) s += dly_tap(e, rd * 0.33333f - lg);
-                    if (e->dly_heads & 2) s += dly_tap(e, rd * 0.66667f - lg);
-                    if (e->dly_heads & 4) s += dly_tap(e, rd - lg);
-                    d = s * e->dly_hn;
-                }
-            } else if (T == PX_DLY_DUAL) {
-                float a = dly_tap(e, rd), b = dly_tap(e, rd * 0.75f);
-                fsrc = a;
-                if (lg > 0.0f) { a = dly_tap(e, rd - lg); b = dly_tap(e, rd * 0.75f - lg); }
-                d = 0.6f * (a + 0.8f * b);
-            } else {
-                d = dly_tap(e, rd); fsrc = d;
-                if (lg > 0.0f) d = dly_tap(e, rd - lg);
-            }
-            if (Q) {
-                float v = fsrc * e->dly_q;
-                fsrc = (float)(int)(v + (v >= 0.0f ? 0.5f : -0.5f)) / e->dly_q;
-                if (lg > 0.0f) { v = d * e->dly_q; d = (float)(int)(v + (v >= 0.0f ? 0.5f : -0.5f)) / e->dly_q; }
-                else d = fsrc;
-            }
-            float fbk = bq_run(&e->dly_hp, bq_run(&e->dly_lp, fsrc)) * e->dly_fb;
-            if (S) fbk = px_tanh(fbk * e->dly_sat) * e->dly_satn;   /* unity for small signals */
-            float wv = x + fbk, av = px_abs(wv);
-            e->dly_env = av > e->dly_env ? av : e->dly_env * 0.9999f;   /* (0.99995 a sample before) */
-            e->dly_rq = e->dly_env < 2e-4f ? 0.0f : 0.5f;
-            e->dly_buf[e->dly_w] = dl_q(wv, e->dly_rq);
-            if (++e->dly_w >= PX_DLY_N) e->dly_w = 0;
-        {   /* v40: a gentle lift of the top (+1 dB at 5 kHz), for what the pair's average and the interpolation take off */
-            const float dl = 1.15f * d - 0.15f * e->dly_dp;
-            e->dly_dp = d; d = dl;
-        }
-        e->dly_y0 = e->dly_y1; e->dly_y1 = d; e->dly_tick = 0;
-        wo[k] = 0.5f * (e->dly_y0 + d) * e->dly_mix;   /* v39: the wet part only (wo may be xb: x is read first) */
-    }
-}
-static void dly_block(px_engine *e, const float *xb, float *wo, int n, int t)
-{
-    const int m = e->dly_wow > 0.0f || e->dly_mod > 0.0f, fl = e->dly_flut > 0.0f, q = e->dly_q > 0.0f, s = e->dly_sat > 0.0f;
-    switch (t) {                                       /* the combinations each type sets (rc_delay) */
-    case PX_DLY_DIGITAL: if (!m && !fl && !q && !s) { dly_loop(e, xb, wo, n, PX_DLY_DIGITAL, 0, 0, 0, 0); return; } break;
-    case PX_DLY_DUAL:    if (!m && !fl && !q && !s) { dly_loop(e, xb, wo, n, PX_DLY_DUAL, 0, 0, 0, 0); return; } break;
-    case PX_DLY_REVERSE: if (!m && !fl && !q && !s) { dly_loop(e, xb, wo, n, PX_DLY_REVERSE, 0, 0, 0, 0); return; } break;
-    case PX_DLY_ANALOG:  if (m && !fl && !q && s) { dly_loop(e, xb, wo, n, PX_DLY_ANALOG, 1, 0, 0, 1); return; } break;
-    case PX_DLY_MEMORY:  if (m && !fl && !q && s) { dly_loop(e, xb, wo, n, PX_DLY_MEMORY, 1, 0, 0, 1); return; } break;
-    case PX_DLY_TAPE:
-        if (m && !q && s) { if (fl) dly_loop(e, xb, wo, n, PX_DLY_TAPE, 1, 1, 0, 1); else dly_loop(e, xb, wo, n, PX_DLY_TAPE, 1, 0, 0, 1); return; }
-        break;
-    case PX_DLY_SPACE:
-        if (m && !q && s) { if (fl) dly_loop(e, xb, wo, n, PX_DLY_SPACE, 1, 1, 0, 1); else dly_loop(e, xb, wo, n, PX_DLY_SPACE, 1, 0, 0, 1); return; }
-        break;
-    case PX_DLY_LOFI:    if (m && !fl && q && s) { dly_loop(e, xb, wo, n, PX_DLY_LOFI, 1, 0, 1, 1); return; } break;
-    }
-    dly_loop(e, xb, wo, n, t, m, fl, q, s);                /* (anything else: decided per sample, as before) */
-}
-PX_AINL static inline void rv_loop(px_engine *e, const float *xb, float *wo, int n, const int ALG, const int SP, const int SH,
-                                   const int GT)
-{
-    for (int k = 0; k < n; k++) {
-        e->dn = (k & 1) ? 1e-15f : -1e-15f;
-        float x = xb[k];
-            float inr = x * e->rv_in + e->sh_out + e->dn;
-            if (SP) {                            /* spring dispersion: chirpy all-pass chain */
-                float a = e->sp_a;
-                for (int i = 0; i < 6; i++) { float y = -a * inr + e->sp_z[i]; e->sp_z[i] = inr + a * y; inr = y; }
-            }
-            float acc;
-            if (!e->rv_tick) { e->rv_xa = inr; e->rv_tick = 1; acc = e->rv_y1; }
-            else {                                     /* one tick of the tank every 2 samples */
-                float in2 = 0.5f * (e->rv_xa + inr);
-                float y = ALG ? rv_plate(e, in2) : rv_fdn(e, in2), aa = px_abs(y) + px_abs(in2);
-                e->rv_ptr = (e->rv_ptr - 1) & RV_MASK;
-                e->rv_env = aa > e->rv_env ? aa : e->rv_env * 0.9999f;
-                /* the last bits of a tail: fade it out over ~0.5 s, then let the ring empty itself (cut towards zero) */
-                if (e->rv_env < 5e-4f) e->rv_fade *= 0.9997f; else e->rv_fade = 1.0f;
-                e->rv_rq = e->rv_fade < 0.03f ? 0.0f : 0.5f;
-                y = bq_run(&e->rv_hp, y * e->rv_fade * e->rv_out);   /* v40: the low cut at the tank's rate, as the stock */
-                e->rv_y0 = e->rv_y1; e->rv_y1 = y; e->rv_tick = 0;
-                acc = 0.5f * (e->rv_y0 + y);
-            }
-            acc = bq_run(&e->rv_tone, acc);            /* (TONE at the full rate: it also takes the half rate's images down) */
-            if (SH) {                   /* octave-up shifter in the feedback loop */
-                e->sh_buf[e->sh_w] = acc;
-                float s = ps_voice(e->sh_buf, e->sh_w, &e->sh_ph, -1.0f / 1024.0f, 1024.0f);
-                if (++e->sh_w >= PX_PS_N) e->sh_w = 0;
-                e->sh_lp += (s - e->sh_lp) * e->sh_k;
-                e->sh_hp += (e->sh_lp - e->sh_hp) * e->sh_hk;   /* v35: only the upper octave goes round again */
-                e->sh_out = (e->sh_lp - e->sh_hp) * e->rv_shim;
-            } else e->sh_out = 0.0f;
-            if (GT) {
-                float a = px_abs(x);
-                e->rv_genv = a > e->rv_genv ? a : a + (e->rv_genv - a) * 0.999f;
-                if (e->rv_genv > 0.01f) e->rv_hold_n = (int)e->rv_hold;
-                float tg = 0.0f;
-                if (e->rv_hold_n > 0) { e->rv_hold_n--; tg = 1.0f; }
-                e->rv_gg += (tg - e->rv_gg) * (tg > e->rv_gg ? 0.05f : e->rv_gate_rel);
-                if (e->rv_gg < 1e-6f) e->rv_gg = 0.0f;
-                acc *= e->rv_gg;
-            }
-        wo[k] = acc * e->rv_mix * 1.4f;                /* v39: the wet part only; the dry part: x * (1 - 0.4 mix) */
-    }
-}
-static void rv_block(px_engine *e, const float *xb, float *wo, int n)
-{
-    const int alg = e->rv_alg != 0, sp = e->sp_on != 0, sh = e->rv_shim > 0.0f, gt = e->rv_gate != 0;
-    if (!alg && !sp && !sh && !gt) rv_loop(e, xb, wo, n, 0, 0, 0, 0);          /* room, hall, cathedral, ambient */
-    else if (alg && !sp && !sh && !gt) rv_loop(e, xb, wo, n, 1, 0, 0, 0);      /* plate */
-    else if (!alg && sp && !sh && !gt) rv_loop(e, xb, wo, n, 0, 1, 0, 0);      /* spring */
-    else rv_loop(e, xb, wo, n, alg, sp, sh, gt);                                 /* shimmer, gated (and anything else) */
-}
-
+#include "px_dlyrv.h"                          /* v98: the delay and reverb loops over a block */
 /* ---- v39: the wet lanes (px_dsp.h). [lane][buffer][frame]: 2 KB of RAM ---- */
 static float px_wl[2][2][PX_WL_N] PX_LO(px_wl);
 static void wl_clear(px_engine *e)
@@ -3237,6 +2698,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         e->dn = (k & 1) ? 1e-15f : -1e-15f;
         float x = xb[k];
         switch (sblk) {
+#if !PX_RUNS                                           /* (with the runs: gate_run, comp_run) */
         case PX_B_GATE:
             /* ---- gate ---- */
             if (p->on[PX_B_GATE] && e->suppressor.active) x = suppressor_sample(e, x, sg[k], hf[k]);
@@ -3270,6 +2732,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                 }
             }
         break;
+#endif
         case PX_B_PITCH:
             /* ---- pitch ---- */
             if (p->on[PX_B_PITCH]) {
@@ -3293,7 +2756,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                         x = lowest_pitch_run(e, x);
                         break;
                     }
-                    if (pit_t == PX_PIT_POLYOCT_HQ) {
+                    if (pit_t == PX_PIT_POLYOCT_HQ || pit_t == PX_PIT_POG_HQ) {
                         x = x * e->ps_dry + erb_octaves(e, &e->erb_pitch, x, e->ps_lvl[1], e->ps_lvl[0], e->erb_pitch_range);
                         break;
                     }
@@ -3544,7 +3007,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                 switch (mod_t) {
                 case PX_MOD_CHORUS: case PX_MOD_DIMENSION: {
                     float tri = lfo_tri(e->mod_ph), wet;
-                    e->mod_buf[e->mod_w] = x;
+                    e->mod_buf[e->mod_w] = rg_q(x);
                     if (mod_t == PX_MOD_CHORUS) wet = mod_tap(e, e->mod_base + e->mod_sweep * (0.5f + 0.5f * tri));
                     else wet = 0.5f * (mod_tap(e, e->mod_base + e->mod_sweep * tri) + mod_tap(e, e->mod_base - e->mod_sweep * tri));
                     wet = bq_run(&e->mod_lp, wet);
@@ -3554,7 +3017,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                 case PX_MOD_FLANGER: case PX_MOD_VIBRATO: {
                     float d = e->mod_base + e->mod_sweep * (0.5f + 0.5f * (mod_t == PX_MOD_FLANGER ? lfo_tri(e->mod_ph) : l));
                     float wet = mod_tap(e, d);
-                    e->mod_buf[e->mod_w] = x + wet * e->mod_fb;
+                    e->mod_buf[e->mod_w] = rg_q(x + wet * e->mod_fb);
                     if (++e->mod_w >= 2048) e->mod_w = 0;
                     x = (mod_t == PX_MOD_VIBRATO) ? wet : x * (1.0f - 0.5f * e->mod_mix) + wet * 0.5f * e->mod_mix;
                 } break;
@@ -3600,7 +3063,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                     e->rot_h = wrap1(e->rot_h + e->rot_hs / sr);
                     e->rot_d = wrap1(e->rot_d + e->rot_ds / sr);
                     float lo = bq_run(&e->mod_lp, x), hi = x - lo;
-                    e->mod_buf[e->mod_w] = hi;
+                    e->mod_buf[e->mod_w] = rg_q(hi);
                     float hs = lfo_sin(e->rot_h);
                     float horn = mod_tap(e, (0.001f + 0.00044f * e->mod_depth * hs) * sr);
                     if (++e->mod_w >= 2048) e->mod_w = 0;
