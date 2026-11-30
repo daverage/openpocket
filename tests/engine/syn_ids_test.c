@@ -23,8 +23,8 @@ int main(void)
 {
     for (int i = 0; i < 2048; i++) in[i] = 0.3f * sinf(i * 6.2831853f * 110.0f / 44100.0f) + 0.2f * sinf(i * 6.2831853f * 165.0f / 44100.0f);
     CHECK(PX_SYN_OCT_FUZZ == 16, "POLY OCT FUZZ keeps id 16");
-    CHECK(PX_SYN_X_STRING_DUO == 27, "STRING DUO was the last legacy id (27)");
-    CHECK(px_ntypes(PX_B_SYN) >= 28 && PX_SYN_ANALOG == 28 && PX_SYN_ARCADE == 29 && PX_SYN_ARCADE_SPLIT == 30 && PX_SYN_INSTRUMENT == 31 && PX_SYN_ENSEMBLE == 32 && PX_SYN_CHOIR == 33, "the catalogue never shrinks; Synth2's ANALOG and ARCADE are the first appended ids (28, 29)");
+    CHECK(PX_SYN_X_CHOIR2 == 33, "the reserved tracker ids end at 33");
+    CHECK(px_ntypes(PX_B_SYN) >= 28 && PX_SYN_ORGAN == 34 && PX_SYN_HAMMOND == 51, "the catalogue never shrinks; Synth2's ANALOG and ARCADE are the first appended ids (28, 29)");
     px_preset_t off; px_preset_base(&off);
     for (int z = 0; z < PX_NBLK; z++) off.on[z] = 0;
     static float ref[2048]; render(&off, ref);

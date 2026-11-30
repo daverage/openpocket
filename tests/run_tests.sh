@@ -56,7 +56,6 @@ run_summary 1 build/wet_test
 # Synth2: the SYNTH block's ids (tombstones bypassed, POLY OCT FUZZ running)
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/syn_ids_test.c firmware/px_math.c -lm -o build/syn_ids && build/syn_ids
 # The waveform-following synths (engine/px_banksyn.h, BANK ORGAN): bounds, silence, lead pitch, call-size independence.
-# (ANALOG / ARCADE / INSTRUMENT / ENSEMBLE / CHOIR were retired 2026-11-27: tests/engine/synth_test.c and choir_click_test.c no longer run)
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/banksyn_test.c firmware/px_math.c -lm -o build/banksyn_test
 run_summary 1 build/banksyn_test
 # SFX ENHANCE v3: warmth (even harmonics of the low-mid band) and presence (an exciter-style high band), level independent; unity, bounds, no clicks
@@ -100,11 +99,6 @@ $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine -Ifirmware tests/shedsim.c fi
 run_summary 1 build/shedsim
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/poly_range_test.c firmware/px_math.c -lm -o build/poly_range_test
 run_summary 1 build/poly_range_test
-# Felucca's own golden renders for the vendored engines
-CC="$CC" sh third_party/felucca-engines/tests/felucca_ref.sh
-# Synth2: the mono tracker's interface (engine/px_mono.h)
-$CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/mono_test.c firmware/px_math.c -lm -o build/mono_test
-run_summary 1 build/mono_test
 # Synth2 fix pass 1: LOWEST OCTAVE HQ's own gain (x1.4 (+2.9 dB) against the v73 level), the other pitch types untouched
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine -DPX_LOWEST_HQ_GAIN=1.0f tests/engine/lowest_gain_test.c firmware/px_math.c -lm -o build/lgt_ref && $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/lowest_gain_test.c firmware/px_math.c -lm -o build/lgt \
   && python3 -c "

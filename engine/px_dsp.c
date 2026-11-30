@@ -202,14 +202,6 @@ static void bq_highshelf(px_bq *b, float fs, float f, float db)
     bq_set(b, A * (ap + am * c + tsa), -2 * A * (am + ap * c), A * (ap + am * c - tsa),
            ap - am * c + tsa, 2 * (am - ap * c), ap - am * c - tsa);
 }
-#include "px_track.h"                                  /* v49: the note tracker (band bank, salience, note layer) */
-#include "px_mono.h"                                   /* Synth2: the one mono tracker's interface (pitch, onset, release) */
-#include "px_synth_patches.h"                          /* Synth2: ANALOG's patch table */
-static void px_synth_run(px_engine *e, const float *in, float *out, int n);   /* px_synth_adapter.h, included at the end */
-static void px_s2_reset(px_engine *e, int type, const uint8_t *q);
-static void px_s2_set_q(int type, const uint8_t *q);
-static void px_s2_dry(float *g0, float *g1);
-#include "px_resonator_test.h"
 static float tan_pi(float fs, float f) { float w = PI_F * clampf_hz(fs, f) / fs; return sinf(w) / cosf(w); }
 static void bq_hp1(px_bq *b, float fs, float f)          /* first order (RC coupling, like the real circuits) */
 {
@@ -330,11 +322,8 @@ static int px_sfx_to_bst(int t)
     default:                 return -1;
     }
 }
-int px_type_retired(int b, int t)
-{
-    return (b == PX_B_SYN && !px_syn_runs(t)) || (b == PX_B_SFX && (t == PX_SFX_APPLAUSE || t == PX_SFX_CROSS_OSC || t == PX_SFX_SYNTH_HQ || px_sfx_to_bst(t) >= 0)) ||
-           (b == PX_B_COMP && t == PX_CMP_VALVE) || (b == PX_B_PITCH && t == PX_PIT_DROP);
-}
+/* a tombstone is a type id with no name: kept so saved presets keep their numbers, bypassed by the engine, skipped by the UI and MIDI */
+int px_type_retired(int b, int t) { return t < 0 || t >= px_ntypes(b) || px_type_name(b, t)[0] == 0; }   /* (an id beyond the catalogue too) */
 int px_nlive(int b) { int n = 0; for (int t = 0; t < px_ntypes(b); t++) n += !px_type_retired(b, t); return n; }
 int px_live_type(int b, int i)
 {
@@ -577,7 +566,6 @@ int px_param_text(int b, int t, int k, int v, char *buf)
     case PX_B_SFX:
         if (t == PX_SFX_CRUSH && k == 0) { put_int(buf, 16 - (int)(x * 14.0f + 0.5f), 0); return 1; }
         if (t == PX_SFX_CRUSH && k == 1) { put_int(buf, 1 + (int)(x * 39.0f + 0.5f), 0); return 1; }
-        if (t == PX_SFX_CROSS_OSC && k == 0) { static const char *const waves[] = {"SQUARE", "PULSE", "TRI", "SAW", "BRASS", "STRING", "FLUTE"}; put_str(buf, waves[v * 7 / 101]); return 1; }
         if (t == PX_SFX_ACOUSTIC && k == 4) { put_int(buf, (int)((x - 0.5f) * 24.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }   /* LEVEL in dB */
         if (t == PX_SFX_RING && k == 0) { put_int(buf, (int)(20.0f * powf(100.0f, x) + 0.5f), 0); return 1; }
         if (t == PX_SFX_SLICER && k == 2) { buf[0] = 'P'; put_int(buf + 1, 1 + (int)(x * 7.99f), 0); return 1; }
@@ -1005,12 +993,6 @@ static void rc_pitch(px_engine *e)
     }
 }
 
-static void synth_hq_filters(px_bq *first, px_bq *second, float rate)
-{
-    bq_lowpass(first, rate, 150.0f, 0.54f);
-    bq_lowpass(second, rate, 150.0f, 1.31f);
-}
-
 /* v76: the settings a type starts with when it is picked (the pedal's model knob, the editor, MIDI): every setting at the middle, so a mix and a level are never left at 0 from the
  * type before it, except the types where the middle is not the neutral setting (the boosts' unity points, the fuzz, the acoustic pair, the hum filter). The gate block keeps its
  * settings (its third one is the preset level). */
@@ -1028,20 +1010,11 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     case PX_BST_SIGNATURE: d[0] = 60; d[1] = 55; d[2] = 25; d[3] = 30; break;  /* BODY, FOCUS, RICHNESS, PUNCH, LEVEL 0 dB */
     }
     if (blk == PX_B_SFX && type == PX_SFX_ACOUSTIC) d[0] = 60;                 /* DRIVE: breaking up */
-    if (blk == PX_B_SFX && type == PX_SFX_PULSE) { d[0] = 50; d[1] = 50; d[2] = 50; d[3] = 70; }
-    if (blk == PX_B_SFX && type == PX_SFX_CHIP) { d[0] = 45; d[1] = 55; d[2] = 60; d[3] = 75; }
-    if (blk == PX_B_SFX && type == PX_SFX_CROSS) { d[0] = 45; d[1] = 40; d[2] = 55; d[3] = 80; }
-    if (blk == PX_B_SFX && type == PX_SFX_FORMANT) { d[0] = 55; d[1] = 65; d[2] = 45; d[3] = 80; }
-    if (blk == PX_B_SFX && (type == PX_SFX_CROSS_SAW || type == PX_SFX_CROSS_TRI)) { d[0] = 45; d[1] = 40; d[2] = 70; d[3] = 80; }
-    if (blk == PX_B_SFX && type == PX_SFX_CROSS_OSC) { d[0] = 0; d[1] = 45; d[2] = 40; d[3] = 50; d[4] = 80; }
     if (blk == PX_B_SYN) switch (type) {                                       /* the waveform-following synths */
     case PX_SYN_ORGAN: d[0] = 10; d[2] = 25; break;                            /* JAZZ, SUSTAIN low: the picks still shape it */
     case PX_SYN_BS_STRINGS: case PX_SYN_BS_CHOIR:
     case PX_SYN_BS_STRINGS_OCT: case PX_SYN_BS_CHOIR_OCT: d[1] = 35; break;
     case PX_SYN_BS_PIPE: d[0] = 40; d[1] = 30; break;
-    case PX_SYN_BS_BELL: d[3] = 40; break;
-    case PX_SYN_BS_SAW: case PX_SYN_BS_PULSE: case PX_SYN_BS_ANALOG: d[1] = 35; d[3] = 0; break;
-    case PX_SYN_BS_SUBBASS: d[0] = 30; d[1] = 30; d[3] = 0; break;           /* (SUB here is two octaves down) */
     case PX_SYN_SQ_BASS: d[0] = 30; d[1] = 30; d[3] = 30; break;
     case PX_SYN_SQ_BRASS: d[1] = 40; d[3] = 0; break;
     case PX_SYN_SQ_FLUTE: d[0] = 45; d[1] = 20; d[2] = 30; d[3] = 0; break;
@@ -1239,52 +1212,7 @@ static void rc_sfx(px_engine *e)
         e->sfx_mix = f01(q[2]);
         break;
     case PX_SFX_ACOUSTIC: ad_set(&e->ad, sr, q); break;   /* v76: DRIVE, BLEND, PIEZO, TONE, LEVEL */
-    case PX_SFX_PULSE:
-    case PX_SFX_CHIP:
-        bq_lowpass(&e->sfx_f1, sr, 700.0f, 0.7f);
-        e->sfx_c = f01(q[0]); e->sfx_qd = 1.0f - f01(q[1]) * 0.85f;
-        e->sfx_a = onepole_k(sr, 0.002f); e->sfx_b = onepole_k(sr, 0.15f);
-        e->sfx_d = f01(q[2]); e->sfx_mix = f01(q[3]); e->sfx_prev = -1.0f; e->sfx_ff = 1.0f;
-        e->sfx_pat = 0x1ACEB00C; break;
-    case PX_SFX_CROSS:
-        bq_lowpass(&e->sfx_f1, sr, 700.0f, 0.7f);
-        e->sfx_c = f01(q[0]); e->sfx_qd = 1.0f - f01(q[1]) * 0.85f;
-        e->sfx_d = f01(q[2]); e->sfx_mix = f01(q[3]);
-        e->sfx_a = onepole_k(sr, 0.002f); e->sfx_b = onepole_k(sr, 0.15f);
-        e->sfx_prev = -1.0f; e->sfx_ff = 1.0f; break;
-    case PX_SFX_FORMANT:
-        bq_bandpass(&e->sfx_f1, sr, 500.0f, 3.0f);
-        bq_bandpass(&e->sfx_f2, sr, 1500.0f, 3.0f);
-        e->sfx_c = f01(q[0]); e->sfx_qd = f01(q[1]); e->sfx_d = f01(q[2]);
-        e->sfx_mix = f01(q[3]); e->sfx_a = onepole_k(sr, 0.002f); e->sfx_b = onepole_k(sr, 0.15f);
-        e->sfx_prev = -1.0f; e->sfx_ff = 1.0f; break;
-    case PX_SFX_CROSS_SAW: case PX_SFX_CROSS_TRI:
-        bq_lowpass(&e->sfx_f1, sr, 700.0f, 0.7f);
-        e->sfx_c = f01(q[0]); e->sfx_qd = 1.0f - f01(q[1]) * 0.85f;
-        e->sfx_d = f01(q[2]); e->sfx_mix = f01(q[3]);
-        e->sfx_a = onepole_k(sr, 0.002f); e->sfx_b = onepole_k(sr, 0.15f);
-        e->sfx_prev = -1.0f; e->sfx_sync_age = 0.0f; e->sfx_sync_freq = 110.0f; e->sfx_sync_phase = 0.0f; break;
-    case PX_SFX_CROSS_OSC:
-        bq_lowpass(&e->sfx_f1, sr, 700.0f, 0.7f);
-        e->sfx_c = f01(q[1]); e->sfx_qd = 1.0f - f01(q[2]) * 0.85f;
-        e->sfx_d = f01(q[3]); e->sfx_mix = f01(q[4]);
-        e->sfx_a = onepole_k(sr, 0.002f); e->sfx_b = onepole_k(sr, 0.15f);
-        e->sfx_prev = -1.0f; e->sfx_sync_age = 0.0f; e->sfx_sync_freq = 110.0f; e->sfx_sync_phase = 0.0f;
-        e->sfx_sync_inc = (float)((q[0] * 7u) / 101u);
-        bq_bandpass(&e->sfx_f2, sr, 850.0f, 1.4f); break;
-    case PX_SFX_APPLAUSE: break;                       /* retired: bypassed, nothing to set up */
-    case PX_SFX_MAXIMIZER: case PX_SFX_EPBOOST: case PX_SFX_RANGEMASTER: case PX_SFX_ENHANCE: break;   /* v75: moved to the BST block (tombstones here, px_sfx_to_bst) */
     default:                                           /* square synth: square + sub through a swept low-pass */
-#ifdef PX_SFX_SYNTH_HQ_LIVE                            /* SQUARE SYNTH HQ (the band-bank tracker's square): retired 2026-11-28, bypassed;
-                                                          compiled out so the tracker (px_track.h, ~9 KB code, ~3 KB RAM) leaves the image */
-        if (t == PX_SFX_SYNTH_HQ) {
-            if (!e->sfx_track_active) {
-                memset(&e->sfx_track, 0, sizeof e->sfx_track); pxt_reset(e, &pxs_trk, &pxs_lay);
-                bq_reset(&e->sfx_f1); bq_reset(&e->sfx_f2);
-            }
-            synth_hq_filters(&e->sfx_f1, &e->sfx_f2, sr);
-        } else
-#endif
         bq_lowpass(&e->sfx_f1, sr, 700.0f, 0.7f);
         e->sfx_c = f01(q[0]);
         e->sfx_qd = 1.0f - f01(q[1]) * 0.85f;
@@ -1295,7 +1223,6 @@ static void rc_sfx(px_engine *e)
         if (e->sfx_ff == 0.0f) e->sfx_ff = 1.0f;
         break;
     }
-    e->sfx_track_active = t == PX_SFX_SYNTH_HQ;
 }
 
 /* POLY OCT FUZZ's clipper: the Fuzz Face voicing (FUZZ_FACE) with FUZZ 0..1, TONE and LEVEL at noon. The same
@@ -1635,11 +1562,9 @@ static void rc_syn(px_engine *e)
         if (t == PX_SYN_OCT_FUZZ || t == PX_SYN_ORGAN || t == PX_SYN_HAMMOND) { memset(&e->erb_syn, 0, sizeof e->erb_syn); syn_fuzz_reset(e); }
         if (px_syn_bs(t)) bs_reset(e);
         if (t == PX_SYN_ORGAN || t == PX_SYN_HAMMOND) e->org_since = 1 << 20;   /* (the first pick counts) */
-        if (px_syn_mono(t)) px_s2_reset(e, t, q);
         e->syn_type = t;
-    } else if (px_syn_mono(t)) px_s2_set_q(t, q);
+    }
     if (!px_syn_runs(t)) return;                       /* a tombstone: nothing to set up, the block is bypassed */
-    if (px_syn_mono(t)) return;                        /* its state is the adapter's (px_synth_adapter.h) */
     if (px_syn_bs(t)) { bs_setup(e, t, q); return; }
     if (t == PX_SYN_HAMMOND) {                         /* v98: REGISTER, PERC, DRIVE, LESLIE, LEVEL */
         static const float R[4][5] = { {0.9f, 1.0f, 0.0f, 0.0f, 0.0f},      /* JIMMY: 88 8000 000, the percussion does the rest */
@@ -1965,12 +1890,6 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
                 bs_reset(e);
                 bs_setup(e, p->type[b], p->p[b]);
             }
-            if (b == PX_B_SYN && px_syn_mono(p->type[b])) px_s2_reset(e, p->type[b], p->p[b]);
-#ifdef PX_SFX_SYNTH_HQ_LIVE
-            if (b == PX_B_SFX && p->type[b] == PX_SFX_SYNTH_HQ) {
-                memset(&e->sfx_track, 0, sizeof e->sfx_track); pxt_reset(e, &pxs_trk, &pxs_lay);
-            }
-#endif
         }
         e->run.on[b] = on;
     }
@@ -2283,26 +2202,6 @@ static float px_run_y[2][32] PX_LO(px_run_y);          /* a run's output so far:
 #endif
 
 
-/* ---- SYN: synth / instrument, one sample ---- */
-static inline float polyblep(float t, float dt)        /* band-limited step correction (saw / pulse edges) */
-{
-    if (t < dt) { t /= dt; return t + t - t * t - 1.0f; }
-    if (t > 1.0f - dt) { t = (t - 1.0f) / dt; return t * t + t + t + 1.0f; }
-    return 0.0f;
-}
-static inline float syn_saw(float ph, float dt) { return 2.0f * ph - 1.0f - polyblep(ph, dt); }
-
-/* Two stable periods acquire a note. A rolling median rejects isolated bad
- * crossings afterwards. One quarter-rate phase keeps the two subs coherent. */
-
-static inline float synth_hq_pulse(const px_synth_tracking *track, int harmonic, float width)
-{
-    if (track->step <= 0.0f) return 0.0f;
-    float phase = track->phase * (float)harmonic;
-    phase -= (float)(int)phase;
-    const float advance = track->step * (float)harmonic;
-    return syn_saw(phase, advance) - syn_saw(wrap1(phase + width), advance);
-}
 
 /* Clean-input control path. Peak release bridges low fundamentals; the sustain
  * follower and hold prevent rectifier ripple from modulating the audio gain.
@@ -2676,11 +2575,6 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     if (e->g_hp_on) bq_block(&e->g_hp, xb, n);         /* v75: the global input high-pass */
     hum_input(e, xb, n);
     if (e->suppressor.active && p->on[PX_B_GATE]) for (int k = 0; k < n; ++k) suppressor_detect(e, xb[k], &sg[k], &hf[k]);
-    /* Synth2: the mono synth follows the clean guitar, before the gate, the octave and every other effect (docs/research/synth2/SYNTH2-PLAN.md): its
-     * output waits here and replaces the signal where the SYNTH block stands in the order */
-    float sy[PX_MAX_BLOCK];
-    const int syn2 = p->on[PX_B_SYN] && px_syn_mono(syn_t);
-    if (syn2) px_synth_run(e, xb, sy, n);
     if (p->valve_on || e->triode.mix > 0.0f) triode_block(e, xb, n);
     for (int s = 0; s < ns; s++) {
         const int sblk = st[s];
@@ -2736,12 +2630,6 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
             goto faded;
         }
         /* v40.4: the blocks that run over the block pass by pass (above); the others sample by sample, below */
-        if (sblk == PX_B_SYN && px_syn_mono(syn_t)) {
-            float g0, g1; px_s2_dry(&g0, &g1);             /* ARCADE's guitar share: the signal that reaches this block (the blocks before it in the order have worked on it) */
-            const float dg = (g1 - g0) / (float)n;
-            for (int k = 0; k < n; ++k) xb[k] = sy[k] * strim + xb[k] * (g0 + dg * (float)k);   /* (the type's level trim is the synth's: the guitar's own share stays as the MIX sets it) */
-            goto faded;
-        }
         if (sblk == PX_B_SYN && (syn_t == PX_SYN_ORGAN || syn_t == PX_SYN_HAMMOND)) { organ_run(e, xb, n, strim); goto faded; }
         if (sblk == PX_B_SYN && px_syn_bs(syn_t)) { bs_run(e, syn_t, xb, n, strim); goto faded; }
         if (sblk == PX_B_SYN && syn_t == PX_SYN_OCT_FUZZ) {
@@ -2896,130 +2784,6 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                     x *= e->sfx_g;
                 } break;
                 case PX_SFX_ACOUSTIC: x = ad_tick(&e->ad, x); break;
-                case PX_SFX_PULSE: {
-                    float a = px_abs(x); e->sfx_env += (a - e->sfx_env) * (a > e->sfx_env ? e->sfx_a : e->sfx_b);
-                    float b = bq_run(&e->sfx_f1, x);
-                    const float up = e->sfx_env * (0.01f + 0.32f * e->sfx_c);
-                    const float down = e->sfx_env * (0.32f - 0.30f * e->sfx_c);
-                    if (e->sfx_prev <= 0.0f && b > up) { e->sfx_prev = 1.0f; e->sfx_ff = -e->sfx_ff; }
-                    else if (e->sfx_prev > 0.0f && b < -down) e->sfx_prev = -1.0f;
-                    float sig = (e->sfx_prev + e->sfx_ff * e->sfx_d) * e->sfx_env;
-                    float t = e->sfx_env * 24.0f; if (t > 1.0f) t = 1.0f;
-                    float f = 2.0f * PI_F * (180.0f + t * 3200.0f) / sr;
-                    float hp = sig - e->sfx_lo - e->sfx_qd * e->sfx_bp;
-                    e->sfx_bp += f * hp; e->sfx_lo += f * e->sfx_bp;
-                    x = x * (1.0f - e->sfx_mix) + e->sfx_lo * 2.0f * e->sfx_mix;
-                } break;
-                case PX_SFX_CHIP: {
-                    float a = px_abs(x); e->sfx_env += (a - e->sfx_env) * (a > e->sfx_env ? e->sfx_a : e->sfx_b);
-                    float b = bq_run(&e->sfx_f1, x), h = e->sfx_env * 0.1f;
-                    if (e->sfx_prev <= 0.0f && b > h) {
-                        e->sfx_prev = 1.0f; e->sfx_ff = -e->sfx_ff;
-                        uint32_t r = (uint32_t)e->sfx_pat; r ^= r << 13; r ^= r >> 17; r ^= r << 5; e->sfx_pat = (int)r;
-                    } else if (e->sfx_prev > 0.0f && b < -h) e->sfx_prev = -1.0f;
-                    const float noise = (e->sfx_pat & 1) ? 1.0f : -1.0f;
-                    float sig = (e->sfx_prev * (1.0f - e->sfx_c) + noise * e->sfx_c + e->sfx_ff * e->sfx_d * (1.0f - e->sfx_c)) * e->sfx_env;
-                    float t = e->sfx_env * 24.0f; if (t > 1.0f) t = 1.0f;
-                    float f = 2.0f * PI_F * (180.0f + t * 3200.0f) / sr;
-                    float hp = sig - e->sfx_lo - e->sfx_qd * e->sfx_bp;
-                    e->sfx_bp += f * hp; e->sfx_lo += f * e->sfx_bp;
-                    x = x * (1.0f - e->sfx_mix) + e->sfx_lo * 2.0f * e->sfx_mix;
-                } break;
-                case PX_SFX_CROSS: {
-                    const float a = px_abs(x);
-                    e->sfx_env += (a - e->sfx_env) * (a > e->sfx_env ? e->sfx_a : e->sfx_b);
-                    const float b = bq_run(&e->sfx_f1, x), h = e->sfx_env * 0.1f;
-                    if (e->sfx_prev <= 0.0f && b > h) { e->sfx_prev = 1.0f; e->sfx_ff = -e->sfx_ff; }
-                    else if (e->sfx_prev > 0.0f && b < -h) e->sfx_prev = -1.0f;
-                    const float sig = (e->sfx_prev + e->sfx_ff * e->sfx_d) * e->sfx_env;
-                    const float env = e->sfx_env > 1.0f ? 1.0f : e->sfx_env;
-                    const float cutoff = 180.0f + 6200.0f * e->sfx_c + 7000.0f * env;
-                    /* The two-integrator update is stable for f² + 2*damping*f < 4.
-                     * Keep headroom at full damping when the envelope drives cutoff high. */
-                    const float step = 2.0f * PI_F * cutoff / sr;
-                    const float f = step < 1.2f ? step : 1.2f;
-                    const float hp = sig - e->sfx_lo - e->sfx_qd * e->sfx_bp;
-                    e->sfx_bp += f * hp; e->sfx_lo += f * e->sfx_bp;
-                    x = x * (1.0f - e->sfx_mix) + e->sfx_lo * 2.0f * e->sfx_mix;
-                } break;
-                case PX_SFX_FORMANT: {
-                    const float a = px_abs(x);
-                    e->sfx_env += (a - e->sfx_env) * (a > e->sfx_env ? e->sfx_a : e->sfx_b);
-                    const float b = x, h = e->sfx_env * 0.1f;
-                    if (e->sfx_prev <= 0.0f && b > h) { e->sfx_prev = 1.0f; e->sfx_ff = -e->sfx_ff; }
-                    else if (e->sfx_prev > 0.0f && b < -h) e->sfx_prev = -1.0f;
-                    const float sig = (e->sfx_prev + e->sfx_ff * e->sfx_d) * e->sfx_env;
-                    const float open = e->sfx_c * 0.7f * e->sfx_env;
-                    bq_bandpass(&e->sfx_f1, sr, 300.0f + 900.0f * e->sfx_c + 1200.0f * open, 1.2f + 7.0f * e->sfx_qd);
-                    bq_bandpass(&e->sfx_f2, sr, 800.0f + 2300.0f * e->sfx_c + 2200.0f * open, 1.2f + 7.0f * e->sfx_qd);
-                    const float formed = bq_run(&e->sfx_f1, sig) + bq_run(&e->sfx_f2, sig) * 0.7f;
-                    x = x * (1.0f - e->sfx_mix) + formed * e->sfx_mix;
-                } break;
-                case PX_SFX_CROSS_SAW: case PX_SFX_CROSS_TRI: {
-                    const float a = px_abs(x);
-                    e->sfx_env += (a - e->sfx_env) * (a > e->sfx_env ? e->sfx_a : e->sfx_b);
-                    const float b = bq_run(&e->sfx_f1, x), h = e->sfx_env * 0.1f;
-                    e->sfx_sync_age += 1.0f / sr;
-                    if (e->sfx_prev <= 0.0f && b > h) {
-                        e->sfx_prev = 1.0f;
-                        if (e->sfx_sync_age > 1.0f / 1400.0f && e->sfx_sync_age < 1.0f / 45.0f)
-                            e->sfx_sync_freq = 1.0f / e->sfx_sync_age;
-                        e->sfx_sync_age = 0.0f; e->sfx_sync_phase = 0.0f;
-                    } else if (e->sfx_prev > 0.0f && b < -h) e->sfx_prev = -1.0f;
-                    e->sfx_sync_phase += e->sfx_sync_freq / sr;
-                    if (e->sfx_sync_phase >= 1.0f) e->sfx_sync_phase -= (int)e->sfx_sync_phase;
-                    const float phase = e->sfx_sync_phase;
-                    const float wave = sfx_t == PX_SFX_CROSS_SAW ? 2.0f * phase - 1.0f : 1.0f - 4.0f * px_abs(phase - 0.5f);
-                    const float sig = wave * e->sfx_env;
-                    const float cutoff = 180.0f + 6200.0f * e->sfx_c + 7000.0f * e->sfx_env;
-                    const float step = 2.0f * PI_F * cutoff / sr;
-                    const float f = step < 1.2f ? step : 1.2f;
-                    const float hp = sig - e->sfx_lo - e->sfx_qd * e->sfx_bp;
-                    e->sfx_bp += f * hp; e->sfx_lo += f * e->sfx_bp;
-                    x = x * (1.0f - e->sfx_mix) + e->sfx_lo * e->sfx_d * 2.0f * e->sfx_mix;
-                } break;
-                case PX_SFX_CROSS_OSC: {
-                    const float a = px_abs(x);
-                    e->sfx_env += (a - e->sfx_env) * (a > e->sfx_env ? e->sfx_a : e->sfx_b);
-                    const float b = bq_run(&e->sfx_f1, x), h = e->sfx_env * 0.1f;
-                    e->sfx_sync_age += 1.0f / sr;
-                    const int wave = (int)e->sfx_sync_inc;
-                    const float pulse_start = -0.30f * e->sfx_env;
-                    const float pulse_end = 0.50f * e->sfx_env;
-                    const int rising = e->sfx_prev <= 0.0f && b > (wave == 1 ? pulse_start : h);
-                    if (rising) {
-                        e->sfx_prev = 1.0f;
-                        const float period = e->sfx_sync_age;
-                        if (period > 1.0f / 1400.0f && period < 1.0f / 45.0f) {
-                            const float measured = 1.0f / period;
-                            if (measured > e->sfx_sync_freq * 0.5f && measured < e->sfx_sync_freq * 2.0f)
-                                e->sfx_sync_freq += (measured - e->sfx_sync_freq) * 0.22f;
-                        }
-                        e->sfx_sync_age = 0.0f; e->sfx_sync_phase = 0.0f;
-                        if (e->sfx_sync_inc < 0.5f) e->sfx_ff = -e->sfx_ff;
-                    } else if (e->sfx_prev > 0.0f && b < (wave == 1 ? pulse_end : -h)) e->sfx_prev = -1.0f;
-                    float wave_sample;
-                    if (wave == 0) wave_sample = e->sfx_prev;
-                    else if (wave == 1) wave_sample = e->sfx_prev;
-                    else {
-                        e->sfx_sync_phase += e->sfx_sync_freq / sr;
-                        if (e->sfx_sync_phase >= 1.0f) e->sfx_sync_phase -= (int)e->sfx_sync_phase;
-                        wave_sample = wave == 2 ? 1.0f - 4.0f * px_abs(e->sfx_sync_phase - 0.5f) : 2.0f * e->sfx_sync_phase - 1.0f;
-                    }
-                    float sig = (wave_sample + e->sfx_ff * e->sfx_d) * e->sfx_env;
-                    if (wave == 4) sig = px_tanh(sig * 3.5f) * 1.3f;
-                    else if (wave == 5) sig = x * e->sfx_env * 1.8f;
-                    else if (wave == 6) sig = px_tanh(sig * 0.75f) * 1.3f;
-                    const float cutoff = 180.0f + 6200.0f * e->sfx_c + 7000.0f * e->sfx_env;
-                    const float f = 2.0f * PI_F * cutoff / sr;
-                    const float hp = sig - e->sfx_lo - e->sfx_qd * e->sfx_bp;
-                    e->sfx_bp += f * hp; e->sfx_lo += f * e->sfx_bp;
-                    float shaped = e->sfx_lo * 2.0f;
-                    if (wave == 4) shaped += bq_run(&e->sfx_f2, sig) * 2.0f;
-                    else if (wave == 5) shaped = bq_run(&e->sfx_f2, sig) * 4.0f;
-                    else if (wave == 6) shaped = bq_run(&e->sfx_f2, sig) * 2.5f;
-                    x = x * (1.0f - e->sfx_mix) + shaped * e->sfx_mix;
-                } break;
                 case PX_SFX_LOFI: {
                     float y = bq_run(&e->sfx_f2, bq_run(&e->sfx_f1, x));
                     y = px_tanh(y * e->sfx_c) * (1.5f / (1.0f + e->sfx_c * 0.2f));
@@ -3029,18 +2793,6 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                     float a = px_abs(x);
                     e->sfx_env += (a - e->sfx_env) * (a > e->sfx_env ? e->sfx_a : e->sfx_b);
                     float b = bq_run(&e->sfx_f1, x), s;
-#ifdef PX_SFX_SYNTH_HQ_LIVE
-                    if (sfx_t == PX_SFX_SYNTH_HQ) {
-                        b = bq_run(&e->sfx_f2, b);
-                        const int on = e->sfx_env > (e->sfx_track.gate ? 0.001f : 0.002f);
-                        (void)on;                      /* v49: the shared tracker's note (its own instance: SFX and SYN can both play) */
-                        pxt_layer_run(&pxs_lay, &pxs_trk, x, pxt_run(e, &pxs_trk, x));
-                        pxt_drive(&e->sfx_track, &pxs_lay, sr);
-                        const float sq = synth_hq_pulse(&e->sfx_track, 4, 0.5f);
-                        const float sub = synth_hq_pulse(&e->sfx_track, 2, 0.5f);
-                        s = (sq + sub * e->sfx_d) * e->sfx_env;
-                    } else
-#endif
                     {
                         const float h = e->sfx_env * 0.1f;
                         if (e->sfx_prev <= 0.0f && b > h) {
@@ -3183,5 +2935,3 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     }
 }
 void px_engine_process(px_engine *e, const float *in, float *out, int n) { px_engine_part(e, in, out, n, PX_PART_ALL); }
-#include "px_synth_adapter.h"                           /* Synth2: Felucca ANALOG and LOFI through the mono tracker (last: its names are Felucca's) */
-static void px_s2_set_q(int type, const uint8_t *q) { px_s2_set(&px_s2_st, type, q); }

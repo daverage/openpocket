@@ -47,12 +47,17 @@ enum { PX_PIT_OCTAVER, PX_PIT_WHAMMY, PX_PIT_HARMONY, PX_PIT_DETUNE, PX_PIT_POLY
        PX_PIT_DROP,                                     /* retired Drop Tune ID, kept for saved presets */
        PX_PIT_POG_HQ,                                   /* v98: POG OCTAVE HQ, POLY OCTAVE HQ's bank with a POG-inspired CHARACTER (docs/research/POG-OCTAVE.md) */
        PX_PIT_COUNT };
+/* Type ids are stored in presets, so they are never renumbered or reused. A RESERVED id belongs to a removed effect (v99: its code is
+ * gone): its name is "" (px_type_retired), the engine bypasses it, the UI and MIDI skip it, and a saved preset keeps its stored
+ * settings until the user picks a new type. New types are appended before the _COUNT. */
 enum { PX_SFX_AUTOWAH, PX_SFX_LFOWAH, PX_SFX_RING, PX_SFX_CRUSH, PX_SFX_SLICER, PX_SFX_LOFI, PX_SFX_SYNTH,
-       PX_SFX_SYNTH_HQ, PX_SFX_APPLAUSE, PX_SFX_ENHANCE, PX_SFX_RANGEMASTER, PX_SFX_EPBOOST, PX_SFX_MAXIMIZER, PX_SFX_ACOUSTIC, PX_SFX_PULSE, PX_SFX_CHIP, PX_SFX_CROSS, PX_SFX_FORMANT, PX_SFX_CROSS_SAW, PX_SFX_CROSS_TRI, PX_SFX_CROSS_OSC, PX_SFX_COUNT };
-/* SYNTH block type ids. Synth2 (docs/research/synth2/SYNTH2-PLAN.md): the ids below are the catalogue of every firmware up to v73 and are never
- * renumbered or reused. Only POLY OCT FUZZ keeps running; every other legacy id is a TOMBSTONE: the block is bypassed, the
- * stored type and its five settings are kept as they are (px_block_canonical changes nothing) until the user picks a new
- * type, and the UI skips it (px_type_name is ""). New Synth2 types are appended after PX_SYN_STRING_DUO. */
+       PX_SFX_SYNTH_HQ,                                /* reserved (SQUARE SYNTH HQ) */
+       PX_SFX_APPLAUSE,                                /* reserved */
+       PX_SFX_ENHANCE, PX_SFX_RANGEMASTER, PX_SFX_EPBOOST, PX_SFX_MAXIMIZER,   /* reserved: v75 moved them to the BST block (px_preset_canonical) */
+       PX_SFX_ACOUSTIC,
+       PX_SFX_PULSE, PX_SFX_CHIP, PX_SFX_CROSS, PX_SFX_FORMANT, PX_SFX_CROSS_SAW, PX_SFX_CROSS_TRI, PX_SFX_CROSS_OSC,   /* reserved */
+       PX_SFX_COUNT };
+/* SYNTH block type ids: 0..15 and 17..33 are the reserved catalogue of the removed tracker synths (v29..v97) */
 enum { PX_SYN_X_ORGAN, PX_SYN_X_CHURCH, PX_SYN_X_STRINGS, PX_SYN_X_CHOIR, PX_SYN_X_MONO, PX_SYN_X_PWM,
        PX_SYN_X_12STR, PX_SYN_X_ACOUSTIC, PX_SYN_X_SITAR, PX_SYN_X_BARI, PX_SYN_X_BRASS, PX_SYN_X_STRINGS_HQ,
        PX_SYN_X_CHOIR_HQ, PX_SYN_X_ORGAN_HQ, PX_SYN_X_CHURCH_HQ, PX_SYN_X_BASS_HQ,
@@ -60,31 +65,21 @@ enum { PX_SYN_X_ORGAN, PX_SYN_X_CHURCH, PX_SYN_X_STRINGS, PX_SYN_X_CHOIR, PX_SYN
        PX_SYN_X_TRUMPET, PX_SYN_X_CELLO, PX_SYN_X_CELLO_SECTION, PX_SYN_X_STRING_MACHINE,
        PX_SYN_X_PULSE_POLY, PX_SYN_X_SAW_POLY, PX_SYN_X_ARCADE_POLY, PX_SYN_X_FM_POLY,
        PX_SYN_X_STRING_ENS, PX_SYN_X_BRASS_ENS, PX_SYN_X_STRING_DUO,
-       PX_SYN_ANALOG,                                  /* Synth2: Felucca ANALOG, one note followed from the guitar (engine/px_synth_adapter.h) */
-       PX_SYN_ARCADE,                                  /* Synth2: Felucca LOFI (chip sounds), the same way */
-       PX_SYN_ARCADE_SPLIT,                            /* Synth2: ARCADE with one patch for the lower notes and one for the upper */
-       PX_SYN_INSTRUMENT,                                /* Synth2: strings, pad, brass (Felucca ANALOG patches), one note from the guitar: docs/research/synth2/SYNTH2-INSTRUMENT.md */
-       PX_SYN_ENSEMBLE,                                /* Synth2: the INSTRUMENT patches played by a stack of voices (intervals, detune) from the one tracked note: docs/research/synth2/SYNTH2-ENSEMBLE-VOICES.md */
-       PX_SYN_CHOIR,                                   /* Synth2: the original FM-1 synth's VOICE (formant) engine, sung vowels, a stack of singers: docs/research/synth2/SYNTH2-VOICE-CHOIR.md */
-       PX_SYN_ORGAN,                                   /* drawbar organ on POLY OCTAVE HQ's filter bank, polyphonic, no pitch tracking (tests/experiments/organ_bank) */
-       /* waveform-following synths, nothing estimates a note (engine/px_banksyn.h): pads on the bank, leads from its lowest band, Square's crossings */
-       PX_SYN_BS_STRINGS, PX_SYN_BS_CHOIR, PX_SYN_BS_BRASS, PX_SYN_BS_PIPE, PX_SYN_BS_TWELVE, PX_SYN_BS_BELL,
-       PX_SYN_BS_SAW, PX_SYN_BS_PULSE, PX_SYN_BS_SUBBASS, PX_SYN_BS_ANALOG,
+       PX_SYN_X_ANALOG, PX_SYN_X_ARCADE, PX_SYN_X_ARCADE_SPLIT, PX_SYN_X_INSTRUMENT, PX_SYN_X_ENSEMBLE, PX_SYN_X_CHOIR2,
+       PX_SYN_ORGAN,                                   /* BANK ORGAN: drawbars on POLY OCTAVE HQ's filter bank, polyphonic */
+       /* waveform-following synths, nothing estimates a note (engine/px_banksyn.h) */
+       PX_SYN_BS_STRINGS, PX_SYN_BS_CHOIR, PX_SYN_BS_BRASS, PX_SYN_BS_PIPE,
+       PX_SYN_X_BS_TWELVE, PX_SYN_X_BS_BELL, PX_SYN_X_BS_SAW, PX_SYN_X_BS_PULSE, PX_SYN_X_BS_SUBBASS, PX_SYN_X_BS_ANALOG,   /* reserved */
        PX_SYN_SQ_BRASS, PX_SYN_SQ_BASS, PX_SYN_SQ_FLUTE,
        PX_SYN_BS_STRINGS_OCT, PX_SYN_BS_CHOIR_OCT,
-       PX_SYN_BS_ARCADE,
-       PX_SYN_HAMMOND,                                 /* v98: BANK ORGAN's drawbars as a tonewheel organ: key click, percussion, valve drive, its own Leslie */                               /* v98: ARCADE back, as a polyphonic chip voice on the bank (engine/px_banksyn.h; the tracked one stays a tombstone) */
+       PX_SYN_BS_ARCADE,                               /* v98 ARCADE: a polyphonic chip voice on the bank */
+       PX_SYN_HAMMOND,                                 /* v98: BANK ORGAN's drawbars as a tonewheel organ: key click, percussion, valve drive, its own Leslie */
        PX_SYN_COUNT };
-/* does this SYNTH type run? (1: a live type; 0: a tombstone, or an id beyond the catalogue: both are bypassed) */
-/* The mono-tracker types (ANALOG, ARCADE, ARCADE SPLIT, INSTRUMENT, ENSEMBLE, CHOIR) were retired after the owner's
- * listening (2026-11-27: tracking problems on a standard guitar): tombstones, replaced by the waveform-following types. */
-/* 2026-11-28: 12-STRING, BELL PAD and the bank leads (SAW, PULSE, SUB BASS, ANALOG LEAD) retired too: the leads lagged on
- * note changes (62-67 % on the note through the pedal), the SQ voices do that job */
+/* does this SYNTH type run? (1: a live type; 0: reserved, or an id beyond the catalogue: both are bypassed) */
 static inline int px_syn_runs(int t)
 {
-    return t == PX_SYN_OCT_FUZZ || (t >= PX_SYN_ORGAN && t < PX_SYN_COUNT && !(t >= PX_SYN_BS_TWELVE && t <= PX_SYN_BS_ANALOG));
+    return t == PX_SYN_OCT_FUZZ || (t >= PX_SYN_ORGAN && t < PX_SYN_COUNT && !(t >= PX_SYN_X_BS_TWELVE && t <= PX_SYN_X_BS_ANALOG));
 }
-static inline int px_syn_mono(int t) { (void)t; return 0; }   /* the types played by the mono tracker and Felucca: none now */   /* the types played by the mono tracker and Felucca */
 int         px_type_retired(int blk, int type);        /* 1: a tombstone (the UI skips it, the engine bypasses it) */
 int         px_nlive(int blk);                         /* the types that are not tombstones (MIDI's model slices count only these) */
 int         px_live_type(int blk, int i);              /* the i-th live type's id (0..px_nlive-1) */
@@ -166,15 +161,15 @@ typedef struct {
 typedef struct { float r, i; } px_erb_complex;
 #define BS_CHORUS_N 1024
 typedef struct {                                      /* the waveform-following synths' state (engine/px_banksyn.h) */
-    uint8_t family, wave, formant; int8_t oct;
-    float w[8], lvl, tone_hz, att, rel, chorus, k0, k1, k2, k3, decay, cut, damp, envamt, sub;
-    float fast, slow, peak, hit, agc, env, gate, bell, lp, lo, bp;
-    int since, sel;
-    float pr, pi, hz_raw, hz, level, ph, ph2, subff, lfo;
+    uint8_t family, wave, formant;
+    float w[8], lvl, tone_hz, att, rel, chorus, cut, damp, envamt, sub;
+    float fast, slow, peak, hit, agc, env, lp, lo, bp;
+    int since;
+    float subff, lfo;
     float sqprev, sqff, tri, tagc, nlp; uint32_t noise;
     px_bq cf[9]; float cfg[9];                         /* v98 CHOIR: three sections x three formants, at the bank's rate */
     float wa[8], wb[8], arp, crush_hz, crush_q, hph, hold;   /* v98 ARCADE */
-    px_bq sqlp, fm[3]; float fmg[3];
+    px_bq sqlp;
     float cbuf[BS_CHORUS_N], cph[3]; unsigned cw;
 } px_bsyn;
 typedef struct {                                      /* POLY SHIFTER on POLY OCTAVE HQ's bank (engine/px_banksyn.h): each band's phase step x ratio */
@@ -204,10 +199,6 @@ typedef struct {
     unsigned pos, pos2;
     unsigned idle;                                     /* v49: samples with every voice at zero (the bank rests) */
 } px_erb_octave;
-typedef struct {
-    float previous, peak, elapsed, period[2], step, target, phase;
-    int armed, gate, crossed;
-} px_synth_tracking;
 
 #define PX_PS_N 2048                   /* pitch shifter buffer (46 ms) */
 #define PX_DLY_N 45056                 /* v40: 2.04 s of delay at half rate (22.05 kHz, 16-bit: 88 KB), as the stock */
@@ -270,8 +261,6 @@ typedef struct px_engine_s {
     float sfx_a, sfx_b, sfx_c, sfx_d, sfx_mix, sfx_qd, sfx_sync_phase, sfx_sync_inc, sfx_sync_freq, sfx_sync_age;
     int   sfx_pat, crush_n, crush_k; float crush_v, crush_q;
     px_bq sfx_f1, sfx_f2;
-    px_synth_tracking sfx_track;
-    int sfx_track_active;
     uint8_t ord[PX_NBLK];
     /* SYNTH block: POLY OCT FUZZ (the only type that runs; Synth2 types are added here) */
     px_bbe bbe;                                        /* SFX MAXIMIZER: three bands, two delay lines (about 1 KB) */

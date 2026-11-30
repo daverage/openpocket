@@ -80,7 +80,6 @@ static int setting(int b, int t, int k, int param)
     if (b == PX_B_BST && t == PX_BST_VOXWAH && k == 2) return 0;           /* LEVEL 0 = the guitar's loudness */
     if (b == PX_B_BST && t == PX_BST_RANGEMASTER && k == 0) return 50;     /* VOLUME 50 = unity */
     if (b == PX_B_BST && t == PX_BST_ENHANCE && k == 1) return 0;          /* LOUDER 0 */
-    if (b == PX_B_SYN && (t == PX_SYN_ARCADE || t == PX_SYN_ARCADE_SPLIT) && k == 4) return 100;   /* MIX 100: the synth alone (the guitar's share is not trimmed) */
     return param;
 }
 int main(int argc, char **argv)

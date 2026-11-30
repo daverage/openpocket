@@ -4,6 +4,4 @@ Finished research harnesses and prototypes. Nothing here is run by `make test` a
 
 | folder | what | write-up |
 |---|---|---|
-| `fasttrack/` | FastTrack host harness for the note tracker (branch `synth3-fasttrack`) | `docs/archive/fasttrack/` |
-| `polytrack/` | polyphonic tracking experiments (`cache/`, `cache_final/` are git-ignored data) | `docs/archive/polytrack/` |
 | `enhance/` | ENHANCE offline prototype and simulator measurements | `docs/archive/enhance/` |

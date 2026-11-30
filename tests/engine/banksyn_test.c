@@ -91,7 +91,7 @@ int main(void)
     for (unsigned l = 0; l < sizeof LEADS / sizeof *LEADS; l++) for (unsigned j = 0; j < 6; j++) {
         const int t = LEADS[l]; uint8_t q[5]; px_type_defaults(PX_B_SYN, t, q); q[3] = 0;   /* SUB off: the note itself */
         pluck(NOTES[j]); render(t, q, 64);
-        const float want = NOTES[j] * (t == PX_SYN_BS_SUBBASS ? 0.5f : 1.0f), got = pitch(2646, 4096);
+        const float want = NOTES[j], got = pitch(2646, 4096);
         const float c = 1200.0f * log2f(got / want);
         if (!(want < 50.0f)) CHECK(fabsf(c) < 20.0f, "%s plays %.1f Hz as %.1f Hz (%+.0f cents)", px_type_name(PX_B_SYN, t), want, got, c);
     }
