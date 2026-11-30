@@ -78,7 +78,7 @@ enum { PX_SYN_X_ORGAN, PX_SYN_X_CHURCH, PX_SYN_X_STRINGS, PX_SYN_X_CHOIR, PX_SYN
        PX_SYN_SQ_BRASS, PX_SYN_SQ_BASS, PX_SYN_SQ_FLUTE,
        PX_SYN_BS_STRINGS_OCT, PX_SYN_BS_CHOIR_OCT,
        PX_SYN_BS_ARCADE,                               /* v98 ARCADE: a polyphonic chip voice on the bank */
-       PX_SYN_HAMMOND,                                 /* v98: BANK ORGAN's drawbars as a tonewheel organ: key click, percussion, valve drive, its own Leslie */
+       PX_SYN_HAMMOND,                                 /* v98: BANK ORGAN's drawbars as a tonewheel organ: percussion, valve drive, its own Leslie */
        PX_SYN_SQUARE,                                  /* v99: SQUARE SYNTH, moved from SPECIAL FX (the same sound) */
        PX_SYN_COUNT };
 /* does this SYNTH type run? (1: a live type; 0: reserved, or an id beyond the catalogue: both are bypassed) */
@@ -284,8 +284,8 @@ typedef struct px_engine_s {
     } ofz;
     float syn_out, syn_lp, syn_lpk; int syn_type;      /* SYNTH: effect level, tone low-pass; the type last set up */
     px_bsyn bs;                                        /* the waveform-following synths (px_banksyn.h) */
-    float ham_drive, ham_mk, ham_click, ham_clp, ham_h, ham_d, ham_hs, ham_ds, ham_ht, ham_dt, ham_buf[512]; uint32_t ham_noise; int ham_w, ham_on, ham_les; px_bq ham_x;   /* v98 HAMMOND */
-    float org_bar[5], org_perc_lvl, org_sus, org_fast, org_slow, org_agc, org_gate, org_swell, org_swk, org_perc; int org_since;   /* ORGAN */
+    float ham_drive, ham_mk, ham_h, ham_d, ham_hs, ham_ds, ham_ht, ham_dt, ham_buf[512]; int ham_w, ham_on, ham_les; px_bq ham_x;   /* v98 HAMMOND (v99: no key click) */
+    float org_bar[5], org_perc_lvl, org_sus, org_fast, org_slow, org_agc, org_gate, org_swell, org_swk, org_perc, org_pk; int org_since, org_arm;   /* ORGAN (org_pk, org_arm: v99 pick detector) */
     /* eq */
     px_bq eq[5]; int eq_n;
     float hum_s1[6], hum_s2[6], hum_c[6]; int hum_n, hum_hz, hum_vote;   /* v75 HUM FILTER: the mains detector (six resonators: the 1st..3rd harmonics of 50 and of 60 Hz, half-second windows), the mains it chose, its pending vote */

@@ -1,6 +1,6 @@
-/* The factory bank (v75: 52 presets, engine/px_dsp.c FACT):
+/* The factory bank (v75: 52 slots, engine/px_dsp.c FACT; v99: 26 factory presets, slots 27..52 blank user slots):
  *  - every slot has a name (letters, digits and a few signs, at most 13), the names are different, the order is a permutation, every setting 0..100
- *  - no retired type anywhere, every type is a live one; a preset's blocks that are on are the ones it names (INIT: only the gate)
+ *  - no retired type anywhere, every type is a live one; a preset's blocks that are on are the ones it names (INIT NN: only the gate)
  *  - every preset plays as loud as the guitar alone (BS.1770 over the five bundled loops, tools/research/preset_levels.c): the mean within 0.5 dB, and the loudest peak under -3 dBFS
  *  - px_preset_canonical changes none of them (a factory preset is already clean) */
 #define main level_audit_main                          /* (its loudness helpers) */
@@ -37,7 +37,11 @@ int main(void)
         }
         q = p; px_preset_canonical(&q);
         CHECK(!memcmp(&p, &q, sizeof p), "slot %d (%s): px_preset_canonical changes a factory preset", i + 1, p.name);
-        if (i == 51) { int n = 0; for (int b = 0; b < PX_NBLK; b++) n += p.on[b]; CHECK(n == 1 && p.on[PX_B_GATE] && p.patch_volume == 50, "INIT: only the gate, LEVEL 0 dB"); }
+        if (i >= 26) {                                 /* v99: a user slot, blank */
+            int n = 0; for (int b = 0; b < PX_NBLK; b++) n += p.on[b];
+            char want[14]; snprintf(want, sizeof want, "INIT %02d", i + 1);
+            CHECK(n == 1 && p.on[PX_B_GATE] && p.patch_volume == 50 && !strcmp(p.name, want), "slot %d: a blank user slot (%s): only the gate, LEVEL 0 dB", i + 1, p.name);
+        } else CHECK(strncmp(p.name, "INIT", 4), "slot %d: a factory preset, not blank", i + 1);
         double mean = 0, pk = 0;
         for (int l = 0; l < 5; l++) {
             render(&p, in[l], out, len[l], &dummy);

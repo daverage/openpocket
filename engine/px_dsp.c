@@ -651,81 +651,57 @@ static void setname(px_preset_t *p, const char *s)
     for (; s[i] && i < (int)sizeof(p->name) - 1; i++) p->name[i] = s[i];
     p->name[i] = 0;
 }
-enum { NPRESETS = 52 };
+enum { NPRESETS = 52, NFACTORY = 26 };   /* v99: slots 27..52 are user slots, blank */
 int px_preset_count(void) { return NPRESETS; }
 void px_preset_base(px_preset_t *p) { base_preset(p); }
-/* Factory presets (v75: a new bank of 52, in six groups; tools/research/preset_levels.c matches their loudness). Each is the blank base (the gate on, everything else off)
+/* Factory presets (v75: a bank in groups; tools/research/preset_levels.c matches their loudness). v99: 26 factory presets, one or two per common use
+ * of each effect, and 26 user slots (27..52), blank (INIT NN: the gate only) until the player saves there. Each is the blank base (the gate on, everything else off)
  * with up to six blocks switched on; lvl is its PRESET LEVEL (the gate block's 3rd setting, 50 = 0 dB, 0.3 dB a step; 0 here means 50) as calibrated, so that every sound
  * plays as loud as the guitar alone at noon (the mean over the five bundled loops):
- *   01..10 clean and boost (RANGEMASTER, EP BOOST, MAXIMIZER, the parked FIXED WAH, ENHANCE)   11..18 pitch (the octaves, WHAMMY, HARMONIZER, DETUNE, POLY SHIFTER)
- *   19..30 synths   31..43 modulation, drive and fuzz (v99: delays and reverbs removed)   44..51 special effects, SLOW SWELL and the hum filter   52 INIT: a blank to start from */
+ *   01..05 clean, boost and dynamics   06..08 drive and fuzz   09..11 wah   12..17 modulation   18..20 pitch   21..24 synths   25..26 special effects and utility */
 typedef struct { const char *name; uint8_t lvl; struct { int8_t b1; uint8_t type, p[5]; } b[6]; } fact_spec;   /* b1: the block + 1 (0: none) */
 #define FB(blk, type, a, b, c, d, e) {(blk) + 1, type, {a, b, c, d, e}}
 static const fact_spec FACT[] = {
-    /* 01..10 clean and boost */
+    /* 01..05 clean, boost and dynamics */
     {"CLEAN COMP",    51, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0)}},
     {"STUDIO CLEAN",  49, {FB(PX_B_COMP, PX_CMP_STUDIO, 40, 35, 50, 55, 0), FB(PX_B_EQ, PX_EQ_PARAM, 52, 45, 58, 45, 55)}},
     {"TREBLE BOOST",  43, {FB(PX_B_BST, PX_BST_RANGEMASTER, 58, 25, 10, 0, 0)}},
-    {"RM FULL BODY",  47, {FB(PX_B_BST, PX_BST_RANGEMASTER, 52, 65, 80, 0, 0), FB(PX_B_MOD, PX_MOD_CHORUS, 22, 40, 30, 0, 0)}},
     {"EP PUSH",       36, {FB(PX_B_BST, PX_BST_EPBOOST, 40, 30, 0, 0, 0), FB(PX_B_MOD, PX_MOD_CHORUS, 28, 45, 35, 0, 0)}},
-    {"EP FAT",        29, {FB(PX_B_BST, PX_BST_EPBOOST, 62, 92, 0, 0, 0)}},
-    {"BBE MAX",       46, {FB(PX_B_BST, PX_BST_MAXIMIZER, 45, 60, 0, 0, 0)}},
-    {"WAH PARKED LO", 36, {FB(PX_B_FILTER, PX_FLT_VOXWAH, 22, 55, 20, 0, 0)}},
-    {"WAH PARKED HI", 39, {FB(PX_B_FILTER, PX_FLT_VOXWAH, 72, 62, 20, 0, 0)}},
-    {"ENHANCED",      42, {FB(PX_B_BST, PX_BST_ENHANCE, 55, 20, 0, 0, 0), FB(PX_B_COMP, PX_CMP_OPTO, 40, 50, 60, 0, 0)}},
-    /* 11..18 pitch */
-    {"POLY OCTAVES",  55, {FB(PX_B_PITCH, PX_PIT_POLYOCT_HQ, 55, 60, 45, 100, 40)}},
-    {"LOWEST OCT",    40, {FB(PX_B_PITCH, PX_PIT_LOWEST_HQ, 55, 70, 0, 100, 0)}},
-    {"WHAMMY +12",    49, {FB(PX_B_PITCH, PX_PIT_WHAMMY, 75, 50, 35, 0, 0)}},
-    {"HARMONY +3RD",  48, {FB(PX_B_PITCH, PX_PIT_HARMONY, 66, 60, 0, 0, 0)}},
-    {"HARMONY +5TH",  49, {FB(PX_B_PITCH, PX_PIT_HARMONY, 86, 55, 0, 0, 0)}},
-    {"DETUNE",        50, {FB(PX_B_PITCH, PX_PIT_DETUNE, 45, 50, 0, 0, 0)}},
-    {"POLY SHIFT +7", 60, {FB(PX_B_PITCH, PX_PIT_POLYSHIFT, 79, 50, 55, 50, 0)}},
-    {"SHIFT -12 PAD", 58, {FB(PX_B_PITCH, PX_PIT_POLYSHIFT, 0, 50, 70, 50, 0), FB(PX_B_MOD, PX_MOD_CHORUS, 22, 40, 30, 0, 0)}},
-    /* 19..30 synths (the first ten as the synth showcase: docs/presets/synth-showcase.json) */
-    {"SQUARE LEAD",   32, {FB(PX_B_SYN, PX_SYN_SQUARE, 60, 40, 55, 100, 0)}},
-    {"JAZZ ORGAN",    35, {FB(PX_B_SYN, PX_SYN_ORGAN, 10, 50, 25, 50, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 50, 0, 0)}},
-    {"STRING PAD",    29, {FB(PX_B_SYN, PX_SYN_BS_STRINGS, 50, 35, 50, 50, 48)}},
-    {"CHOIR AAH",     46, {FB(PX_B_SYN, PX_SYN_BS_CHOIR, 5, 40, 55, 50, 48)}},
-    {"BRASS SECTION", 27, {FB(PX_B_SYN, PX_SYN_BS_BRASS, 50, 50, 40, 40, 50)}},
-    {"PIPE ORGAN",    29, {FB(PX_B_SYN, PX_SYN_BS_PIPE, 40, 30, 50, 50, 50)}},
-    {"FULL ORGAN",    32, {FB(PX_B_SYN, PX_SYN_ORGAN, 30, 60, 25, 55, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 60, 60, 50, 0, 0)}},
-    {"CHOIR OOH",     35, {FB(PX_B_SYN, PX_SYN_BS_CHOIR, 50, 45, 60, 60, 66)}},
-    {"SQ FLUTE",      35, {FB(PX_B_SYN, PX_SYN_SQ_FLUTE, 45, 20, 30, 0, 50)}},
-    {"SQ BASS",       39, {FB(PX_B_SYN, PX_SYN_SQ_BASS, 30, 30, 50, 30, 50)}},
-    {"SQ BRASS",      33, {FB(PX_B_SYN, PX_SYN_SQ_BRASS, 50, 40, 50, 0, 50)}},
+    {"SLOW SWELL",    55, {FB(PX_B_COMP, PX_CMP_SWELL, 55, 50, 50, 0, 0)}},
+    /* 06..08 drive and fuzz */
+    {"FUZZ FACE",     48, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 50, 50, 0)}},
+    {"SILICON FUZZ",  53, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 75, 45, 50, 50, 100)}},
     {"POLY FUZZ",     27, {FB(PX_B_DRIVE, PX_DRV_OCTFUZZ, 60, 50, 60, 50, 100)}},
-    /* 31..43 modulation, drive and fuzz */
+    /* 09..11 wah */
+    {"ENV WAH",       50, {FB(PX_B_COMP, PX_CMP_SQUASH, 40, 40, 50, 100, 0), FB(PX_B_FILTER, PX_FLT_ENVWAH, 60, 55, 60, 45, 0)}},
+    {"LFO WAH",       49, {FB(PX_B_FILTER, PX_FLT_AUTOWAH, 40, 60, 55, 50, 0)}},
+    {"FUZZ + WAH",    48, {FB(PX_B_FILTER, PX_FLT_ENVWAH, 60, 55, 60, 45, 0), FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 50, 50, 0)}},
+    /* 12..17 modulation */
     {"CE CHORUS",     50, {FB(PX_B_MOD, PX_MOD_CHORUS, 30, 50, 50, 0, 0)}},
-    {"DIMENSION",     52, {FB(PX_B_MOD, PX_MOD_DIMENSION, 40, 60, 0, 0, 0)}},
     {"JET FLANGER",   51, {FB(PX_B_MOD, PX_MOD_FLANGER, 30, 60, 50, 45, 55)}},
     {"PHASE 90",      50, {FB(PX_B_MOD, PX_MOD_PHASE90, 40, 65, 0, 0, 0)}},
     {"UNI-VIBE",      49, {FB(PX_B_MOD, PX_MOD_UNIVIBE, 45, 65, 70, 0, 0)}},
-    {"OPTO TREM",     53, {FB(PX_B_MOD, PX_MOD_OPTOTREM, 45, 60, 0, 0, 0)}},
-    {"ROTARY",        51, {FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 55, 0, 0)}},
     {"SURF TREM",     51, {FB(PX_B_MOD, PX_MOD_BIASTREM, 42, 55, 50, 0, 0)}},
-    {"FUZZ FACE",     48, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 50, 50, 0)}},
-    {"SILICON FUZZ",  53, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 75, 45, 50, 50, 100)}},
-    {"FUZZ + WAH",    48, {FB(PX_B_FILTER, PX_FLT_ENVWAH, 60, 55, 60, 45, 0), FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 50, 50, 0)}},
-    {"ACOUSTIC DRV",  51, {FB(PX_B_DRIVE, PX_DRV_ACOUSTIC, 60, 50, 50, 50, 50)}},
-    {"HAMMOND",       24, {FB(PX_B_SYN, PX_SYN_HAMMOND, 30, 60, 35, 30, 50)}},
-    /* 44..51 special effects, SLOW SWELL, the hum filter */
-    {"ENV WAH",       50, {FB(PX_B_COMP, PX_CMP_SQUASH, 40, 40, 50, 100, 0), FB(PX_B_FILTER, PX_FLT_ENVWAH, 60, 55, 60, 45, 0)}},
-    {"LFO WAH",       49, {FB(PX_B_FILTER, PX_FLT_AUTOWAH, 40, 60, 55, 50, 0)}},
+    {"ROTARY",        51, {FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 55, 0, 0)}},
+    /* 18..20 pitch */
+    {"POLY OCTAVES",  55, {FB(PX_B_PITCH, PX_PIT_POLYOCT_HQ, 55, 60, 45, 100, 40)}},
+    {"WHAMMY +12",    49, {FB(PX_B_PITCH, PX_PIT_WHAMMY, 75, 50, 35, 0, 0)}},
+    {"DETUNE",        50, {FB(PX_B_PITCH, PX_PIT_DETUNE, 45, 50, 0, 0, 0)}},
+    /* 21..24 synths */
+    {"SQUARE LEAD",   32, {FB(PX_B_SYN, PX_SYN_SQUARE, 60, 40, 55, 100, 0)}},
+    {"JAZZ ORGAN",    35, {FB(PX_B_SYN, PX_SYN_ORGAN, 10, 50, 25, 50, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 50, 0, 0)}},
+    {"STRING PAD",    29, {FB(PX_B_SYN, PX_SYN_BS_STRINGS, 50, 35, 50, 50, 48)}},
+    {"SQ BRASS",      33, {FB(PX_B_SYN, PX_SYN_SQ_BRASS, 50, 40, 50, 0, 50)}},
+    /* 25..26 special effects and utility */
     {"SLICER",        54, {FB(PX_B_SFX, PX_SFX_SLICER, 50, 75, 30, 0, 0)}},
-    {"RING MOD",      50, {FB(PX_B_SFX, PX_SFX_RING, 45, 50, 30, 0, 0)}},
-    {"LO-FI RADIO",   44, {FB(PX_B_SFX, PX_SFX_LOFI, 45, 45, 70, 0, 0)}},
-    {"BIT CRUSH",     50, {FB(PX_B_SFX, PX_SFX_CRUSH, 45, 40, 50, 0, 0)}},
-    {"SLOW SWELL",    55, {FB(PX_B_COMP, PX_CMP_SWELL, 55, 50, 50, 0, 0)}},
     {"NOISY ROOM",    51, {FB(PX_B_GATE, PX_GATE_SUPPRESSOR, 67, 20, 100, 0, 0), FB(PX_B_COMP, PX_CMP_STUDIO, 30, 35, 50, 50, 0)}},
-    /* 52 */
-    {"INIT",          0, {{0}}},
 };
+typedef char fact_count_check[sizeof FACT / sizeof FACT[0] == NFACTORY ? 1 : -1];   /* the table holds exactly the factory slots */
 void px_preset_factory(px_preset_t *p, int idx)
 {
     base_preset(p);
     if (idx < 0 || idx >= NPRESETS) idx = 0;
-    if (idx < (int)(sizeof FACT / sizeof FACT[0])) {
+    if (idx < NFACTORY) {
         setname(p, FACT[idx].name);
         for (int j = 0; j < 6; j++) {
             if (!FACT[idx].b[j].b1) continue;
@@ -1494,8 +1470,14 @@ static void organ_run(px_engine *e, float *xb, int n, float strim)
     s->mid8 = bar[1];
     for (int k = 0; k < n; ++k) {
         const float x = xb[k], a = x < 0.0f ? -x : x;
-        e->org_fast += (a - e->org_fast) * 0.0224f; e->org_slow += (a - e->org_slow) * 0.0011f;
-        if (e->org_fast > 1.8f * e->org_slow && e->org_fast > 2e-3f && e->org_since > 2646) { e->org_perc = 1.0f; e->org_since = 0; e->ham_click = 1.0f; }
+        e->org_fast += (a - e->org_fast) * 0.0224f;   /* (the gate's follower) */
+        /* v99: the pick detector follows a peak envelope (~45 ms release) against its own slow average, and re-arms only when
+         * the envelope has come back near that average. The fast follower it used before rode a real guitar's waveform peaks,
+         * so it fired again every 60 ms through a held note: HAMMOND's key click (v99: removed) and the percussion restarting each time. */
+        e->org_pk = a > e->org_pk ? a : e->org_pk * 0.9995f;
+        e->org_slow += (e->org_pk - e->org_slow) * 0.0011f;
+        if (e->org_pk < 1.3f * e->org_slow || e->org_pk < 1e-3f) e->org_arm = 1;
+        if (e->org_arm && e->org_pk > 1.8f * e->org_slow && e->org_pk > 2e-3f && e->org_since > 2646) { e->org_perc = 1.0f; e->org_since = 0; e->org_arm = 0; }
         if (e->org_since < (1 << 30)) e->org_since++;
         e->org_perc *= 0.99985f;                       /* ~150 ms */
         s->up3 = bar[3] + e->org_perc_lvl * e->org_perc + 1e-9f;
@@ -1509,11 +1491,7 @@ static void organ_run(px_engine *e, float *xb, int n, float strim)
         g = 1.0f + e->org_sus * (g - 1.0f);
         float y = w * g * e->org_swell * 1.3f;
         if (e->ham_on) {
-            e->ham_click *= 0.985f;
-            e->ham_noise = e->ham_noise * 1664525u + 1013904223u;
-            const float nz = (float)(int32_t)e->ham_noise * (1.0f / 2147483648.0f);
-            e->ham_clp += (nz - e->ham_clp) * 0.3f;
-            y += (nz - e->ham_clp) * e->ham_click * 0.25f * e->org_gate;
+            /* (v99: the key click, a noise burst on each pick, removed: it was heard as a click, not as an organ) */
             const float v = y * e->ham_drive;          /* the valve: asymmetric, levelled back */
             y = (v / (1.0f + (v < 0.0f ? -v : v)) + 0.08f * v / (1.0f + v * v)) * e->ham_mk;
         } else

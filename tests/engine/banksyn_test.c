@@ -95,6 +95,22 @@ int main(void)
         const float c = 1200.0f * log2f(got / want);
         if (!(want < 50.0f)) CHECK(fabsf(c) < 20.0f, "%s plays %.1f Hz as %.1f Hz (%+.0f cents)", px_type_name(PX_B_SYN, t), want, got, c);
     }
+    for (int t = PX_SYN_ORGAN; t <= PX_SYN_HAMMOND; t += PX_SYN_HAMMOND - PX_SYN_ORGAN) for (unsigned j = 0; j < 6; j++) {
+        /* v99: ORGAN / HAMMOND hear one pick per note. A guitar's peaky waveform (many in-phase harmonics) once fired the
+         * pick detector every 60 ms through a held note: HAMMOND's key click and the percussion restarting each time. */
+        for (int i = 0; i < N; i++) {
+            const float tt = (float)i / 44100.0f, env = (1.0f - expf(-tt / 0.002f)) * expf(-tt / 0.8f);
+            float s = 0.0f; for (int h = 1; h <= 24; h++) s += cosf(6.2831853f * NOTES[j] * (float)h * tt) / sqrtf((float)h);
+            in[i] = 0.05f * env * s;
+        }
+        uint8_t q[5]; px_type_defaults(PX_B_SYN, t, q);
+        px_preset_t p; px_preset_base(&p); memset(p.on, 0, sizeof p.on); p.valve_on = 0;
+        p.on[PX_B_SYN] = 1; p.type[PX_B_SYN] = (uint8_t)t; memcpy(p.p[PX_B_SYN], q, 5);
+        px_engine_init(&e, 44100.0f); px_engine_set(&e, &p);
+        int picks = 0;
+        for (int i = 0; i < N; i++) { px_engine_process(&e, in + i, out + i, 1); picks += e.org_since == 1; }
+        CHECK(picks == 1, "%s hears one pick on a held %.1f Hz note (%d)", px_type_name(PX_B_SYN, t), NOTES[j], picks);
+    }
     printf("%s: %d problems\n", bad ? "banksyn FAILED" : "banksyn ok", bad);
     return bad != 0;
 }
