@@ -28,7 +28,21 @@ static inline float bs_atan2(float y, float x)         /* |error| < 1e-5 rad (v7
 #define PS_GAIN_TABLE 1.767f, 1.774f, 1.775f, 1.788f, 1.774f, 1.768f, 1.771f, 1.780f, 1.754f, 1.759f, 1.819f, 1.759f, 2.436f, \
     1.763f, 1.788f, 1.771f, 1.770f, 1.751f, 1.786f, 1.753f, 1.774f, 1.774f, 1.771f, 1.766f, 1.689f   /* -12 .. +12 (fast-play DI) */
 #endif
-enum { BS_PAD, BS_BRASS, BS_TWELVE, BS_BELL, BS_LEAD, BS_SQUARE };
+#ifndef BS_FINE
+#define BS_FINE 1                              /* v98 round 4: the pads on POG OCTAVE HQ's finer bank (36 bands): 3..6 dB less
+                                                          chord intermodulation than the 26 (docs/research/POG-OCTAVE.md 4f); 0 = as v98 */
+#endif
+#ifndef BS_STR_GAIN
+#define BS_STR_GAIN 0.871f
+#endif
+#ifndef BS_CH_GAIN
+#define BS_CH_GAIN 0.668f                      /* v98: (-2.9 dB: the sections and the plain quarter) */
+#endif
+#define BS_CHOIR_GAIN BS_CH_GAIN   /* v98 round 4: -3.1 dB on the finer bank (its level as before) */
+#ifndef BS_ARCADE_GAIN
+#define BS_ARCADE_GAIN 0.69f                   /* (STRINGS' level on an A major chord, host) */
+#endif
+enum { BS_PAD, BS_BRASS, BS_TWELVE, BS_BELL, BS_CHIP, BS_LEAD, BS_SQUARE };   /* (BS_CHIP: v98 ARCADE, a pad) */
 typedef struct {
     uint8_t family;           /* BS_* */
     uint8_t wave;             /* LEAD: 0 saw, 1 pulse (PWM), 2 two detuned saws; SQUARE: 0 brass, 1 bass, 2 flute */
@@ -39,8 +53,8 @@ typedef struct {
 } bs_voice;
 
 static const bs_voice BS_VOICES[] = {
-    /* PX_SYN_BS_STRINGS */ {BS_PAD, 0, 0, 0, {0.45f, 1.0f, 0.55f, 0, 0, 0, 0, 0}, 0.871f},
-    /* PX_SYN_BS_CHOIR   */ {BS_PAD, 0, 1, 0, {0.35f, 1.0f, 0.45f, 0.15f, 0, 0, 0, 0}, 0.933f},
+    /* PX_SYN_BS_STRINGS */ {BS_PAD, 0, 0, 0, {0.30f, 1.0f, 0.83f, 0.55f, 0.40f, 0.30f, 0.22f, 0.14f}, BS_STR_GAIN},   /* v98: every multiple, ~1/k (a bowed string's saw), not drawbar octaves (it read as an organ) */
+    /* PX_SYN_BS_CHOIR   */ {BS_PAD, 0, 1, 0, {0.35f, 1.0f, 0.45f, 0.15f, 0, 0, 0, 0}, BS_CHOIR_GAIN},
     /* PX_SYN_BS_BRASS   */ {BS_BRASS, 0, 0, 0, {0.30f, 1.0f, 0.60f, 0.45f, 0.20f, 0, 0, 0}, 0.759f},
     /* PX_SYN_BS_PIPE    */ {BS_PAD, 0, 0, 0, {0.90f, 0.80f, 0.70f, 0.30f, 0.50f, 0.20f, 0, 0.25f}, 0.556f},
     /* PX_SYN_BS_TWELVE  */ {BS_TWELVE, 0, 0, 0, {0, 0, 1.0f, 0, 0, 0, 0, 0}, 1.334f},
@@ -54,7 +68,14 @@ static const bs_voice BS_VOICES[] = {
     /* PX_SYN_SQ_FLUTE   */ {BS_SQUARE, 2, 0, 0, {0}, 0.398f},
 };
 static inline int bs_index(int t) { return t - PX_SYN_BS_STRINGS; }
-static inline int px_syn_bs(int t) { return t >= PX_SYN_BS_STRINGS && t < PX_SYN_COUNT; }
+/* v98 ARCADE: a polyphonic chip voice on the bank (nothing tracked): each partial's square / pulse made from its own
+ * multiples, an octave-flip arpeggio, and a sample-rate and bit crush. WAVE's harmonic amplitudes (a_k, k = 1..6, 8) */
+static const bs_voice BS_ARCADE_V = {BS_CHIP, 0, 0, 0, {0}, BS_ARCADE_GAIN};
+static const float BS_CHIP_A[3][7] = {
+    {1.0f, 0, 0.333f, 0, 0.2f, 0, 0},                          /* square */
+    {0.707f, 0.5f, 0.236f, 0, 0.141f, 0.167f, 0},              /* pulse 25 % */
+    {0.383f, 0.354f, 0.308f, 0.25f, 0.185f, 0.118f, 0}};       /* pulse 12.5 % */
+static inline int px_syn_bs(int t) { return t >= PX_SYN_BS_STRINGS && t <= PX_SYN_BS_ARCADE; }
 
 /* the choir's vowels: three formants (Hz) and their levels */
 static const float BS_VOWEL[5][6] = {
@@ -64,6 +85,9 @@ static const float BS_VOWEL[5][6] = {
     {400, 1700, 2600, 1.0f, 0.35f, 0.12f},   /* EH */
     {270, 2140, 2950, 1.0f, 0.20f, 0.12f},   /* EE */
 };
+/* v98: the choir's sections: each register sings its own vowel (basses on the 16', tenors on the 8', sopranos on the upper
+ * multiples); VOWEL picks the set: OO-AH-AH, OH-AH-EH, OO-OH-AH, AH-EH-EE, OO-AH-EE (BS_VOWEL rows) */
+static const uint8_t BS_CHOIR_SET[5][3] = {{2, 0, 0}, {1, 0, 3}, {2, 1, 0}, {0, 3, 4}, {2, 0, 4}};
 static const float BS_STOPS[4][8] = {
     {0.0f, 1.0f, 0.8f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
     {0.9f, 0.8f, 0.7f, 0.0f, 0.5f, 0.0f, 0.0f, 0.0f},
@@ -72,14 +96,23 @@ static const float BS_STOPS[4][8] = {
 };
 
 /* the bank at 11.025 kHz: PADS mix the drawbars; LEADS pick the lowest band and measure its phase step */
+#if BS_FINE
+#define BS_NB ERB_P_BANDS
+#define BS_BAND erb_pband
+#define BS_FC erb_pfc
+#else
+#define BS_NB ERB_O_BANDS
+#define BS_BAND erb_oband
+#define BS_FC erb_ofc
+#endif
 static PX_HOT float bs_bank(px_engine *e, float x)
 {
     px_erb_octave *s = &e->erb_syn;
     px_bsyn *b = &e->bs;
-    float y = 0.0f, top = 0.0f;
+    float y = 0.0f, yl = 0.0f, ym = 0.0f, top = 0.0f;   /* (y: the upper multiples; yl the 16', ym the 8': the choir's sections) */
     const int lead = b->family == BS_LEAD;
-    for (int i = 0; i < ERB_O_BANDS; ++i) {
-        const px_erb_band *f = &erb_oband[i];
+    for (int i = 0; i < BS_NB; ++i) {
+        const px_erb_band *f = &BS_BAND[i];
         const float real = f->b0 * x + s->z1[i].r, imag = s->z1[i].i;
         s->z1[i].r = f->b1.r * x - (f->a1.r * real - f->a1.i * imag) + s->z2[i].r;
         s->z1[i].i = f->b1.i * x - (f->a1.r * imag + f->a1.i * real) + s->z2[i].i;
@@ -109,12 +142,12 @@ static PX_HOT float bs_bank(px_engine *e, float x)
         s->half_phase[i] = (uint8_t)((phase & 2) | negative);
         if (w[0] != 0.0f) {
             const float hc = 0.5f + 0.5f * ur, sq = hc > 0.0f ? power * hc + 1e-30f : 1e-30f, sub = sq * erb_inverse_root(sq);
-            y += w[0] * 1.45f * ((phase & 2) ? -sub : sub);
+            yl += w[0] * 1.45f * ((phase & 2) ? -sub : sub);
         }
-        y += w[1] * real;
+        ym += w[1] * real;
         /* harmonics k = 2..8 while k fc stays under the bank's 5.5 kHz limit */
         float pr = ur, pi = ui;
-        const float lim = 4600.0f / erb_ofc[i];
+        const float lim = 4600.0f / BS_FC[i];
         for (int k = 2; k <= 8 && (float)k < lim; ++k) {
             const float nr = pr * ur - pi * ui; pi = pr * ui + pi * ur; pr = nr;
             const float wk = k <= 6 ? w[k] : (k == 8 ? w[7] : 0.0f);
@@ -125,12 +158,23 @@ static PX_HOT float bs_bank(px_engine *e, float x)
         int sel = b->sel;
         const float floor = top * 0.25f + 2e-4f;
         int low = -1;
-        for (int i = 0; i < ERB_O_BANDS; ++i) if (s->low_env[i] > floor) { low = i; break; }
+        for (int i = 0; i < BS_NB; ++i) if (s->low_env[i] > floor) { low = i; break; }
         if (low >= 0 && (sel < 0 || low < sel - 1 || s->low_env[sel] < top * 0.12f)) sel = low;
         if (sel != b->sel) { b->sel = sel; b->pr = b->pi = 0.0f; }   /* a new band: its first step is measured next sample */
         b->level = top;
     }
-    return y;
+    if (b->formant) {                                   /* v98: each section through its own vowel, broad formants (Q 2.5..5: the
+                                                          narrow ones rang on each partial in turn, a wah) and a quarter of it plain */
+        const float in3[3] = {yl, ym, y};
+        float out = 0.0f;
+        for (int L = 0; L < 3; ++L) {
+            const float v = in3[L];
+            out += 0.25f * v + bq_run(&b->cf[3 * L], v) * b->cfg[3 * L] + bq_run(&b->cf[3 * L + 1], v) * b->cfg[3 * L + 1]
+                 + bq_run(&b->cf[3 * L + 2], v) * b->cfg[3 * L + 2];
+        }
+        return out;
+    }
+    return y + yl + ym;
 }
 
 /* the rate chain around bs_bank (erb_octaves2's): 44.1 -> 11.025 kHz and back */
@@ -177,7 +221,7 @@ static void bs_setup(px_engine *e, int t, const uint8_t *q)
     px_bsyn *b = &e->bs;
     const int octave_mix = t == PX_SYN_BS_STRINGS_OCT || t == PX_SYN_BS_CHOIR_OCT;
     if (octave_mix) t = t == PX_SYN_BS_STRINGS_OCT ? PX_SYN_BS_STRINGS : PX_SYN_BS_CHOIR;
-    const bs_voice *v = &BS_VOICES[bs_index(t)];
+    const bs_voice *v = t == PX_SYN_BS_ARCADE ? &BS_ARCADE_V : &BS_VOICES[bs_index(t)];
     const float k0 = f01(q[0]), k1 = f01(q[1]), k2 = f01(q[2]), k3 = f01(q[3]), k4 = f01(q[4]);
     b->family = v->family; b->wave = v->wave; b->oct = v->oct; b->formant = v->formant;
     memcpy(b->w, v->w, sizeof b->w);
@@ -195,9 +239,13 @@ static void bs_setup(px_engine *e, int t, const uint8_t *q)
     }
     b->k0 = k0; b->k1 = k1; b->k2 = k2; b->k3 = k3;
     if (t == PX_SYN_BS_CHOIR) {
-        const int vw = q[0] * 5 / 101;
-        for (int j = 0; j < 3; ++j) bq_bandpass(&b->fm[j], sr, BS_VOWEL[vw][j], 6.0f + 4.0f * (float)j);
-        for (int j = 0; j < 3; ++j) b->fmg[j] = BS_VOWEL[vw][3 + j] * 3.0f;
+        const uint8_t *set = BS_CHOIR_SET[q[0] * 5 / 101];
+        erb_prepare(e);
+        for (int L = 0; L < 3; ++L)                            /* at the bank's rate (11.025 kHz: every formant under 3 kHz) */
+            for (int j = 0; j < 3; ++j) {
+                bq_bandpass(&b->cf[3 * L + j], erb_rate, BS_VOWEL[set[L]][j], 2.5f + 1.25f * (float)j);
+                b->cfg[3 * L + j] = BS_VOWEL[set[L]][3 + j] * 1.6f;
+            }
         b->tone_hz = 7000.0f;
     }
     if (t == PX_SYN_BS_PIPE) {                                 /* STOPS, SWELL, RELEASE, TONE */
@@ -212,6 +260,20 @@ static void bs_setup(px_engine *e, int t, const uint8_t *q)
         b->chorus = 0.8f * k1;                                 /* DETUNE: the doubled courses' drift */
     }
     if (t == PX_SYN_BS_BELL) b->decay = 1.0f - 1.0f / ((0.2f + 3.0f * k1 * k1) * sr);   /* DECAY 0.2 .. 3.2 s */
+    if (v->family == BS_CHIP) {                                /* WAVE, ARP, CRUSH, RELEASE, LEVEL */
+        const float *a = BS_CHIP_A[q[0] * 3 / 101];
+        /* w: 8' = a1, the k-th (k = 2..6, 8) = a_k / 0.6 (bs_bank's harmonic scale); the arpeggio's upper step: k -> 2k */
+        float wa[8] = {0, a[0], a[1] / 0.6f, a[2] / 0.6f, a[3] / 0.6f, a[4] / 0.6f, a[5] / 0.6f, 0};
+        float wb[8] = {0, 0, a[0] / 0.6f, 0, a[1] / 0.6f, 0, a[2] / 0.6f, a[3] / 0.6f};
+        memcpy(b->w, wa, sizeof wa); memcpy(b->wa, wa, sizeof wa); memcpy(b->wb, wb, sizeof wb);
+        b->arp = q[1] == 0 ? 0.0f : 2.0f * (6.0f + 18.0f * k1);   /* ARP: an octave flip 6..24 times a second (0: off) */
+        b->crush_hz = 22050.0f * powf(0.18f, k2);              /* CRUSH: 22 kHz, 16 steps .. 4 kHz, 3 bits */
+        b->crush_q = k2 < 0.02f ? 0.0f : powf(2.0f, 7.0f - 5.0f * k2);
+        b->att = onepole_k(sr, 0.003f);
+        b->rel = onepole_k(sr, 0.02f + 1.2f * k3 * k3);        /* RELEASE 20 ms .. 1.2 s */
+        b->tone_hz = 12000.0f; b->chorus = 0.0f;
+        b->lvl = v->gain * 2.0f * (k4 < 0.5f ? 4.0f * k4 * k4 : db2lin(12.0f * (k4 - 0.5f)));
+    }
     if (v->family == BS_LEAD || v->family == BS_SQUARE) {      /* CUTOFF, RESONANCE, ENVELOPE, SUB, LEVEL */
         b->cut = 120.0f + 5000.0f * k0 * k0;
         b->damp = 1.6f - 1.45f * k1;
@@ -247,7 +309,7 @@ static void bs_run(px_engine *e, int t, float *xb, int n, float strim)
         if (b->since < (1 << 30)) b->since++;
         const int open = b->fast > 1.5e-3f && b->fast > 0.08f * b->peak;
         float y = 0.0f;
-        if (b->family <= BS_BELL) {
+        if (b->family <= BS_CHIP) {
             float w = bs_chain(e, x);
             /* hold: the wet levelled by a slow follower (an organ / bowed tone does not decay as a string does) */
             const float wa = w < 0.0f ? -w : w;
@@ -267,7 +329,22 @@ static void bs_run(px_engine *e, int t, float *xb, int n, float strim)
                 amp = b->bell * (0.3f + 0.7f * b->env);
             }
             y = w * g * amp;
-            if (b->formant) y = bq_run(&b->fm[0], y) * b->fmg[0] + bq_run(&b->fm[1], y) * b->fmg[1] + bq_run(&b->fm[2], y) * b->fmg[2];
+            if (b->family == BS_CHIP) {
+                if (b->arp > 0.0f) {                   /* the octave flip: the base and the octave-up weights in turn */
+                    b->lfo += b->arp / sr;
+                    if (b->lfo >= 1.0f) { b->lfo -= 1.0f; b->subff = b->subff > 0.0f ? -1.0f : 1.0f; memcpy(b->w, b->subff > 0.0f ? b->wb : b->wa, sizeof b->w); }
+                }
+                if (b->crush_q > 0.0f) {               /* sample and hold, then the steps */
+                    b->hph += b->crush_hz / sr;
+                    b->tagc += ((y < 0.0f ? -y : y) - b->tagc) * 0.0005f;   /* the steps sized to the voice's level (3 x its mean): 3 bits still sound */
+                    if (b->hph >= 1.0f) {
+                        b->hph -= 1.0f;
+                        const float fs = 3.0f * b->tagc + 1e-4f, v = y / fs * b->crush_q;
+                        b->hold = (float)(int)(v + (v >= 0.0f ? 0.5f : -0.5f)) / b->crush_q * fs;
+                    }
+                    y = b->hold;
+                }
+            }
             if (b->family == BS_TWELVE) y = y + x * (0.3f + 1.4f * b->k3);   /* DRY: the guitar's own six strings */
         } else if (b->family == BS_LEAD) {
             (void)bs_chain(e, x);
@@ -318,7 +395,7 @@ static void bs_run(px_engine *e, int t, float *xb, int n, float strim)
             y = bs_svf(b, osc, c > 12000.0f ? 12000.0f : c, b->damp) * lvl * 0.5f;
             if (b->wave == 0) y += 0.15f * x;            /* a little guitar through, for the pick */
         }
-        b->lp += (y - b->lp) * (b->family <= BS_BELL ? opk(sr, b->tone_hz) : 1.0f);
+        b->lp += (y - b->lp) * (b->family <= BS_CHIP ? opk(sr, b->tone_hz) : 1.0f);
         y = b->lp;
         /* CHORUS (pads): three moving taps 7..20 ms */
         if (b->chorus > 0.0f && b->family <= BS_BELL) {

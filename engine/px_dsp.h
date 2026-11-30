@@ -72,6 +72,8 @@ enum { PX_SYN_X_ORGAN, PX_SYN_X_CHURCH, PX_SYN_X_STRINGS, PX_SYN_X_CHOIR, PX_SYN
        PX_SYN_BS_SAW, PX_SYN_BS_PULSE, PX_SYN_BS_SUBBASS, PX_SYN_BS_ANALOG,
        PX_SYN_SQ_BRASS, PX_SYN_SQ_BASS, PX_SYN_SQ_FLUTE,
        PX_SYN_BS_STRINGS_OCT, PX_SYN_BS_CHOIR_OCT,
+       PX_SYN_BS_ARCADE,
+       PX_SYN_HAMMOND,                                 /* v98: BANK ORGAN's drawbars as a tonewheel organ: key click, percussion, valve drive, its own Leslie */                               /* v98: ARCADE back, as a polyphonic chip voice on the bank (engine/px_banksyn.h; the tracked one stays a tombstone) */
        PX_SYN_COUNT };
 /* does this SYNTH type run? (1: a live type; 0: a tombstone, or an id beyond the catalogue: both are bypassed) */
 /* The mono-tracker types (ANALOG, ARCADE, ARCADE SPLIT, INSTRUMENT, ENSEMBLE, CHOIR) were retired after the owner's
@@ -142,6 +144,7 @@ typedef struct {
     float color_lp[2], color_dc, color_k, dc_k;
     float fast, slow, fast_k, slow_k;
     float richness, punch, level, richness_target, punch_target, level_target, glide_k;
+    float env, env_k;                                  /* v98: RICHNESS follows the playing level */
 } px_signature;
 /* v76: ACOUSTIC DRIVE (SFX): a drive shaped for a piezo (high-pass, low-pass and a dip before a soft asymmetric clipper, 2x oversampled), blended with the dry guitar */
 typedef struct { px_bq hp, lp, dip, tone; float g, bias, off, blend, wet_n, lvl, lvl_t, kl, dc, kdc, dl[20]; unsigned di; pxp_os os; } px_ad;
@@ -169,6 +172,8 @@ typedef struct {                                      /* the waveform-following 
     int since, sel;
     float pr, pi, hz_raw, hz, level, ph, ph2, subff, lfo;
     float sqprev, sqff, tri, tagc, nlp; uint32_t noise;
+    px_bq cf[9]; float cfg[9];                         /* v98 CHOIR: three sections x three formants, at the bank's rate */
+    float wa[8], wb[8], arp, crush_hz, crush_q, hph, hold;   /* v98 ARCADE */
     px_bq sqlp, fm[3]; float fmg[3];
     float cbuf[BS_CHORUS_N], cph[3]; unsigned cw;
 } px_bsyn;
@@ -193,6 +198,8 @@ typedef struct {
     float pog_o2;                                      /* v98 POG OCTAVE HQ: its OCT +2 level (set before each run: the bank stays awake for it) */
     float pog_z[5][2];                                 /* v98 POG OCTAVE HQ: its voicing filters' state, at the bank's rate ([0..2] the +1, [3..4] the -1) */
     float up_env[PX_ERB_OBANDS];                        /* v98: each band's smoothed level, for the steadied +1 (px_engine up_stab) */
+    float pg1[PX_ERB_OBANDS], pg2[PX_ERB_OBANDS];       /* v98 round 3 POG: each band's +1 and +2 weight (peak rule x lift), refreshed in turn */
+    uint8_t pk_i;                                      /* (the next band to refresh) */
     float up3, mid8;                                   /* ORGAN: the 2 2/3' (Re z^3/|z|^2) and the bank's own 8' (Re z) levels; 0 elsewhere */
     unsigned pos, pos2;
     unsigned idle;                                     /* v49: samples with every voice at zero (the bank rests) */
@@ -282,6 +289,7 @@ typedef struct px_engine_s {
     float syn_lvl[3], syn_out;                         /* octave up / down levels, effect level */
     float syn_lp, syn_lpk; int syn_type;               /* tone low-pass; the type last set up */
     px_bsyn bs;                                        /* the waveform-following synths (px_banksyn.h) */
+    float ham_drive, ham_mk, ham_click, ham_clp, ham_h, ham_d, ham_hs, ham_ds, ham_ht, ham_dt, ham_buf[512]; uint32_t ham_noise; int ham_w, ham_on, ham_les; px_bq ham_x;   /* v98 HAMMOND */
     float org_bar[5], org_perc_lvl, org_sus, org_fast, org_slow, org_agc, org_gate, org_swell, org_swk, org_perc; int org_since;   /* ORGAN */
     /* eq */
     px_bq eq[5]; int eq_n;

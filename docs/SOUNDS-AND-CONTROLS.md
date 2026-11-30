@@ -78,20 +78,22 @@ Played with a normal guitar: no special pickup, no MIDI. Nothing in this block w
 |---|---|---|---|
 | Chords (filter bank) | POLY OCT FUZZ | DOWN, UP, FUZZ, TONE, LEVEL | POLY OCTAVE HQ's octaves into a Fuzz Face |
 | | BANK ORGAN | REGISTER (JAZZ, FULL, GOSPEL, CHURCH), PERC, SUSTAIN, TONE, LEVEL | drawbars 16' 8' 4' 2 2/3' 2' from POLY OCTAVE HQ's 26 bands. PERC restarts on each pick. Add MOD ROTARY. |
-| | STRINGS | TONE, ATTACK, RELEASE, CHORUS, LEVEL | 16' 8' 4', held level, bowed attack and release, three-voice ensemble chorus |
-| | CHOIR PAD | VOWEL (AH OH OO EH EE), ATTACK, RELEASE, CHORUS, LEVEL | the string pad through three vowel formants |
+| | HAMMOND | REGISTER (JIMMY, BLUES, ROCK, GOSPEL), PERC, DRIVE, LESLIE (0 off, 1-49 CHORALE slow, 50-100 TREMOLO fast), LEVEL | v98: BANK ORGAN's drawbars as a tonewheel organ, with key click, percussion, a valve drive and its own Leslie whose rotors ramp between speeds |
+| | STRINGS | TONE, ATTACK, RELEASE, CHORUS, LEVEL | v98: every harmonic at about 1/k, like a bowed string's saw (it was drawbar octaves and sounded like an organ); held level, bowed attack and release, three-voice ensemble chorus |
+| | CHOIR PAD | VOWEL (sets OO-AH-AH, OH-AH-EH, OO-OH-AH, AH-EH-EE, OO-AH-EE), ATTACK, RELEASE, CHORUS, LEVEL | v98: three sections, each singing its own vowel: basses on the octave down, tenors on the note, sopranos on the upper harmonics. The formants are broad, so the sound no longer moves like a wah |
+| | ARCADE | WAVE (SQUARE, PULSE 25 %, PULSE 12.5 %), ARP (0 off, then an octave flip 6-24 times a second), CRUSH (sample rate and bits), RELEASE, LEVEL | v98: a polyphonic chip voice. Each note becomes a square or pulse built from its own harmonics. Nothing is pitch-tracked, so chords work |
 | | STRINGS OCTAVE, CHOIR OCTAVE | TONE or VOWEL, ATTACK, RELEASE, OCTAVE MIX, LEVEL | OCTAVE MIX sets the level of the existing octave-down and octave-up voices. At 0 they are muted, at 50 they match the original blend, and at 100 they double in level. Chorus is fixed at 50. |
 | | BRASS | TONE, BITE, RELEASE, WIDTH, LEVEL | drawbars with the 2 2/3', a filter that opens on the pick and settles |
 | | PIPE ORGAN | STOPS (FLUTES, DIAPASON, FULL, MIXTURE), SWELL, RELEASE, TONE, LEVEL | up to 16' .. 1' including the 1 3/5' |
 | One note (Square's crossings) | SQ BRASS, SQ BASS, SQ FLUTE | CUTOFF, RESONANCE, ENVELOPE, SUB, LEVEL | SFX SQUARE SYNTH's square and sub, then a brass filter, a bass filter or a rounded flute with breath |
 
-Load on the BlackBox (992, one block on): chord pads about 45-50 % of a block, BANK ORGAN 30 %, Square family 5 % (tools/research/synth_load.mjs). The chord types process every harmonic of every string, so a chord sounds rich, not like a clean synth.
+Load on the BlackBox (992, one block on): chord pads about 45-50 % of a block (v98: STRINGS, CHOIR and their OCTAVE versions 63 %, on the finer 36-band bank; ARCADE 55 %), BANK ORGAN 30 %, Square family 5 % (tools/research/synth_load.mjs). The chord types process every harmonic of every string, so a chord sounds rich, not like a clean synth.
 
 ### BST — PRE / BOOST (the tenth block)
 
 RANGEMASTER, EP BOOST, MAXIMIZER, FIXED WAH (the Vox V847 tone curve with the pedal parked; POSITION, PEAK, LEVEL), ACOUSTIC PRE (for a piezo pickup into a PA or a recorder: LOW CUT 20 to 200 Hz, DEQUACK, BODY, a feedback NOTCH 80 Hz to 4 kHz, LEVEL -12 to +12 dB), FUZZ FACE (the two-transistor circuit solved sample by sample, with FUZZ, VOLUME, PICKUP, BIAS and a germanium / silicon TRANSISTOR switch: it cleans up with the guitar's volume), and ENHANCE (moved here from SFX: BETTER adds second-harmonic warmth in parallel with the untouched signal, LOUDER is a clean 0 to +12 dB boost; [ENHANCE.md](ENHANCE.md)). Details in [PEDALS.md](PEDALS.md). It is reached with the FX button (GT, BST, CMP, SFX, EQ in the chain order), can be assigned to a footswitch in STOMP mode like any block, and is CC 29 (on/off), 61 (model), 97 and 102..105 (settings), toggle CC 17 in [MIDI.md](MIDI.md).
 
-SIGNATURE combines broad tone shaping, JFET-inspired harmonic color, pick attack enhancement and clean output gain. Its controls are BODY, FOCUS, RICHNESS, PUNCH and LEVEL (−12 to +12 dB). [SIGNATURE in the pedal guide](PEDALS.md#signature-bst)
+SIGNATURE combines broad tone shaping, JFET-inspired harmonic color, pick attack enhancement and clean output gain. Its controls are BODY, FOCUS, RICHNESS, PUNCH and LEVEL (−12 to +12 dB). v98: RICHNESS follows your playing level (up to −17 dB of second harmonic at 100 at any level; before, a DI guitar got −30 dB), and PUNCH lifts the pick by up to about 8 dB (it was 5). [SIGNATURE in the pedal guide](PEDALS.md#signature-bst)
 
 ### Effects
 

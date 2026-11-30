@@ -31,12 +31,17 @@ static float erb_o_floor2[ERB_O_BANDS];
 /* v98 POG OCTAVE HQ's own, finer layout: 46 bands from 60 Hz, 20 Hz + 3 % apart (at 100 Hz 23 Hz, POLY OCTAVE HQ's 62): fewer
  * partials of a chord share a band, so the +1 no longer warbles (a major third's off-octave energy -17.7 dB, -1.4 in the
  * 26 bands; docs/research/POG-OCTAVE.md 4b); its notes build up more slowly (half level ~30 ms on a low E, 13 in the 26) */
-#define ERB_P_BANDS 46
+#ifndef ERB_P_BANDS
+#define ERB_P_BANDS 36                              /* v98 round 4: 46 -> 36 for DSP load (the upper bands further apart, 20 Hz + 5 %) */
+#define ERB_P_SC    0.05f
+#endif
 #define ERB_P_S0    20.0f
-#define ERB_P_SC    0.03f
+#ifndef ERB_P_WIDTH
 #define ERB_P_WIDTH 0.7f
+#endif
 static px_erb_band erb_pband[ERB_P_BANDS];
 static float erb_pfc[ERB_P_BANDS], erb_p_floor2[ERB_P_BANDS];
+static float erb_p_w1[ERB_P_BANDS], erb_p_w2[ERB_P_BANDS];   /* v98 round 3: the +1's and +2's per-band weights (the top bands lifted) */
 static int erb_p_up2_n, erb_p_up3_n;
 #define ERB_FULL  ((float)ERB_O_BANDS)
 #ifndef PX_UP_STAB
@@ -53,6 +58,12 @@ static int erb_p_up2_n, erb_p_up3_n;
 #define ERB_UP_TRIM    0.88f                           /* (its level as the plain +1's: the follower's peaks read ~1 dB high) */
 #endif
 #define ERB_UP2_TOP 1250.0f                            /* the 2' from the bands under this (their fourfold under the rate's limit) */
+#ifndef POG_W1_K
+#define POG_W1_K 0.6f
+#define POG_W1_F0 600.0f
+#define POG_W2_K 1.5f
+#define POG_W2_F0 400.0f
+#endif
 #ifndef LOW_SEL_MIN
 #define LOW_SEL_MIN 0.1f
 #endif
@@ -112,6 +123,11 @@ static void erb_prepare(px_engine *e)
         if (erb_pfc[i] < 1800.0f) erb_p_up3_n = i + 1;
         const float floor2 = (0.25f * erb_pfc[i] - 30.0f) * 0.1f;
         erb_p_floor2[i] = floor2 > 0.0f ? (floor2 < 1.0f ? floor2 : 1.0f) : 0.0f;
+        /* v98 round 3: high notes lose their upper partials (the bank stops at 2.1 kHz, the +2 at ERB_UP2_TOP): the top bands
+         * lifted so a note's octaves keep their level up the neck */
+        const float a1 = (erb_pfc[i] - POG_W1_F0) * (1.0f / (2100.0f - POG_W1_F0)), a2 = (erb_pfc[i] - POG_W2_F0) * (1.0f / (ERB_UP2_TOP - POG_W2_F0));
+        erb_p_w1[i] = 1.0f + POG_W1_K * (a1 < 0.0f ? 0.0f : a1 > 1.0f ? 1.0f : a1);
+        erb_p_w2[i] = 1.0f + POG_W2_K * (a2 < 0.0f ? 0.0f : a2 > 1.0f ? 1.0f : a2);
     }
     for (int i = 0; i < 8; ++i) {
         const float offset = (float)(2 * i + 1);
@@ -131,6 +147,12 @@ static inline float erb_halfband(const float *samples, unsigned pos, const float
     return y;
 }
 
+#ifndef POG_PK_LO
+#define POG_PK_LO 0.1f
+#endif
+#ifndef POG_PK_HI
+#define POG_PK_HI 0.3f
+#endif
 #ifndef ERB_UP_CAP
 #define ERB_UP_CAP 1.5f
 #endif
@@ -214,7 +236,8 @@ PX_AINL static inline float erb_bank_t(px_erb_octave *state, float x, float up, 
                                                           -> w cos k a (with the instant level they beat on chords: the warble) */
             /* v98: from cos a and cos 2a (cos 4a = 2 cos²2a - 1, cos 3a = cos a (2 cos 2a - 1)): fewer multiplies */
             const float wc = wst * real * inv;         /* w cos a */
-            if (use_up2 && i < up2n) raised2 += wst * (2.0f * c2 * c2 - 1.0f);
+            raised += wst * c2 * (state->pg1[i] - 1.0f);   /* v98 round 3: the peak rule and the lift (pog_weights) */
+            if (use_up2 && i < up2n) raised2 += state->pg2[i] * wst * (2.0f * c2 * c2 - 1.0f);
             if (use_up3 && i < up3n) raised3 += wc * (2.0f * c2 - 1.0f);
             mid8 += wc;
         } else {
@@ -274,13 +297,32 @@ static inline float pog_bq(const float *c, float *z, float x)   /* a biquad, coe
     z[1] = c[2] * x - c[4] * y;
     return y;
 }
+static inline void pog_weights(px_erb_octave *state)
+{   /* v98 round 3 POG OCTAVE HQ: a band well under a neighbour holds mostly that neighbour's partial (its phase is a mix: the
+     * +1's and +2's intermodulation), so its upper voices fade out between POG_PK_LO and POG_PK_HI of the louder neighbour's level
+     * (a quiet chord note in its own band stays: tested at -12 dB); times the per-band lift. Six bands per sample in turn (each
+     * every 0.7 ms: the levels move over ms), none under 1e-6 (no work on near-silence) */
+    unsigned i = state->pk_i;
+    for (int n = 0; n < 6; ++n) {
+        const float l = i > 0 ? state->up_env[i - 1] : 0.0f, r = i + 1 < ERB_P_BANDS ? state->up_env[i + 1] : 0.0f;
+        const float nbv = l > r ? l : r, u = state->up_env[i];
+        float gp = 1.0f;
+        if (nbv > 1e-6f && u < POG_PK_HI * nbv)
+            gp = u <= POG_PK_LO * nbv ? 0.0f : (u - POG_PK_LO * nbv) * erb_inverse_root(nbv * nbv) * (1.0f / (POG_PK_HI - POG_PK_LO));
+        state->pg1[i] = gp * erb_p_w1[i]; state->pg2[i] = gp * erb_p_w2[i];
+        i = i + 1 < ERB_P_BANDS ? i + 1 : 0;
+    }
+    state->pk_i = (uint8_t)i;
+}
 static PX_HOT float erb_bank(const px_engine *e, px_erb_octave *state, float x, float up, float down, float up2, float range)
 {
-    const int stab = state == &e->erb_pitch && up != 0.0f ? e->up_stab : 0;
+    const int stab = state == &e->erb_pitch && (up != 0.0f || e->pog.on) ? e->up_stab : 0;   /* (v98: POG's follower always runs: OCT +2
+                                                          alone is steadied too, and a voice turned on finds a current level) */
     if (state == &e->erb_pitch && e->pog.on) {         /* v98 POG OCTAVE HQ: the +1 enriched by the input's own multiples (the 1st,
                                                           3rd and 4th, from each band: what the POGs add, ~25 dB under the octave),
                                                           then each voice through its own voicing; the -1 made as POLY OCTAVE HQ's */
         state->up3 = e->pog.h3 * up; state->mid8 = e->pog.h1 * up; state->pog_dsq = e->pog.dsq;
+        pog_weights(state);
         float upo;
         const float u2 = e->pog.h4 * up + e->pog.o2;  /* the 4th multiple: CHARACTER's share, and OCT +2 */
         (void)range;                                   /* (every band: POG has no RANGE) */

@@ -56,7 +56,9 @@ POLY OCTAVE HQ's phase-scaled octaves on a finer bank, voiced after the Electro-
 - **The +1 and +2 at the band's smoothed level** (4.5 ms up, 50 ms down), capped at 1.5x the band's real level so a dying band cannot crackle. The -1 is the HQ -1 with a mild shaping.
 - **OCT +2** is the POG's organ voice; at 100 it is about as loud as OCT +1. The POG sound is mostly +1 and +2 together with the dry low.
 - **CHARACTER** (0..100): 50 is the POG's measured colour, 100 is 2.5x that. It adds harmonic voices on the +1 (the fundamental, the twelfth, the 4th multiple), a short top-end burst at the pick, a top-band octave, low cut and presence on the +1, low cut, a 220 Hz bump and a squarer edge on the -1. No drive stage, no chorus, no added latency.
-- **Load** (BlackBox, the pitch block alone): 32 % with OCT +1 only, 53 % with +1, +2 and CHARACTER at 100 (POLY OCTAVE HQ 26 %). No late blocks. Heavy blocks alongside it can push the pedal into its overload safeguard.
+- **Load** (BlackBox, the pitch block alone): 53 % with OCT +1 only, 57 % with +1 and +2, 66 % with every voice up (POLY OCTAVE HQ 28 %). No late blocks. Heavy blocks alongside it can push the pedal into its overload safeguard.
+- **Gain staging**: a fixed trim from the knobs keeps several voices together from clipping, and each voice holds its level across CHARACTER.
+- **Chords**: a band much quieter than its neighbour (mostly that neighbour's leakage) fades its +1 and +2, cutting intermodulation further; quiet chord notes keep their octaves.
 
 ## FUZZ FACE (BST, v75): the circuit solved, not a clipper
 

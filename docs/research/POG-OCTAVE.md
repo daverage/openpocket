@@ -183,3 +183,59 @@ The second core stayed on; no bypass. RAM code 76.4 KB of 86 KB (9.6 KB free; 2.
   `6_combined_POG`, `6b_combined_POG_CHAR50`, `7_ref_MicroPOG`, `7_ref_POG`, `7_ref_ERB-PS2`: +1 only, 100 % wet.
 - `loop_chords`, `loop_arpeggio`, `loop_chug`, `loop_lead`, `loop_riff`: clean HQ and combined POG, each `up1_wet`,
   `down1_wet` and `mix_dry50_both100`, clean and driven. `levels.txt` lists their peak and RMS.
+
+## 4c. Round 3 refinement (v98, after release)
+
+Benches: `pog3.py` (two-tone intermodulation per voice, build-up, decay junk, chord level), `bal.py` (a quiet chord note's octaves), `notes.py` (level per note E2..A5), `lvl.py` (every voice and combination, CHARACTER 0/50/100), plus `bat.py`; host renders at 44.1 kHz through the PITCH block alone; hardware load with `tools/core2_probe.mjs`, the block alone. All other types (POLY OCTAVE HQ, LOWEST OCTAVE HQ, POLY SHIFTER, POLY OCT FUZZ, BANK ORGAN, every other run in `tests/equiv.sh`) are bit-identical to the v98 release.
+
+**Kept**
+
+| change | why | measured (CHARACTER 50 unless noted) |
+|---|---|---|
+| 46 bands at every setting (no switch to the 26 at CHARACTER 0 and OCT +2 0) | CHARACTER colours, it no longer changes tracking | +1 at CHARACTER 0: m3 / M3 intermodulation -2.8 / -1.2 dB -> -17.2 / -17.8 dB; no jump turning CHARACTER through 0 |
+| the level follower always runs in POG | OCT +2 alone was not steadied; a voice turned on found a stale level | (with it +2 alone is steadied; the remaining +2 error is phase, below) |
+| neighbour peak rule: a band under 0.3x its louder neighbour's smoothed level fades its +1 and +2 to nothing at 0.1x | such a band holds mostly the neighbour's partial; its phase is a mix, and doubling / quadrupling it is the intermodulation | +1 M3 -17.8 -> -20.4, fifth -19.6 -> -23.5, E2+B2 -16.0 -> -18.6 dB; +2 m3 -8.7 -> -9.1, M3 -15.1 -> -16.9 dB. A chord note 12 dB under its neighbour keeps its octaves (within 0.5 dB of before) |
+| per-band lift of the top bands (+1 up to +4 dB from 600 Hz to 2.1 kHz, +2 up to +8 dB from 400 Hz to 1250 Hz) | the bank stops at 2.1 kHz and the +2 at 1250 Hz: high notes lost level | spread over E2..A5: +1 3.7 -> 2.1 dB, +2 8.5 -> 4.0 dB; decay junk -38 -> -36 dB |
+| fixed mix trim from the knobs, (sum of squares)^-0.4 above 1 | DRY 50 with all octaves at 100 peaked 1.18 on a chord (output clipping: a likely source of the crackle) | peaks <= 0.93 at every CHARACTER; combined level -1..+0.7 dB re the input. No level follower: dynamics kept |
+| level flat across CHARACTER (+1.5 dB base on the upper voices, -0.35 dB per step; -1 per step -2 -> -1 dB; OCT +2 gain 4.5 -> 3.8) | +1 rose 1.8 dB from CHARACTER 0 to 100, -1 fell 2.7 dB, +2 was 1.5 dB over +1 | each voice within ~1.5 dB from CHARACTER 0 to 100 |
+| peak rule computed six bands per sample in turn into a table, none under 1e-6 | computing it every band every sample cost ~6 points on the pedal | the same figures as computing it each sample |
+
+**Tried and dropped**
+
+- Stronger peak rule (squared ratio; ramp 0.2..0.5): +1 M3 -25 dB, but a quiet chord note lost 9 to 20 dB of its octave.
+- Band width 0.6 / 0.85 / 1.0 (0.7 kept): build-up within 3 ms of 0.7 at every width (the low bands' own settling, ~21 ms at E2, sets it); wider worsened intermodulation, narrower gained little.
+- Faster level attack (0.05, 0.1 against 0.02): 1 ms quicker, 0.5..1 dB more intermodulation.
+- A stricter crackle cap (1.0x): no measurable change.
+- One Newton step in POG's inverse roots: the same sound within 0.1 dB, no measurable load saving on the pedal (reverted).
+- Onset path: kept as it is. Its burst sits 10..18 dB under the note's sustained level (no double attack); a 9 kHz sine's junk is -30 dB.
+
+**Load** (BlackBox, the block alone, no late blocks): OCT +1 only 53 % (CHARACTER 0 now runs the 46 bands: it was 32 % on the 26), +1 and +2 at CHARACTER 50..100 57 %, everything up with DRY 50 and OCT -1 66 % (peak 70). POLY OCTAVE HQ 28 %. The load follows the band count (~1 % per band); arithmetic trims inside the band loop do not show. With an amp and cab alongside, the full POG setting leaves little headroom.
+
+**Not done**: the shared-engine changes for POLY OCTAVE HQ. The peak rule needs the steadied level, which POLY does not run (PX_UP_STAB_POLY 0), and the owner asked for POLY OCTAVE HQ to stay as it is; it is the first candidate if that changes. The -1 voicing still has no POG reference.
+
+#### 4d. Round 3 on POLY OCTAVE HQ (tried, not kept)
+
+POLY OCTAVE HQ (26 bands), OCT +1 100, RANGE FULL, against v98:
+
+| | m3 / M3 / 5th IMD dB | quiet chord note's +1 (E2+G#2 / A2+C#3 / A3+B3, −12 dB) | build-up E2 ms |
+|---|---|---|---|
+| v98 | −2.7 / −1.4 / −15.9 | 50.8 / 44.9 / 49.8 | 8.5 |
+| steadied (capped) | −2.8 / −1.2 / −17.1 | 42.5 / 36.7 / 41.1 | 9.6 |
+| steadied + peak rule | −2.3 / −1.3 / −17.7 | 42.6 / 34.2 / 41.5 | 9.6 |
+
+POLY's bands are wide enough that a third falls in one band, so neither change touches the thirds. Both cost the quieter chord note 8–11 dB of +1, add junk at its 3rd harmonic and arrive 1 ms later. POLY OCTAVE HQ stays as v98.
+
+#### 4e. Round 4: 46 -> 36 bands for DSP load
+
+The owner needs POG under 60 % with every voice up, so NOISE SUPPRESSOR, SIGNATURE and VALVE fit beside it. Load follows the band count, about 1 % per band. The bands now sit 20 Hz + 5 % apart instead of 20 Hz + 3 %. The bottom bands barely move (60, 83, 107, 133 Hz), and the upper bands are wider.
+
+Intermodulation, averaged over eight roots from E2 up in minor-third steps, CHARACTER 50, in dB:
+
+| bands | m3 +1/+2 | M3 +1/+2 | 4th +1/+2 | 5th +1/+2 |
+|---|---|---|---|---|
+| 46 | −9.8/−6.4 | −15.7/−10.3 | −21.3/−15.8 | −21.9/−20.8 |
+| 38 | −8.6/−5.1 | −12.4/−8.7 | −19.1/−13.0 | −20.0/−16.1 |
+| 36 (kept) | −9.1/−5.0 | −11.6/−8.2 | −18.0/−12.7 | −19.5/−16.1 |
+| 32 | −11.0/−5.9 | −10.8/−6.2 | −16.5/−12.9 | −19.4/−16.0 |
+
+For comparison, POLY OCTAVE HQ's +1 measures −2.7 on a minor third and −1.4 on a major third (the single A-root pairs in 4d). Peaks with every voice up stay at or below 0.90. Pedal load is not measured yet; the estimate is about 10 points under round 3.

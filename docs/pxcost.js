@@ -12,14 +12,16 @@ export const COST = {
   "OCT:DETUNE": 7.3,
   "OCT:POLY OCTAVE HQ": 26.0,
   "OCT:LOWEST OCTAVE HQ": 19.5,
-  "OCT:POG OCTAVE HQ": 53.0,
+  "OCT:POG OCTAVE HQ": 56.0,
   "OCT:POLY SHIFTER": 37.0,
   "SYN:POLY OCT FUZZ": 44.0,
   "SYN:BANK ORGAN": 30.0,
-  "SYN:STRINGS": 48.0,
-  "SYN:CHOIR PAD": 49.0,
-  "SYN:STRINGS OCTAVE": 48.0, // Same bank work as STRINGS with the layer enabled.
-  "SYN:CHOIR OCTAVE": 49.0,
+  "SYN:STRINGS": 63.0,
+  "SYN:CHOIR PAD": 63.0,
+  "SYN:STRINGS OCTAVE": 63.0, // Same bank work as STRINGS with the layer enabled.
+  "SYN:CHOIR OCTAVE": 63.0,
+  "SYN:ARCADE": 55.0, // v98: measured on the BlackBox
+  "SYN:HAMMOND": 33.0, // v98: BANK ORGAN plus click, drive, Leslie (estimate) // v98: the pads' bank, chip weights, crush
   "SYN:BRASS": 50.0,
   "SYN:PIPE ORGAN": 45.0,
   "SYN:SQ BRASS": 4.0,
