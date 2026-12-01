@@ -157,7 +157,9 @@ await page.click("#scenemode");
 await page.waitForSelector('#scenemode[aria-pressed="true"]');
 sim.stdin.write("#press fs_up\n");
 await page.waitForSelector('#sceneactive button[value="1"][aria-pressed="true"]');
-ok(!(await page.isVisible("#fsassignments")), "Scene footswitch mode hides inactive assignments");
+ok(await page.isVisible("#fsassignments") && !(await page.isVisible("#fsl")) && !(await page.isVisible("#fsr")) &&
+   await page.isVisible("#ldbl") && await page.isVisible("#rhold"),
+  "Scene footswitch mode hides the press assignments and keeps the double tap and hold gestures (v100)");
 await page.selectOption("#scenecount", "2");
 await page.waitForSelector('#sceneactive button[value="2"]', { state: "hidden" });
 sim.stdin.write("#press fs_up\n");

@@ -38,7 +38,7 @@ static int st_save_fs(uint32_t k, const px_preset_t *p, uint8_t fs);   /* v48: w
 static int st_save_fsg(uint32_t k, const px_preset_t *p, uint8_t fs, const uint8_t *gs);   /* v75: and their gestures */
 static void st_scene_of(uint32_t k, px_scene_record *scene);
 static int st_save_scene(uint32_t k, const px_preset_t *p, uint8_t fs, const uint8_t *gs,
-                         const px_scene_record *scene);
+                         const px_scene_record *scene, uint8_t mode);
 static int ui_gs_diff(void);
 static uint8_t st_fs_of(uint32_t k);
 static void st_gs_of(uint32_t k, uint8_t *out);
@@ -275,12 +275,13 @@ static int ui_dirty(void)              /* the preset differs from what its slot 
 /* v75: the footswitches' gestures, beside ui_fs: [0] left double tap, [1] left hold, [2] right double tap, [3] right hold; each an action: 0..9 a block on / off, 12 BYPASS,
  * 16 the tuner, 17 the next preset, 18 the previous preset, 19 STOMP / PATCH mode; anything else (0xFF) nothing. Kept per preset (px_store.h). */
 static uint8_t ui_gs[4] = {0xFF, 0xFF, 0xFF, 0xFF};
+static uint8_t ui_fs_mode(void);
 static int ui_save_patch(uint32_t k)
 {
     px_preset_t base;
     px_scene_record scene;
     ui_scene_pack(&base, &scene);
-    return st_save_scene(k, &base, ui_fs, ui_gs, &scene);
+    return st_save_scene(k, &base, ui_fs, ui_gs, &scene, ui_fs_mode());
 }
 
 static int ui_gs_diff(void) { uint8_t s[4]; st_gs_of(cur_preset, s); return memcmp(s, ui_gs, 4) != 0; }
@@ -295,6 +296,15 @@ static void ui_scene_switches(int enabled)
 {
     ui_scene_mode = (uint8_t)enabled;
     if (enabled) ui_stomp = ui_byp = 0;
+}
+/* v100: the footswitch mode is saved with each preset (px_store.h, ST_MODE_OFF): 0 PATCH, 1 STOMP, 2 SCENE */
+static uint8_t ui_fs_mode(void) { return ui_scene_mode ? 2u : ui_stomp ? 1u : 0u; }
+static void ui_fs_mode_load(uint8_t m)          /* after ui_scene_load; m > 2 (none saved): the mode stays as it is */
+{
+    if (m > 2u) return;
+    ui_scene_mode = m == 2u && ui_scene_start;
+    ui_stomp = m == 1u;
+    if (!ui_stomp) ui_byp = 0;
 }
 static int ui_fs_valid(uint32_t t) { return t < PX_NBLK || t == PX_VALVE_ACTION || t == UI_FS_BYP; }
 static uint32_t ui_fs_get(int i) { uint32_t t = (uint32_t)(ui_fs >> (4 * i)) & 15u; return ui_fs_valid(t) ? t : UI_FS_NONE; }   /* (v75: 10 blocks, 0..9; 10 and 11 were accepted by the editor of v48..v74 but never meant: nothing; a stored 9 is cleared by st_migrate6) */
@@ -1431,6 +1441,7 @@ static struct {
     int8_t fs_b;                       /* v48: that footswitch */
     uint32_t gt[2];                    /* v75: the last plain press of each footswitch (the double tap's first), 0: none */
     uint8_t gs[4];                     /* v75: the gestures of the preset that was playing at the press (a PATCH-mode press changes the preset) */
+    uint8_t sc_tap, sc_press;          /* v100: SCENE mode: the scene before a double tap's first press, and before this press */
 } ug = {.fs = -1, .fs_b = -1};
 /* ---- v48: STOMP mode. ui_fs (the edit buffer's assignment, beside PRESET): low 4 bits the left footswitch (UB_FSDN),
  * high 4 the right one (UB_FSUP); 0..9 a block (v75; 0..8 before), UI_FS_BYP BYPASS, anything else nothing (px_store.h keeps it per slot) */
@@ -1540,9 +1551,11 @@ static void ui_press(int b, uint32_t now)   /* a button's plain press: at its pr
                                                 * other one soon after, while the first is still down, takes its step back
                                                 * and opens the tuner */
         ug.clk = 0;
-        if (ui_scene_mode) {
-            ug.fs = ug.fs_b = -1;
-            ug.gt[0] = ug.gt[1] = 0;
+        if (ui_scene_mode) {                   /* v100: the scene changes at once; a hold or a double tap takes it back (ui_buttons) */
+            const int i = ui_fs_idx(b);
+            if (!(ug.fs == b && ug.gt[i] && now - ug.gt[i] < UI_DTAP)) ug.sc_tap = (uint8_t)ui_scene;
+            ug.sc_press = (uint8_t)ui_scene;
+            ug.fs = ug.fs_b = (int8_t)b; ug.fs_t = now; ug.fs_set = 0; ug.fs_dir = 0;
             ui_action(b);
             return;
         }
@@ -1596,7 +1609,11 @@ static void ui_buttons(uint32_t now, uint32_t held)   /* every pass: which butto
             if (fsw && ui_mode != M_TUNER && ui_mode != M_DIAG && ui_mode != M_GLOBAL && ui_mode != M_SCENES) { /* v75: a double tap in STOMP mode */
                 const int i = ui_fs_idx(b);
                 if (ug.fs != b) { ug.gt[0] = ug.gt[1] = 0; }             /* (both footswitches: the tuner; no tap of either counts) */
-                else if (ug.gt[i] && now - ug.gt[i] < UI_DTAP && ui_stomp && ui_ga_valid(ug.gs[2 * i])) { ug.gt[i] = 0; ui_gesture(ug.gs[2 * i]); }
+                else if (ug.gt[i] && now - ug.gt[i] < UI_DTAP && (ui_stomp || ui_scene_mode) && ui_ga_valid(ug.gs[2 * i])) {
+                    ug.gt[i] = 0;
+                    if (ui_scene_mode) ui_scene_select(ug.sc_tap);   /* v100: back to the scene before the first tap */
+                    ui_gesture(ug.gs[2 * i]);
+                }
                 else ug.gt[i] = now;
             }
         }
@@ -1604,11 +1621,12 @@ static void ui_buttons(uint32_t now, uint32_t held)   /* every pass: which butto
             ug.fired[b] = 1; ug.clk = 0;
             ui_action(b == UB_PUSH ? UA_SAVE : b == UB_HOME ? UA_TUNER : b == UB_CAB ? UA_STOMP : UA_MIDI);
         }
-        else if (fsw && !ui_scene_mode && (held >> b & 1u) && !ug.fired[b] && ug.fs == b && !ug.fs_set && ui_mode != M_TUNER && ui_mode != M_DIAG && ui_mode != M_GLOBAL && ui_mode != M_SCENES &&
+        else if (fsw && (held >> b & 1u) && !ug.fired[b] && ug.fs == b && !ug.fs_set && ui_mode != M_TUNER && ui_mode != M_DIAG && ui_mode != M_GLOBAL && ui_mode != M_SCENES &&
                  ui_ga_valid(ug.gs[2 * ui_fs_idx(b) + 1]) && now - ug.t[b] >= UI_HOLD_FS) {   /* v75: a hold: the press's own step is taken back, then the action */
             const int i = ui_fs_idx(b);
             ug.fired[b] = 1; ug.gt[i] = 0;
-            if (ug.fs_dir) { if (ui_stomp) ui_fs_toggle(i); else ui_preset_step(-ug.fs_dir); }
+            if (ui_scene_mode) ui_scene_select(ug.sc_press);   /* v100: the press's scene step taken back */
+            else if (ug.fs_dir) { if (ui_stomp) ui_fs_toggle(i); else ui_preset_step(-ug.fs_dir); }
             ug.fs = -1;
             ui_gesture(ug.gs[2 * i + 1]);
         }

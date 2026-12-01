@@ -166,7 +166,7 @@ limiter (transparent up to -2 dBFS) instead of a hard clip.
 | HOME | Back to PLAY. On PLAY, opens the preset list. Hold for 0.7 s to open the tuner. Release and hold again for **GLOBAL**. |
 | Right / left footswitch | next / previous preset (on a block's EDIT page it also goes back to PLAY, where the preset shows). Coming back to a preset you edited without saving gives the edit back (one edit is kept) |
 | **Both footswitches** | **tuner** (the first one changes the preset at once, as always; the second within about 0.15 s changes it back and opens the tuner). Both again leave it |
-| **Hold CAB** (0.8 s) | Cycles **PATCH → STOMP → SCENE** on a patch with scenes enabled. In PATCH, the footswitches change presets. In STOMP, they toggle the assigned effect, Valve or bypass. In SCENE, the left switch selects the previous scene and the right selects the next, wrapping between A and C. The PLAY footer shows the assignments, for example `STOMP   L: VLV   R: BYP`. Tap CAB to open PITCH. |
+| **Hold CAB** (0.8 s) | Cycles **PATCH → STOMP → SCENE** on a patch with scenes enabled. In PATCH, the footswitches change presets. In STOMP, they toggle the assigned effect, Valve or bypass. In SCENE, the left switch selects the previous scene and the right selects the next, wrapping between A and C. The PLAY footer shows the assignments, for example `STOMP   L: VLV   R: BYP`. Saving a patch saves the mode with it, and loading the patch brings that mode back. Patches saved before v100 keep whatever mode the pedal is in. Tap CAB to open PITCH. |
 | Footswitch held + a block button (STOMP) | Assigns that footswitch. MOD, AMP, CAB, DLY and REV directly assign MOD, SYNTH, PITCH, DRIVE / FUZZ and FILTER (v99: DLY and REV were DELAY and REVERB). FX cycles through Valve, all ten blocks, BYPASS and unassigned. Save the preset to keep its assignments. |
 | BYPASS on a footswitch (STOMP) | the dry guitar, every block off (DSP off); the footer turns red (`BYPASSED`). Press again to come back. Leaving STOMP mode ends it. STOMP mode is kept in the flash with the next save |
 | AMP, CAB, DLY, REV, MOD | jump to the block; press again = on/off |
@@ -187,7 +187,7 @@ The PLAY header shows the active scene or footswitch mode and the patch output l
 Each scene has its own block on/off states, settings, Valve and patch volume. Models and routing are shared.
 Select a scene to edit it, and use **Copy scene to** to duplicate its sound settings. Set the default scene
 and save the patch. A scene switch acts on press and skips the usual edit debounce. In SCENE mode the
-footswitches use single presses only. Use **Hold HOME** to open the tuner.
+footswitches' double tap and hold gestures work as in STOMP mode (v100); pressing both does not open the tuner, so use **Hold HOME**.
 
 On **GLOBAL**, turn PARA to select **Output EQ**, **Input High-Pass**, **Limiter**,
 **Tuner Lights**, or **Button Lights**. Press PARA to edit, turn it to adjust, and press it again to confirm. The effects
@@ -272,7 +272,7 @@ These settings apply across presets. On v81, open **GLOBAL** from the tuner with
 The defaults change nothing in the sound. Older stores read as the defaults (v99: the TAILS setting went with the delay and reverb).
 
 ## Footswitch gestures (v75)
-Each footswitch has a **double tap** (STOMP mode only: the two toggles cancel, then the action runs) and a **hold** (0.7 s: the press's own step is taken back, then the action runs; PATCH mode too).
+Each footswitch has a **double tap** (STOMP mode: the two toggles cancel, then the action runs; SCENE mode, v100: the pedal returns to the scene before the first tap, then the action runs) and a **hold** (0.7 s: the press's own step is taken back, then the action runs; PATCH and SCENE mode too). In SCENE mode the scene still changes at the press, so a gesture plays the other scene briefly before it is taken back.
 Actions include toggling a block or Valve, BYPASS, the tuner, the next or previous preset, STOMP / PATCH mode, and unassigned. In the web editor, expand **Sound → Footswitches** to set them. Save the preset to keep them.
 
 ## Stage view (v75)

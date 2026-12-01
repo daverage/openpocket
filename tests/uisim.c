@@ -27,7 +27,8 @@ static int saved_ok[52];
 #include "../firmware/px_scene.h"
 static px_scene_record saved_scenes[52];
 static void st_get(uint32_t k, px_preset_t *p) { if (saved_ok[k]) *p = saved[k]; else px_preset_factory(p, (int)k); }
-static int st_save(uint32_t k, const px_preset_t *p) { saved[k] = *p; saved_ok[k] = 1; return 0; }
+static uint8_t saved_mode[52];                             /* v100: footswitch mode per preset (0xFF: none) */
+static int st_save(uint32_t k, const px_preset_t *p) { saved[k] = *p; saved_ok[k] = 1; saved_mode[k] = 0xFFu; return 0; }
 static int st_reset(uint32_t k) { saved_ok[k] = 0; memset(&saved_scenes[k], 0, sizeof saved_scenes[k]); return 0; }
 static int st_saved(uint32_t k) { return saved_ok[k]; }
 static uint8_t saved_fs[52], ui_fs = 0xFFu;                 /* v48: footswitch assignments */
@@ -55,13 +56,16 @@ static void audio_globals(const px_global_t *g) { (void)g; }
 static int st_commit(void) { return 0; }
 #include "ui_global.h"
 static void st_scene_of(uint32_t k, px_scene_record *scene) { *scene = saved_scenes[k]; }
+static uint8_t st_mode_of(uint32_t k) { return saved_ok[k] && saved_mode[k] <= 2u ? saved_mode[k] : 0xFFu; }
 static int st_save_scene(uint32_t k, const px_preset_t *p, uint8_t fs, const uint8_t *gs,
-                         const px_scene_record *scene)
+                         const px_scene_record *scene, uint8_t mode)
 {
     saved_scenes[k] = *scene;
-    return st_save_fsg(k, p, fs, gs);
+    st_save_fsg(k, p, fs, gs);
+    saved_mode[k] = mode;
+    return 0;
 }
-static void load_preset(uint32_t i) { st_get(i, &PRESET); ui_fs = st_fs_of(i); st_gs_of(i, ui_gs); px_scene_record scene; st_scene_of(i, &scene); ui_scene_load(&scene); }   /* (v75: and its gestures) */
+static void load_preset(uint32_t i) { st_get(i, &PRESET); ui_fs = st_fs_of(i); st_gs_of(i, ui_gs); px_scene_record scene; st_scene_of(i, &scene); ui_scene_load(&scene); ui_fs_mode_load(st_mode_of(i)); }   /* (v75: and its gestures; v100: and its footswitch mode) */
 
 static void shot(const char *dir, const char *name)
 {
@@ -413,6 +417,22 @@ static int gestures(void)
     hold(1u << UB_FSDN, 60); hold(0, 400);
     ui_gs[1] = 0xFF; tap(UB_FSUP); hold(0, 120); tap(UB_FSUP); hold(0, 400);
     GCHECK(PRESET.on[PX_B_COMP] == 0, "PATCH mode: a double tap runs no gesture");
+    /* v100: SCENE mode: the press steps the scene at once; a double tap or a hold takes the step(s) back, then its action runs */
+    load_preset(9); cur_preset = 9; ui_scene_enable(1); ui_scene_switches(1); hold(0, 400);
+    ui_gs[0] = 0xFF; ui_gs[1] = UI_GA_TUNER; ui_gs[2] = PX_B_COMP; ui_gs[3] = 0xFF; PRESET.on[PX_B_COMP] = 0;
+    tap(UB_FSUP); hold(0, 500);
+    GCHECK(ui_scene_mode && ui_scene == 1u && PRESET.on[PX_B_COMP] == 0, "SCENE mode: a single tap steps A to B at once, no gesture");
+    tap(UB_FSUP); hold(0, 120); tap(UB_FSUP); hold(0, 500);
+    GCHECK(ui_scene == 1u && PRESET.on[PX_B_COMP] == 1, "SCENE mode: a double tap (B to C to A) returns to B, then its action runs in B");
+    tap(UB_FSUP); hold(0, 450); tap(UB_FSUP); hold(0, 500);
+    GCHECK(ui_scene == 0u && PRESET.on[PX_B_COMP] == 0, "SCENE mode: two taps 450 ms apart are two scene steps (B to C to A), no gesture");
+    hold(1u << UB_FSDN, 800);
+    GCHECK(ui_scene == 0u && ui_mode == M_TUNER, "SCENE mode: a hold takes its step back (still A), then opens the tuner");
+    hold(0, 300); hold(1u << UB_FSDN, 60); hold(0, 400);
+    GCHECK(ui_mode != M_TUNER, "SCENE mode: a switch leaves the tuner");
+    ui_gs[1] = 0xFF; { const unsigned sc = ui_scene; hold(1u << UB_FSDN, 900); hold(0, 400);
+    GCHECK(ui_scene == (sc + PX_SCENES - 1u) % PX_SCENES, "SCENE mode: no hold gesture set: the press's step stands"); }
+    ui_scene_switches(0);
     /* the gestures are part of the preset: EDITED until they are saved, kept with the slot */
     ui_stomp = 1; load_preset(9); cur_preset = 9; ui_gs[0] = 0xFF; ui_gs[1] = 0xFF; ui_gs[2] = 0xFF; ui_gs[3] = 0xFF;
     GCHECK(!ui_dirty(), "unchanged gestures: not edited");

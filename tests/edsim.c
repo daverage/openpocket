@@ -115,6 +115,7 @@ static void st_get(uint32_t k, px_preset_t *p);
 static uint8_t ui_fs = 0xFFu;                          /* v48: the footswitches' assignment (ui.h) */
 static uint8_t st_fs_of(uint32_t k);
 static void st_gs_of(uint32_t k, uint8_t *out);
+static uint8_t st_mode_of(uint32_t k);
 static void load_preset(uint32_t i);
 static uint32_t master_vol = 80;
 static int bat_mv = 3920, bat_usb_mv = 0;
@@ -130,7 +131,7 @@ static void b_num(char *d, uint32_t v) { char t[12]; int n = 0; while (*d) d++; 
 static void b_str(char *d, const char *s) { while (*d) d++; while (*s) *d++ = *s++; *d = 0; }
 #include "../firmware/ui_text.h"
 #include "../firmware/ui.h"
-static void load_preset(uint32_t i) { st_get(i, &PRESET); ui_fs = st_fs_of(i); st_gs_of(i, ui_gs); px_scene_record scene; st_scene_of(i, &scene); ui_scene_load(&scene); }   /* (v75: and its gestures) */
+static void load_preset(uint32_t i) { st_get(i, &PRESET); ui_fs = st_fs_of(i); st_gs_of(i, ui_gs); px_scene_record scene; st_scene_of(i, &scene); ui_scene_load(&scene); ui_fs_mode_load(st_mode_of(i)); }   /* (v75: and its gestures; v100: and its footswitch mode) */
 static uint32_t dsp_load = 42u;
 static int dsp_bypass;
 static uint32_t ed_load(void) { return dsp_load; }

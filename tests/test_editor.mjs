@@ -121,8 +121,14 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   await ed.scene(3, 1);
   ok(await ed.save(slot) === 0, "Scenes: save the patch and the default scene");
   await ed.select(0);
-  ok(!(await ed.state()).scenes.start, "Scenes: a legacy patch has scenes disabled");
+  ok(!(await ed.state()).scenes.start && !(await ed.state()).scenes.mode, "Scenes: a legacy patch has scenes disabled, so PATCH mode");
   await ed.select(slot);
+  current = await ed.state();
+  ok(current.scenes.mode === true, "Scenes: a patch saved in SCENE mode comes back in SCENE mode (v100)");
+  await ed.scene(6, 0);
+  await ed.select(0);
+  await ed.select(slot);
+  ok((await ed.state()).scenes.mode === true, "Scenes: an unsaved mode change is dropped on reload (v100)");
   current = await ed.state();
   ok(current.scenes.start === 2 && current.scenes.active === 1 && !current.dirty &&
      !current.preset.on[delay] && !current.preset.on[reverb] && current.preset.p[delay][0] === 77,
@@ -183,6 +189,23 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   await ed.footswitch({ left: 15 });
   const f3 = await ed.footswitch({ right: 15 });
   ok(f3.right === 15 && !(await ed.state()).dirty, "nothing assigned again: the preset is as saved");
+}
+// v100: each saved preset keeps its own footswitch mode; a preset saved before v100 keeps the mode the pedal is in
+{
+  await ed.select(48);
+  await ed.footswitch({ stomp: true });
+  ok(await ed.save(48) === 0, "mode per preset: slot 49 saved in STOMP");
+  await ed.select(49);
+  ok((await ed.footswitch()).stomp, "mode per preset: a preset saved before v100 keeps STOMP");
+  await ed.footswitch({ stomp: false });
+  ok(await ed.save(49) === 0, "mode per preset: slot 50 saved in PATCH");
+  await ed.select(48);
+  ok((await ed.footswitch()).stomp, "mode per preset: slot 49 comes back in STOMP");
+  await ed.select(49);
+  ok(!(await ed.footswitch()).stomp, "mode per preset: slot 50 comes back in PATCH");
+  await ed.slotPut(48, null, false);
+  await ed.slotPut(49, null, true);
+  await ed.select(0);
 }
 
 // v75: docs/pxcost.js, the estimate behind the editor's "may not fit" warning, has every live type of every block but the gate

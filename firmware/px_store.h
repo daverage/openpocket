@@ -40,7 +40,9 @@ typedef char st_size_check[(sizeof(px_preset_t) < ST_SLOT && ST_NSLOT == 52u) ? 
  * pad[2] (v48): bit 0 = STOMP mode (firmware/ui.h); 0 = PATCH mode, as every earlier save wrote.
  * v48: each slot's last byte (ST_SLOT - 1, after the preset and its mark) holds the footswitches' assignment in
  * STOMP mode (firmware/ui.h, ui_fs): low 4 bits the left footswitch, high 4 the right; 0..9 a block (v75; 0..8 before), 12 BYPASS,
- * 15 nothing. Earlier saves left it 0xFF (erased): nothing assigned. The format is unchanged. */
+ * 15 nothing. Earlier saves left it 0xFF (erased): nothing assigned. The format is unchanged.
+ * v100: slot byte ST_MODE_OFF holds the footswitch mode the preset was saved in (0 PATCH, 1 STOMP, 2 SCENE); earlier
+ * saves, and presets put by the editor, left it 0xFF: loading them keeps the mode the pedal is in. The format is unchanged. */
 typedef struct { uint32_t magic, seq; uint16_t crc; uint8_t ver, nslot, last, pad[3]; } st_hdr_t;   /* 16 B */
 static uint8_t st_slot[ST_NSLOT][ST_SLOT] __attribute__((aligned(4)));
 /* Two extension sectors per preset copy, above autosave and below the old preset store. */
@@ -363,6 +365,14 @@ static void st_gs_of(uint32_t k, uint8_t *out)
         out[i] = old_valve && action == PX_B_COMP ? PX_VALVE_ACTION : action;
     }
 }
+/* v100: slot k's saved footswitch mode (0 PATCH, 1 STOMP, 2 SCENE; 0xFF none: keep the current mode) */
+#define ST_MODE_OFF (PX_PRESET_BASE_SIZE + 9u)
+typedef char st_mode_check[(ST_MODE_OFF < ST_SLOT - 1u && ST_MODE_OFF > PX_PRESET_BASE_SIZE + 8u) ? 1 : -1];
+static uint8_t st_mode_of(uint32_t k)
+{
+    uint8_t m = st_saved(k) ? st_slot[k][ST_MODE_OFF] : 0xFFu;
+    return m <= 2u ? m : 0xFFu;
+}
 static void st_pack_preset(uint32_t k, const px_preset_t *p)
 {
     memset(&st_scene[k], 0, sizeof st_scene[k]);
@@ -374,9 +384,10 @@ static void st_pack_preset(uint32_t k, const px_preset_t *p)
     st_slot[k][ST_VALVE_OFF + 2u] = p->valve_level;
     st_slot[k][PX_PRESET_BASE_SIZE + 8u] = p->patch_volume;
 }
-/* save p, with its footswitch assignment fs and gestures gs (4 bytes, or 0: none), to slot k (becomes the start slot) */
+/* save p, with its footswitch assignment fs and gestures gs (4 bytes, or 0: none), to slot k (becomes the start slot);
+ * v100: and its footswitch mode (0 PATCH, 1 STOMP, 2 SCENE, 0xFF none) */
 static int st_save_scene(uint32_t k, const px_preset_t *p, uint8_t fs, const uint8_t *gs,
-                         const px_scene_record *scene)
+                         const px_scene_record *scene, uint8_t mode)
 {
     if (k >= ST_NSLOT || !st_ok) return -1;
     uint8_t old_slot[ST_SLOT], old_last = st_last;
@@ -386,6 +397,7 @@ static int st_save_scene(uint32_t k, const px_preset_t *p, uint8_t fs, const uin
     if (scene) st_scene[k] = *scene;
     if (gs) memcpy(&st_slot[k][ST_GS_OFF], gs, 4);
     st_slot[k][ST_SLOT - 1u] = fs;
+    st_slot[k][ST_MODE_OFF] = mode <= 2u ? mode : 0xFFu;
     st_last = (uint8_t)k;
     const int rc = st_commit();
     if (rc) {
@@ -397,7 +409,7 @@ static int st_save_scene(uint32_t k, const px_preset_t *p, uint8_t fs, const uin
 }
 static int st_save_fsg(uint32_t k, const px_preset_t *p, uint8_t fs, const uint8_t *gs)
 {
-    return st_save_scene(k, p, fs, gs, 0);
+    return st_save_scene(k, p, fs, gs, 0, 0xFFu);
 }
 static int st_save_fs(uint32_t k, const px_preset_t *p, uint8_t fs) { return st_save_fsg(k, p, fs, 0); }
 static int st_save(uint32_t k, const px_preset_t *p) { return st_save_fs(k, p, 0xFFu); }

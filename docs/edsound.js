@@ -12,7 +12,7 @@ let dragging = null;
 let fs = null;
 const FS_NONE = 15, FS_BYP = 12;
 const valveOption = (label) => app.ed?.hasValve ? [[VALVE_ACTION, label]] : [];
-// v75: the gestures (protocol 9): a double tap (in STOMP mode) and a hold of each footswitch, each an action
+// v75: the gestures (protocol 9): a double tap (in STOMP mode; v100: and SCENE mode) and a hold of each footswitch, each an action
 const GEST = [["ldbl", "Left: double tap"], ["lhold", "Left: hold"], ["rdbl", "Right: double tap"], ["rhold", "Right: hold"]];
 function gestOptions(sel, v) {
   sel.textContent = "";
@@ -40,8 +40,8 @@ function renderFs() {
   $("stomp").setAttribute("aria-pressed", String(!scenes && fs.stomp));
   $("scenemode").hidden = !app.st?.scenes?.start;
   $("scenemode").setAttribute("aria-pressed", String(!!scenes));
-  $("fsassignments").hidden = !fs.stomp || !!scenes;
-  $("fsgest").hidden = !!scenes;
+  $("fsassignments").hidden = !fs.stomp && !scenes || (!!scenes && !fs.gestures);   // v100: SCENE mode shows the gestures only
+  for (const id of ["fsl", "fsr"]) $(id).closest("label").hidden = !!scenes;
   $("fsmode").textContent = fs.bypass ? "Bypassed" : scenes ? "Scene" : fs.stomp ? "Stomp" : "Patch";
   if (document.activeElement !== $("fsl")) fsOptions($("fsl"), fsValid(fs.left));
   if (document.activeElement !== $("fsr")) fsOptions($("fsr"), fsValid(fs.right));

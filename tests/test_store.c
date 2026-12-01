@@ -108,6 +108,14 @@ int main(void)
     CHECK(st_fs_of(6) == 0xFFu, "a factory slot: nothing assigned");
     st_ui = 0u;
 
+    /* v100: each slot keeps the footswitch mode it was saved in; earlier saves and factory slots have none */
+    CHECK(st_mode_of(5) == 0xFFu && st_mode_of(6) == 0xFFu, "a save without a mode, and a factory slot: no footswitch mode");
+    CHECK(st_save_scene(5, &p, 0xC5u, 0, 0, 2u) == 0 && st_save_scene(7, &p, 0xFFu, 0, 0, 1u) == 0, "save slot 6 in SCENE mode, slot 8 in STOMP");
+    reboot();
+    CHECK(st_mode_of(5) == 2u && st_mode_of(7) == 1u && st_fs_of(5) == 0xC5u, "after a reboot: each slot's own footswitch mode");
+    CHECK(st_save_fs(7, &p, 0xFFu) == 0 && st_mode_of(7) == 0xFFu, "a save without a mode clears it");
+    CHECK(st_save_scene(7, &p, 0xFFu, 0, 0, 9u) == 0 && st_mode_of(7) == 0xFFu, "a mode out of range is stored as none");
+
     /* Older format 7 saves leave the Valve bytes erased and assign its controls to COMP. */
     {
         const uint32_t k = 7;
@@ -312,7 +320,7 @@ int main(void)
         memcpy(first.name[1], "Rhythm", 7);
         for (unsigned i = 0; i < PX_SCENES - 1u; i++) px_scene_capture(&first.other[i], &patch);
         first.other[0].volume = 12;
-        CHECK(st_save_scene(slot, &patch, 0xFFu, 0, &first) == 0, "scene bank saves");
+        CHECK(st_save_scene(slot, &patch, 0xFFu, 0, &first, 0xFFu) == 0, "scene bank saves");
         reboot();
         st_scene_of(slot, &got);
         CHECK(!memcmp(&first, &got, sizeof got), "two-scene bank and hidden C survive reboot");
@@ -324,7 +332,7 @@ int main(void)
         for (int cut = 0; cut < 13800; cut += 47) {
             cut_at = cut;
             dead = ops = 0;
-            const int rc = st_save_scene(slot, &patch, 0xFFu, 0, &next);
+            const int rc = st_save_scene(slot, &patch, 0xFFu, 0, &next, 0xFFu);
             if (rc) {
                 st_scene_of(slot, &got);
                 CHECK(!memcmp(&first, &got, sizeof got), "failed scene save rolls back the in-memory slot");

@@ -266,6 +266,7 @@ static uint8_t st_fs_of(uint32_t k);
 static void load_preset(uint32_t i) { st_get(i, &PRESET); ui_fs = st_fs_of(i); preset_new = 1; }
 #else
 static void st_gs_of(uint32_t k, uint8_t *out);
+static uint8_t st_mode_of(uint32_t k);                 /* v100: the preset's saved footswitch mode (px_store.h) */
 static void load_preset(uint32_t i);                   /* (defined after ui.h: it loads the gestures too, ui_gs) */
 #endif
 
@@ -551,6 +552,7 @@ static void load_preset(uint32_t i)
     st_gs_of(i, ui_gs);
     st_scene_of(i, &scene);
     ui_scene_load(&scene);
+    ui_fs_mode_load(st_mode_of(i));      /* v100: the footswitch mode it was saved in */
     preset_new = 1;
 }
 #include "px_lights.h"      /* the button lights follow the blocks (issue #8; px_leds.h drives them) */
@@ -748,8 +750,10 @@ static void app_main(void)
     a_hold = 1;                          /* DSP bypassed until the UI is up and 1.5 s have passed */
     px_flash_boot();                     /* the flash's size; a staging area an update left */
     px_store_boot();                     /* the saved presets and the settings; start on the last one saved */
-    ui_scene_mode = ui_scene_start && (st_ui & 2u);
-    ui_stomp = !ui_scene_mode && (st_ui & 1u);
+    if (st_mode_of(cur_preset) > 2u) {   /* v100: a preset saved with its mode has it already (load_preset) */
+        ui_scene_mode = ui_scene_start && (st_ui & 2u);
+        ui_stomp = !ui_scene_mode && (st_ui & 1u);
+    }
     px_usb_start();                      /* USB-MIDI device + update entry (web installer); v42: USB audio when set */
     audio_start();                       /* guitar -> DSP engine -> output, amp enabled */
     leds_init();                         /* the button lights: all off loaded, then on (PC7 low), as stock */
