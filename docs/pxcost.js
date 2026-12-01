@@ -31,6 +31,7 @@ export const COST = {
   "SFX:BITCRUSHER": 3.3,
   "SFX:SLICER": 5.0,
   "SFX:LO-FI RADIO": 4.3,
+  "SFX:ACOUSTIC SIM": 16.8, // v101: scaled host estimate (1.22 ms/s, with the exciter and the body tail), not read on a pedal yet
   "EQ:5 BAND": 6.0,
   "EQ:GRAPHIC 5": 5.9,
   "EQ:PARAMETRIC": 4.7,

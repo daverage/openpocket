@@ -61,6 +61,7 @@ enum { PX_SFX_AUTOWAH, PX_SFX_LFOWAH,                /* reserved (v99: FILTER) *
        PX_SFX_ENHANCE, PX_SFX_RANGEMASTER, PX_SFX_EPBOOST, PX_SFX_MAXIMIZER,   /* reserved: v75 moved them to the BST block (px_preset_canonical) */
        PX_SFX_ACOUSTIC,                                /* reserved (v99: DRIVE) */
        PX_SFX_PULSE, PX_SFX_CHIP, PX_SFX_CROSS, PX_SFX_FORMANT, PX_SFX_CROSS_SAW, PX_SFX_CROSS_TRI, PX_SFX_CROSS_OSC,   /* reserved */
+       PX_SFX_ACSIM,                                   /* v101: ACOUSTIC SIM, an electric guitar as a miked steel-string acoustic (engine/px_acsim.h, docs/ACOUSTIC_SIM.md) */
        PX_SFX_COUNT };
 /* SYNTH block type ids: 0..15 and 17..33 are the reserved catalogue of the removed tracker synths (v29..v97); 16 (POLY OCT FUZZ) is reserved since v99 (DRIVE) */
 enum { PX_SYN_X_ORGAN, PX_SYN_X_CHURCH, PX_SYN_X_STRINGS, PX_SYN_X_CHOIR, PX_SYN_X_MONO, PX_SYN_X_PWM,
@@ -149,6 +150,29 @@ typedef struct {
 } px_signature;
 /* v76: ACOUSTIC DRIVE (SFX): a drive shaped for a piezo (high-pass, low-pass and a dip before a soft asymmetric clipper, 2x oversampled), blended with the dry guitar */
 typedef struct { px_bq hp, lp, dip, tone; float g, bias, off, blend, wet_n, lvl, lvl_t, kl, dc, kdc, dl[20]; unsigned di; pxp_os os; } px_ad;
+/* v101: ACOUSTIC SIM (SFX, engine/px_acsim.h): pickup compensation, a treble exciter, conditioning, four bands (attack and acoustic decay), a modal
+ * body with its short wooden tail, and the radiation EQ. 18 biquads and a 4-line feedback network, about 4.8 KB. */
+#define PX_AS_NB 4                                    /* bands: < 250 Hz, 250..1200, 1.2k..3.5k, > 3.5k */
+#define PX_AS_NM 4                                    /* body modes */
+#define PX_AS_CR 4                                    /* the bands' gains are worked out every 4 samples (11 kHz) */
+#define PX_AS_TN 4                                    /* the body tail's delay lines */
+#define PX_AS_TL 280                                  /* each line's room (samples; the longest, JUMBO's, is 277) */
+typedef struct {
+    px_bq pu[3], hp, lp;                              /* stage 1 (resonance cut, regularised top, low mids), stage 2 (55 Hz, 12 kHz) */
+    px_bq xo[3];                                      /* the band split: high-passes at 3500, 1200, 250 Hz, each on what is left below the last; the four sum back to the input */
+    px_bq md[PX_AS_NM], rs[3];                        /* stage 5: the body's modes (parallel) and the radiation EQ (in series) */
+    float ef[PX_AS_NB], lt[PX_AS_NB], tr[PX_AS_NB], dl[PX_AS_NB], dg[PX_AS_NB];   /* the 8 ms level, its log2 smoothed (the attack's reference), attack amount, the damping so far (log2), its gain */
+    float tmax[PX_AS_NB], dc[PX_AS_NB], mg[PX_AS_NM];
+    float pk[PX_AS_NB], pd[PX_AS_NB], dk[PX_AS_NB];                 /* each band's peak level (log2), falling at an electric note's rate pd: a new note winds the decay back by how far it tops it; dk: the damping allowed per log2 of fall from it */
+    float gb[PX_AS_NB];                               /* each band's gain (attack x decay), refreshed every PX_AS_CR samples */
+    float kef, klt, ktu, ktd, kdg, pg;
+    int cr;                                           /* the control-rate counter */
+    float body, body_t, lvl, lvl_t, kl;
+    px_bq xh, xl, xo2;                                /* the exciter: its band in (2.2 .. 6 kHz), the new harmonics out (above 3.5 kHz) */
+    float xe, xr, xamt, kxa, kxr;                     /* the band's level, its reciprocal (control rate), the amount, the follower's coefficients */
+    float tb[PX_AS_TN][PX_AS_TL], tlp[PX_AS_TN], tg[PX_AS_TN], tk, thp, thk, tmix;   /* the body tail: lines, damping states, feedback gains, damping, input high-pass, level */
+    int tlen[PX_AS_TN], ti[PX_AS_TN];
+} px_as;
 typedef struct { float x[6], y[6]; } px_hb;           /* v38: a half-band filter's all-pass sections (x2 up or down) */
 
 typedef struct {
@@ -275,6 +299,7 @@ typedef struct px_engine_s {
     px_vw vw;                                          /* BST VOX FIXED WAH: one biquad (about 70 bytes) */
     px_ap ap;                                          /* BST ACOUSTIC PREAMP (v76): seven biquads, about 250 bytes */
     px_signature signature;                            /* BST SIGNATURE: tone, JFET color and pick enhancement */
+    px_as as;                                          /* v101 SFX ACOUSTIC SIM (engine/px_acsim.h) */
     px_ad ad;                                          /* SFX ACOUSTIC DRIVE (v76): four biquads and the oversampling filter, about 450 bytes */
     px_ff ff;                                          /* BST FUZZ FACE: the two-transistor circuit, solved per sample (engine/px_pedals.h) */
     px_rm rm;                                          /* SFX RANGEMASTER: the circuit (about 700 bytes), set up by pxp_rm_init like ENHANCE */

@@ -275,11 +275,13 @@ static const char *const PN_FF[] = {"FUZZ", "VOLUME", "PICKUP", "BIAS", "TRANSIS
 static const char *const PN_AP[] = {"LOW CUT", "DEQUACK", "BODY", "NOTCH", "LEVEL"};   /* BST ACOUSTIC PREAMP (v76): the high-pass (Hz), the piezo de-quack (dip + shelf + attack dip), the body (below 50 cuts the box, above adds low and air), the feedback notch (0 = off, else Hz), -12..+12 dB */
 static const char *const PN_SIGNATURE[] = {"BODY", "FOCUS", "RICHNESS", "PUNCH", "LEVEL"};
 static const char *const PN_AD[] = {"DRIVE", "BLEND", "PIEZO", "TONE", "LEVEL"};   /* SFX ACOUSTIC DRIVE (v76): the clipper, the dry blend, the pre-clip shaping for a piezo (high-pass, low-pass, dip), the post low-pass, -12..+12 dB */
-static const char *const PN_ENH[] = {"BETTER", "LOUDER"};   /* ENHANCE v4: amount (harmonics + compression), clean boost 0..+12 dB: engine/px_enhance.h */
+static const char *const PN_ENH[] = {"BETTER", "LOUDER"};
+static const char *const PN_ASIM[] = {"PICKUP", "MODEL", "BODY", "TOP", "LEVEL"};   /* v101 SFX ACOUSTIC SIM: SINGLE / P90 / HUMBKR, DREAD / ORCH / JUMBO, the body's share, attack and air, -12..+12 dB */   /* ENHANCE v4: amount (harmonics + compression), clean boost 0..+12 dB: engine/px_enhance.h */
 static const tdef T_SFX[PX_SFX_COUNT] = {
     {"", 0, 0}, {"", 0, 0}, {"RING MOD", 3, PN_RING}, {"BITCRUSHER", 3, PN_CRUSH},   /* (v99: the wahs in FILTER) */
     {"SLICER", 3, PN_SLICE}, {"LO-FI RADIO", 3, PN_LOFI}, {"", 0, 0},              /* (v99: SQUARE SYNTH in SYNTH) */
-    {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0},   /* (v99: ACOUSTIC DRIVE in DRIVE) */ {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}};   /* CROSS OSC: retired 2026-11-27 (the owner prefers SQUARE) */
+    {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0},   /* (v99: ACOUSTIC DRIVE in DRIVE) */ {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0},   /* CROSS OSC: retired 2026-11-27 (the owner prefers SQUARE) */
+    {"ACOUSTIC SIM", 5, PN_ASIM}};   /* v101 */
 
 /* SYNTH block (Synth2): POLY OCT FUZZ, and the tombstones of every retired v29..v73 type ("" name: the UI skips it, the
  * engine bypasses it, its stored settings are kept; px_dsp.h) */
@@ -582,6 +584,9 @@ int px_param_text(int b, int t, int k, int v, char *buf)
         if (t == PX_SFX_CRUSH && k == 1) { put_int(buf, 1 + (int)(x * 39.0f + 0.5f), 0); return 1; }
         if (t == PX_SFX_RING && k == 0) { put_int(buf, (int)(20.0f * powf(100.0f, x) + 0.5f), 0); return 1; }
         if (t == PX_SFX_SLICER && k == 2) { buf[0] = 'P'; put_int(buf + 1, 1 + (int)(x * 7.99f), 0); return 1; }
+        if (t == PX_SFX_ACSIM && k == 0) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 < 34 ? "SINGLE" : v2 < 67 ? "P90" : "HUMBKR"); return 1; }   /* PICKUP (as_pick3) */
+        if (t == PX_SFX_ACSIM && k == 1) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 < 34 ? "DREAD" : v2 < 67 ? "ORCH" : "JUMBO"); return 1; }   /* MODEL */
+        if (t == PX_SFX_ACSIM && k == 4) { put_int(buf, (int)((x - 0.5f) * 24.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }   /* LEVEL in dB */
         break;
     case PX_B_BST:
         if (t == PX_BST_EPBOOST && k == 1) { const int v = (int)(x * 100.0f + 0.5f); put_str(buf, v < 34 ? "EARLY" : v < 67 ? "LATE" : "FAT"); return 1; }   /* VOICE */
@@ -977,6 +982,7 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     if (blk == PX_B_FILTER && type == PX_FLT_VOXWAH) d[2] = 0;                 /* LEVEL 0 = the guitar's loudness */
     if (blk == PX_B_DRIVE && type == PX_DRV_FUZZFACE) { d[0] = 65; d[4] = 0; } /* FUZZ, VOLUME 50, P90, BIAS 50, germanium */
     if (blk == PX_B_DRIVE && type == PX_DRV_ACOUSTIC) d[0] = 60;               /* DRIVE: breaking up */
+    if (blk == PX_B_SFX && type == PX_SFX_ACSIM) { d[0] = 0; d[1] = 0; }       /* v101: SINGLE, DREADNOUGHT, BODY and TOP as designed, LEVEL 0 dB */
     if (blk == PX_B_SYN) switch (type) {                                       /* the waveform-following synths */
     case PX_SYN_ORGAN: d[0] = 10; d[2] = 25; break;                            /* JAZZ, SUSTAIN low: the picks still shape it */
     case PX_SYN_BS_STRINGS: case PX_SYN_BS_CHOIR:
@@ -1064,6 +1070,7 @@ static inline float ad_tick(px_ad *d, float x)
     d->lvl += (d->lvl_t - d->lvl) * d->kl;
     return (dry + (w - dry) * d->blend) * d->lvl;
 }
+#include "px_acsim.h"                                   /* v101 SFX ACOUSTIC SIM */
 /* v99: SIGNATURE's colour core is the Xotic EP Booster V2's JFET stage (Aion FX trace, 2023: MMBF5457, VA about 8.4 V, drain 8k2, source 4k7 bypassed by
  * 10 uF through the 10k GAIN rheostat; 1k + 15k into 3n3 (3 kHz) after it). The JFET's numbers are not on the trace: IDSS 3 mA, Vp -1.5 V are typical MMBF5457
  * values (an assumption). In the audio band the 10 uF is a short, so the stage is memoryless with Rac = 4k7 || GAIN; its drain is solved per gate volt here
@@ -1241,7 +1248,8 @@ static void rc_sfx(px_engine *e)
         e->crush_q = powf(2.0f, (float)(bits - 1));
         e->crush_k = 1 + (int)(f01(q[1]) * 39.0f + 0.5f);
         e->sfx.mix = f01(q[2]);
-    } else if (!px_type_retired(PX_B_SFX, t)) fx_set(&e->sfx, e->sr, t, q);
+    } else if (t == PX_SFX_ACSIM) as_set(&e->as, e->sr, q);
+    else if (!px_type_retired(PX_B_SFX, t)) fx_set(&e->sfx, e->sr, t, q);
 }
 /* v99 FILTER: FIXED WAH (the circuit, px_pedals.h), ENVELOPE WAH and AUTO WAH (the SFX wahs, on their own state) */
 static void rc_flt(px_engine *e)
@@ -1655,6 +1663,7 @@ void px_engine_set(px_engine *e, const px_preset_t *p)
     if (e->cur.type[PX_B_BST] != p->type[PX_B_BST] || e->cur.on[PX_B_BST] != p->on[PX_B_BST]) bst_reset(e);   /* a different pedal, or on/off: no old state */
     if (e->cur.type[PX_B_DRIVE] != p->type[PX_B_DRIVE] || e->cur.on[PX_B_DRIVE] != p->on[PX_B_DRIVE]) drv_reset(e);
     if (e->cur.type[PX_B_FILTER] != p->type[PX_B_FILTER] || e->cur.on[PX_B_FILTER] != p->on[PX_B_FILTER]) flt_reset(e);
+    if (e->cur.type[PX_B_SFX] != p->type[PX_B_SFX] || e->cur.on[PX_B_SFX] != p->on[PX_B_SFX]) memset(&e->as, 0, sizeof e->as);   /* v101 (set again by px_recalc) */
     e->cur = *p;
     if (px_order_valid(p->order)) for (int i = 0; i < PX_NBLK; i++) e->ord[i] = p->order[i];
     else px_order_default(e->ord);
@@ -1760,6 +1769,7 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
             if (b == PX_B_PITCH && p->type[b] == PX_PIT_POLYSHIFT) ps_reset(e);
             if (b == PX_B_SYN && p->type[b] == PX_SYN_ORGAN) { memset(&e->erb_syn, 0, sizeof e->erb_syn); e->syn_lp = 0.0f; }
             if (b == PX_B_DRIVE && p->type[b] == PX_DRV_OCTFUZZ) ofz_reset(e);
+            if (b == PX_B_SFX && p->type[b] == PX_SFX_ACSIM) { memset(&e->as, 0, sizeof e->as); as_set(&e->as, e->sr, p->p[b]); }   /* v101: from silence */
             if (b == PX_B_SYN && px_syn_bs(p->type[b])) {
                 bs_reset(e);
                 bs_setup(e, p->type[b], p->p[b]);
@@ -2450,7 +2460,8 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                         e->crush_n = 0;
                     }
                     x = x + (e->crush_v - x) * e->sfx.mix;
-                } else x = fx_tick(&e->sfx, sr, sfx_t, x);
+                } else if (sfx_t == PX_SFX_ACSIM) x = as_tick(&e->as, x);
+                else x = fx_tick(&e->sfx, sr, sfx_t, x);
             }
         break;
         case PX_B_FILTER:                              /* v99 */
