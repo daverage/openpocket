@@ -5,7 +5,7 @@ It is a fork of [OpenPocket by isod89](https://github.com/isod89/openpocket). Th
 synths, chord-friendly pitch shifting, a dedicated preamp and boost block, and patch scenes you can switch from
 the footswitches or web editor. Plug in a regular guitar and play without a special pickup.
 
-[Web installer](https://daverage.github.io/openpocket/) · [Preset editor](https://daverage.github.io/openpocket/editor.html) · [Pedal controls](docs/SOUNDS-AND-CONTROLS.md) · [v100 release notes](docs/WHATS-NEW-v100.md)
+[Web installer](https://daverage.github.io/openpocket/) · [Preset editor](https://daverage.github.io/openpocket/editor.html) · [Pedal controls](docs/SOUNDS-AND-CONTROLS.md) · [v101 release notes](docs/WHATS-NEW-v101.md)
 
 ![OpenPocket Synth2 editor showing the String Pad preset, active scene and ten-block signal chain](docs/screenshots/editor-scenes.png)
 
@@ -65,10 +65,10 @@ your computer’s input. [Simulator guide](docs/SIMULATOR.md)
 1. Back up your presets and keep a copy of the official firmware for your pedal.
 2. Open the [web installer](https://daverage.github.io/openpocket/) in desktop Chrome or Edge. Connect the
    powered pedal with a USB data cable, click **Connect**, and allow MIDI access.
-3. Confirm your model and **v100 · build 1000** under **Available firmware**, then click **Install**. Leave the pedal
+3. Confirm your model and **v101 · build 1001** under **Available firmware**, then click **Install**. Leave the pedal
    powered and connected until the installer verifies it after restart.
 
-The published packages are `PocketX_1000.fwsc` and `BlackBox_1000.fwsc`. v100 saves the footswitch mode (PATCH, STOMP or SCENE) with each preset, and brings the double tap and hold gestures to SCENE mode.
+The published packages are `PocketX_1001.fwsc` and `BlackBox_1001.fwsc`. v101 adds ACOUSTIC SIM to SPECIAL FX: an electric guitar as a miked steel-string acoustic, with a PIEZO to MIC blend and three body models.
 
 When migrating from the original multi-effects preset format, Synth2 retains global settings and starts
 with its factory bank. Retired synth types and Drop Tune load bypassed. Firmware older than v75 cannot read

@@ -107,13 +107,13 @@ footer a,.note a{color:inherit}
     </details>
   </section>
 
-  <section class="card" id="build1000">
-    <h2>What’s new in build 1000</h2>
+  <section class="card" id="build1001">
+    <h2>What’s new in build 1001</h2>
     <ul>
-      <li>Each preset keeps its footswitch mode: a patch saved in SCENE mode opens in SCENE mode again.</li>
-      <li>Double tap and hold gestures now work in SCENE mode, and the editor shows them there.</li>
+      <li>New SPECIAL FX type ACOUSTIC SIM: an electric guitar as a miked steel-string acoustic, with a PIEZO to MIC blend and three body models.</li>
+      <li>Put PITCH before ACOUSTIC SIM: an octave after it sounds synthetic.</li>
     </ul>
-    <div class="row links"><a href="WHATS-NEW-v100.md">Build 1000 release notes</a><a href="SOUNDS-AND-CONTROLS.md">Pedal controls guide</a></div>
+    <div class="row links"><a href="WHATS-NEW-v101.md">Build 1001 release notes</a><a href="SOUNDS-AND-CONTROLS.md">Pedal controls guide</a></div>
   </section>
 
   <section class="card">
@@ -220,7 +220,7 @@ let sawV21 = false;
 
 if (!navigator.requestMIDIAccess) { $("nomidi").hidden = false; $("connect").disabled = true; }
 $("testchan").hidden = !CHANNEL;
-$("build1000").hidden = !!CHANNEL;
+$("build1001").hidden = !!CHANNEL;
 
 async function loadManifest() {
   try {
@@ -230,7 +230,7 @@ async function loadManifest() {
     if (!Number.isInteger(m.version) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version} · build ${900 + m.version}` + (CHANNEL ? ` (${CHANNEL})` : "");
-    if (m.version < 100) $("build1000").hidden = true;
+    if (m.version < 101) $("build1001").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;
