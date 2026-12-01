@@ -6,6 +6,9 @@
  *
  *   1 PICKUP   a regularised inverse of a single coil's electrical resonance: a cut at the resonance, a top shelf capped at +6 dB
  *              (never the deep position nulls). Take 6: fixed to the single coil (the owner's guitar), the selector became BLEND.
+ *              Take 7: a magnetic pickup is far darker than a piezo, and the body below is a piezo-to-mic fit, so the stage now
+ *              lifts the presence (+12 dB at 2.2 kHz, Q 1.2) and the top (+9 dB shelf at 5 kHz) and no longer cuts the resonance:
+ *              the owner's MIC 100 was 8 .. 10 dB short at 1.2 .. 5 kHz against a miked recording of their model and read as a piezo.
  *              (Takes 2 .. 5 had a treble exciter here, a waveshaper on the 2.2 .. 6 kHz band; it was the stage's only distortion
  *              and was heard as clipping on chords, so it went once the fitted air shelf supplied the top.)
  *   2 COND     the body's low cut (2nd order), 12 kHz low-pass
@@ -32,7 +35,7 @@
 
 typedef struct { float f, q, db; } as_pk;
 typedef struct { as_pk res; float shelf_f, shelf_db; as_pk lowmid; float trim_db; } as_pickup;
-static const as_pickup AS_PICKUP = {{3400.0f, 1.3f, -3.0f}, 4800.0f, 4.0f, {220.0f, 0.7f, 0.0f}, 0.0f};   /* a single coil: the resonance cut, the top recovered */
+static const as_pickup AS_PICKUP = {{3400.0f, 1.3f, 0.0f}, 5000.0f, 9.0f, {2200.0f, 1.2f, 12.0f}, 0.0f};   /* take 7: the single coil, made as bright as a piezo (see the header) */
 typedef struct {
     float mf[PX_AS_NM], mq[PX_AS_NM], mg[PX_AS_NM];    /* the modes: Hz, Q, share of the signal */
     as_pk scoop, pres; float air_f, air_db;              /* radiation EQ */
@@ -49,11 +52,11 @@ static const as_body AS_BODY[3] = {
      * smaller and larger): voicings, not measurements. A piezo-to-microphone IR is not a magnetic pickup's transfer (ACOUSTIC_SIM.md 7): it
      * is used for the body only, after the pickup stage. */
     {{128.5f, 228.0f, 519.0f, 597.0f}, {8.6f, 4.2f, 13.7f, 8.8f}, {0.99f, 6.45f, 0.33f, 0.60f},          /* DREADNOUGHT: measured */
-     {564.0f, 4.0f, -10.1f}, {2744.0f, 4.0f, -3.5f}, 8474.0f, 12.7f, {1.5f, 1.0f, 0.45f, 0.22f}, 1.0f, 0.09f, 0.12f, 104.0f, 8.0f},
+     {564.0f, 4.0f, -10.1f}, {2744.0f, 4.0f, -3.5f}, 8474.0f, 12.7f, {1.5f, 1.0f, 0.45f, 0.22f}, 1.0f, 0.09f, 0.12f, 104.0f, 3.7f},
     {{144.0f, 255.0f, 581.0f, 669.0f}, {8.2f, 4.2f, 13.7f, 8.8f}, {0.80f, 5.80f, 0.36f, 0.66f},          /* ORCHESTRA: smaller, tighter bass, forward mids */
-     {632.0f, 4.0f, -9.0f}, {3000.0f, 4.0f, -2.5f}, 8474.0f, 12.7f, {1.2f, 0.9f, 0.45f, 0.25f}, 0.88f, 0.07f, 0.11f, 115.0f, 8.0f},
+     {632.0f, 4.0f, -9.0f}, {3000.0f, 4.0f, -2.5f}, 8474.0f, 12.7f, {1.2f, 0.9f, 0.45f, 0.25f}, 0.88f, 0.07f, 0.11f, 115.0f, 4.3f},
     {{116.0f, 205.0f, 467.0f, 537.0f}, {9.0f, 4.2f, 13.7f, 8.8f}, {1.25f, 7.00f, 0.30f, 0.55f},          /* JUMBO: bigger, deeper air mode, longer bloom */
-     {508.0f, 4.0f, -10.5f}, {2500.0f, 4.0f, -4.0f}, 8474.0f, 12.7f, {1.8f, 1.1f, 0.55f, 0.3f}, 1.15f, 0.11f, 0.13f, 94.0f, 8.5f},
+     {508.0f, 4.0f, -10.5f}, {2500.0f, 4.0f, -4.0f}, 8474.0f, 12.7f, {1.8f, 1.1f, 0.55f, 0.3f}, 1.15f, 0.11f, 0.13f, 94.0f, 3.7f},
 };
 static const float AS_TAU_E[PX_AS_NB] = {2.5f, 1.8f, 0.9f, 0.5f};   /* an electric guitar's decay time constants per band (s), an estimate */
 static const float AS_XO[3] = {3500.0f, 1200.0f, 250.0f};   /* the split, from the top: each band a high-pass of what is left, the rest goes on down */

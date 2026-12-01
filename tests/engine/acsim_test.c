@@ -88,13 +88,13 @@ int main(void)
             CHECK(a1 > a0 + 4.0f && fabsf(k1 - k0) < 3.5f, "BODY sets the modes (model %d)", m);
         }
     }
-    {   /* BLEND (take 6): the piezo side has no body, the mic side has it; the two sit within a few dB of each other on a strum */
+    {   /* BLEND (take 6): the piezo side has no body, the mic side has it; the two sit within a few dB of each other on a strum, above 300 Hz */
         static float bx[N], by[N];
         float air[2], mid[2], lv[2];
         memset(bx, 0, sizeof bx); pluck(bx, 0, 82.4f, 0.02f); pluck(bx, 220, 123.5f, 0.02f); pluck(bx, 440, 164.8f, 0.02f); pluck(bx, 660, 246.9f, 0.02f);
         for (int k = 0; k < 2; k++) {
             sim(&p, k ? 100 : 0, 0, 50, 50, 50); air[k] = gain_db(&p, 228.0f, 0.05f); mid[k] = mid_db(&p);
-            render(&p, bx, by, N); double e = 0; for (int i = 0; i < N; i++) e += by[i] * by[i]; lv[k] = DB((float)e);
+            render(&p, bx, by, N); lv[k] = DB(hp_energy(by, 0, N, 300.0f));   /* weighted as the ear does (take 7): raw RMS is the body's lows */
         }
         printf("BLEND PIEZO / MIC: 228 Hz over 0.8..1.25 kHz %.1f / %.1f dB; strum level %.1f / %.1f dB\n", air[0] - mid[0], air[1] - mid[1], lv[0], lv[1]);
         CHECK(air[1] - mid[1] > air[0] - mid[0] + 4.0f, "MIC has the body, PIEZO not: %.1f against %.1f", air[1] - mid[1], air[0] - mid[0]);
