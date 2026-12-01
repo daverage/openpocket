@@ -4,13 +4,11 @@
  * px_acsim.h — v101 SFX ACOUSTIC SIM: a magnetic-pickup electric guitar as a miked steel-string acoustic (docs/ACOUSTIC_SIM.md).
  * Included by px_dsp.c after its filter helpers. Polyphonic, no pitch tracking, no added latency:
  *
- *   1 PICKUP   a regularised inverse of the pickup's electrical resonance: a cut at the resonance, a top shelf capped at +6 dB
- *              (never the deep position nulls), a low-mid correction and the pickup's output trim
- *   1b EXCITE  a magnetic pickup leaves almost nothing above 5 kHz (the owner's single coil: -31 dB at 6.3 kHz, -50 dB at 10 kHz
- *              against 1 kHz), which no regularised filter can bring back. So the 2.2 .. 6 kHz band, divided by its own level, is
- *              shaped (half |u| for even harmonics, half u|u| for odd), high-passed at 3.5 kHz and multiplied by the level again: new
- *              treble from the strings, following the playing, never from hiss (a level floor); TOP sets how much
- *   2 COND     55 Hz high-pass, 12 kHz low-pass (2nd order; after the exciter, so its fizz is cut)
+ *   1 PICKUP   a regularised inverse of a single coil's electrical resonance: a cut at the resonance, a top shelf capped at +6 dB
+ *              (never the deep position nulls). Take 6: fixed to the single coil (the owner's guitar), the selector became BLEND.
+ *              (Takes 2 .. 5 had a treble exciter here, a waveshaper on the 2.2 .. 6 kHz band; it was the stage's only distortion
+ *              and was heard as clipping on chords, so it went once the fitted air shelf supplied the top.)
+ *   2 COND     the body's low cut (2nd order), 12 kHz low-pass
  *   3 ATTACK   four bands (250, 1200, 3500 Hz); in each, the attack is how fast the band's level rises (its log2 over the same
  *              smoothed by 6 ms: the beats between a chord's partials in one band do not reach that, a pick does), raised by up to
  *              TOP x 6 dB in the upper bands (none below 250 Hz); a level floor keeps hiss and fret noise out of it
@@ -24,25 +22,24 @@
  *              parallel with the radiation EQ (a box scoop, presence, air); BODY sets both, TOP also tilts presence and air. The tail
  *              stands in for the measured FIR the spec wanted (none exists for us): 4 delay lines of 2..5.5 ms mixed by a Hadamard
  *              matrix, each damped above 3.5 kHz, decaying in 70..110 ms by model; the wood's dense ring-out, not a room
+ *   6 BLEND    PIEZO .. MIC: the bridge's signal (stages 1 .. 4, no body: what a saddle piezo hears) against the miked body, the
+ *              piezo side level-matched to the mic side per model
  *
  * DREAD's body is fitted to the owner's own Yamaha (piezo-to-microphone IRs, see AS_BODY); ORCH and JUMBO are
  * scaled from it. The decays are still estimates from typical acoustic values. The pickup profiles start from
- * SoundShed's fitted resonances (single coil 3.2..3.6 kHz Q 1.2..1.3, P90 1.6 kHz Q 1.1, humbucker 2.3..2.8 kHz Q 1.0).
+ * SoundShed's fitted single coil resonance (3.2..3.6 kHz Q 1.2..1.3).
  */
 
 typedef struct { float f, q, db; } as_pk;
 typedef struct { as_pk res; float shelf_f, shelf_db; as_pk lowmid; float trim_db; } as_pickup;
-static const as_pickup AS_PICKUP[3] = {
-    {{3400.0f, 1.3f, -3.0f}, 4800.0f, 4.0f, {220.0f, 0.7f,  0.0f},  0.0f},   /* SINGLE: the resonance cut (v101 take 2: no low-mid lift, it piled onto the body modes) */
-    {{1600.0f, 1.1f, -4.5f}, 3000.0f, 5.0f, {250.0f, 0.8f,  0.0f}, -1.5f},   /* P90: the mid hump cut, the top recovered */
-    {{2400.0f, 1.0f, -2.5f}, 3600.0f, 6.0f, {300.0f, 0.8f, -3.0f}, -3.0f},   /* HUMBUCKER: low mids down, the top recovered, output matched */
-};
+static const as_pickup AS_PICKUP = {{3400.0f, 1.3f, -3.0f}, 4800.0f, 4.0f, {220.0f, 0.7f, 0.0f}, 0.0f};   /* a single coil: the resonance cut, the top recovered */
 typedef struct {
     float mf[PX_AS_NM], mq[PX_AS_NM], mg[PX_AS_NM];    /* the modes: Hz, Q, share of the signal */
     as_pk scoop, pres; float air_f, air_db;              /* radiation EQ */
     float tau_a[PX_AS_NB];                               /* target decay time constants (s), per band */
     float tail_scale, tail_t60, tail_mix;                /* the tail: line lengths x this, its decay (s), its level at BODY 50 */
     float hp_f;                                          /* the low cut (2nd order): below the air mode the body radiates little */
+    float pz_db;                                         /* BLEND: the piezo side's level against the mic side (measured, level_audit) */
 } as_body;
 static const as_body AS_BODY[3] = {
     /* v101 take 5: DREAD is fitted (low cut, 4 modes, scoop, presence, air shelf; 1.4 dB rms over 70 Hz .. 12 kHz) to the mean of three
@@ -52,11 +49,11 @@ static const as_body AS_BODY[3] = {
      * smaller and larger): voicings, not measurements. A piezo-to-microphone IR is not a magnetic pickup's transfer (ACOUSTIC_SIM.md 7): it
      * is used for the body only, after the pickup stage. */
     {{128.5f, 228.0f, 519.0f, 597.0f}, {8.6f, 4.2f, 13.7f, 8.8f}, {0.99f, 6.45f, 0.33f, 0.60f},          /* DREADNOUGHT: measured */
-     {564.0f, 4.0f, -10.1f}, {2744.0f, 4.0f, -3.5f}, 8474.0f, 12.7f, {1.5f, 1.0f, 0.45f, 0.22f}, 1.0f, 0.09f, 0.12f, 104.0f},
+     {564.0f, 4.0f, -10.1f}, {2744.0f, 4.0f, -3.5f}, 8474.0f, 12.7f, {1.5f, 1.0f, 0.45f, 0.22f}, 1.0f, 0.09f, 0.12f, 104.0f, 8.0f},
     {{144.0f, 255.0f, 581.0f, 669.0f}, {8.2f, 4.2f, 13.7f, 8.8f}, {0.80f, 5.80f, 0.36f, 0.66f},          /* ORCHESTRA: smaller, tighter bass, forward mids */
-     {632.0f, 4.0f, -9.0f}, {3000.0f, 4.0f, -2.5f}, 8474.0f, 12.7f, {1.2f, 0.9f, 0.45f, 0.25f}, 0.88f, 0.07f, 0.11f, 115.0f},
+     {632.0f, 4.0f, -9.0f}, {3000.0f, 4.0f, -2.5f}, 8474.0f, 12.7f, {1.2f, 0.9f, 0.45f, 0.25f}, 0.88f, 0.07f, 0.11f, 115.0f, 8.0f},
     {{116.0f, 205.0f, 467.0f, 537.0f}, {9.0f, 4.2f, 13.7f, 8.8f}, {1.25f, 7.00f, 0.30f, 0.55f},          /* JUMBO: bigger, deeper air mode, longer bloom */
-     {508.0f, 4.0f, -10.5f}, {2500.0f, 4.0f, -4.0f}, 8474.0f, 12.7f, {1.8f, 1.1f, 0.55f, 0.3f}, 1.15f, 0.11f, 0.13f, 94.0f},
+     {508.0f, 4.0f, -10.5f}, {2500.0f, 4.0f, -4.0f}, 8474.0f, 12.7f, {1.8f, 1.1f, 0.55f, 0.3f}, 1.15f, 0.11f, 0.13f, 94.0f, 8.5f},
 };
 static const float AS_TAU_E[PX_AS_NB] = {2.5f, 1.8f, 0.9f, 0.5f};   /* an electric guitar's decay time constants per band (s), an estimate */
 static const float AS_XO[3] = {3500.0f, 1200.0f, 250.0f};   /* the split, from the top: each band a high-pass of what is left, the rest goes on down */
@@ -71,9 +68,6 @@ static const float AS_ATK_W[PX_AS_NB] = {0.0f, 0.35f, 1.0f, 0.8f};  /* the attac
 #endif
 #ifndef AS_CAPK
 #define AS_CAPK 2.5f                                    /* how much more damping than an exact decay the fall from the peak allows */
-#endif
-#ifndef AS_EXCITE
-#define AS_EXCITE 0.6f                                  /* the exciter's amount at TOP 50 */
 #endif
 static inline int as_pick3(float v) { return v < 0.335f ? 0 : v < 0.665f ? 1 : 2; }   /* a 0..1 setting as one of three (as the RANGEMASTER's PICKUP) */
 
@@ -101,7 +95,7 @@ static void as_mode(px_bq *b, float fs, float f0, float q)   /* a resonator with
 }
 static void as_set(px_as *a, float sr, const uint8_t *q)
 {
-    const as_pickup *pu = &AS_PICKUP[as_pick3(f01(q[0]))];
+    const as_pickup *pu = &AS_PICKUP;
     const as_body *bd = &AS_BODY[as_pick3(f01(q[1]))];
     const float body = f01(q[2]), top = f01(q[3]);
     bq_peak(&a->pu[0], sr, pu->res.f, pu->res.q, pu->res.db);
@@ -127,10 +121,6 @@ static void as_set(px_as *a, float sr, const uint8_t *q)
     a->ktu = onepole_k(cr, 0.001f); a->ktd = onepole_k(cr, 0.03f);
     a->kdg = onepole_k(cr, 0.005f);
     a->kl = onepole_k(sr, 0.01f);
-    /* 1b: the exciter */
-    bq_highpass(&a->xh, sr, 2200.0f, 0.7071f); bq_lowpass(&a->xl, sr, 6000.0f, 0.7071f); bq_highpass(&a->xo2, sr, 3500.0f, 0.7071f);
-    a->kxa = onepole_k(sr, 0.001f); a->kxr = onepole_k(sr, 0.03f);
-    a->xamt = AS_EXCITE * 2.0f * top;                     /* TOP 50: AS_EXCITE; 0: none */
     /* 5: the tail */
     for (int i = 0; i < PX_AS_TN; i++) {
         int n = (int)(AS_TAIL_N[i] * bd->tail_scale * sr / 44100.0f + 0.5f);
@@ -143,20 +133,15 @@ static void as_set(px_as *a, float sr, const uint8_t *q)
     a->tmix = bd->tail_mix;
     a->body_t = 2.0f * body;                              /* 50: the model as designed; 0: no modes; 100: twice */
     a->lvl_t = db2lin((f01(q[4]) - 0.5f) * 24.0f);
-    if (a->lvl == 0.0f) { a->lvl = a->lvl_t; a->body = a->body_t; for (int b = 0; b < PX_AS_NB; b++) { a->dg[b] = a->gb[b] = 1.0f; a->pk[b] = -30.0f; } }
+    a->bl_t = 1.0f - f01(q[0]);                           /* BLEND: the piezo side's share; 100 (MIC) none */
+    a->pzg = db2lin(bd->pz_db);
+    if (a->lvl == 0.0f) { a->lvl = a->lvl_t; a->body = a->body_t; a->bl = a->bl_t; for (int b = 0; b < PX_AS_NB; b++) { a->dg[b] = a->gb[b] = 1.0f; a->pk[b] = -30.0f; } }
 }
 static inline float as_tick(px_as *a, float x)
 {
     /* 1, 2: the pickup compensated, the band limited */
     x = bq_run(&a->pu[2], bq_run(&a->pu[1], bq_run(&a->pu[0], x))) * a->pg;
     x = bq_run(&a->hp, x);
-    {   /* 1b: new treble from the 2.2 .. 6 kHz band, at its own level */
-        const float hs = bq_run(&a->xl, bq_run(&a->xh, x)), ah = px_abs(hs);
-        a->xe += (ah - a->xe) * (ah > a->xe ? a->kxa : a->kxr);
-        float u = hs * a->xr; u = u > 1.5f ? 1.5f : u < -1.5f ? -1.5f : u;
-        const float au = px_abs(u);
-        x += a->xamt * a->xe * bq_run(&a->xo2, 0.5f * au + 0.5f * u * au);
-    }
     x = bq_run(&a->lp, x);
     /* 3, 4: the bands */
     /* the bands from the top down: a clean high-pass below each band, its leak upwards (6 dB / octave) is of the weaker partials above, never
@@ -167,7 +152,6 @@ static inline float as_tick(px_as *a, float x)
     for (int b = 0; b < PX_AS_NB; b++) { const float av = px_abs(band[b]); a->ef[b] += (av - a->ef[b]) * a->kef; }   /* the levels, every sample */
     if (--a->cr <= 0) {                                   /* the gains, every PX_AS_CR samples */
         a->cr = PX_AS_CR;
-        a->xr = 1.0f / (a->xe + 0.002f);                  /* the exciter's normaliser; the floor (-54 dB) keeps hiss from being shaped up */
         for (int b = 0; b < PX_AS_NB; b++) {
             const float lf = as_log2(a->ef[b] + 1e-7f);
             a->lt[b] += (lf - a->lt[b]) * a->klt;
@@ -215,7 +199,9 @@ static inline float as_tick(px_as *a, float x)
         }
         m += a->tmix * (o[0] + o[1] + o[2] + o[3]);
     }
-    y = bq_run(&a->rs[2], bq_run(&a->rs[1], bq_run(&a->rs[0], y))) + a->body * m;
+    const float mic = bq_run(&a->rs[2], bq_run(&a->rs[1], bq_run(&a->rs[0], y))) + a->body * m;
+    /* 6: PIEZO .. MIC */
+    a->bl += (a->bl_t - a->bl) * a->kl;
     a->lvl += (a->lvl_t - a->lvl) * a->kl;
-    return y * a->lvl;
+    return (mic + a->bl * (a->pzg * y - mic)) * a->lvl;
 }

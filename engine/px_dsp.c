@@ -276,7 +276,7 @@ static const char *const PN_AP[] = {"LOW CUT", "DEQUACK", "BODY", "NOTCH", "LEVE
 static const char *const PN_SIGNATURE[] = {"BODY", "FOCUS", "RICHNESS", "PUNCH", "LEVEL"};
 static const char *const PN_AD[] = {"DRIVE", "BLEND", "PIEZO", "TONE", "LEVEL"};   /* SFX ACOUSTIC DRIVE (v76): the clipper, the dry blend, the pre-clip shaping for a piezo (high-pass, low-pass, dip), the post low-pass, -12..+12 dB */
 static const char *const PN_ENH[] = {"BETTER", "LOUDER"};
-static const char *const PN_ASIM[] = {"PICKUP", "MODEL", "BODY", "TOP", "LEVEL"};   /* v101 SFX ACOUSTIC SIM: SINGLE / P90 / HUMBKR, DREAD / ORCH / JUMBO, the body's share, attack and air, -12..+12 dB */   /* ENHANCE v4: amount (harmonics + compression), clean boost 0..+12 dB: engine/px_enhance.h */
+static const char *const PN_ASIM[] = {"BLEND", "MODEL", "BODY", "TOP", "LEVEL"};   /* v101 SFX ACOUSTIC SIM: PIEZO .. MIC, DREAD / ORCH / JUMBO, the body's share, attack and air, -12..+12 dB */   /* ENHANCE v4: amount (harmonics + compression), clean boost 0..+12 dB: engine/px_enhance.h */
 static const tdef T_SFX[PX_SFX_COUNT] = {
     {"", 0, 0}, {"", 0, 0}, {"RING MOD", 3, PN_RING}, {"BITCRUSHER", 3, PN_CRUSH},   /* (v99: the wahs in FILTER) */
     {"SLICER", 3, PN_SLICE}, {"LO-FI RADIO", 3, PN_LOFI}, {"", 0, 0},              /* (v99: SQUARE SYNTH in SYNTH) */
@@ -584,7 +584,7 @@ int px_param_text(int b, int t, int k, int v, char *buf)
         if (t == PX_SFX_CRUSH && k == 1) { put_int(buf, 1 + (int)(x * 39.0f + 0.5f), 0); return 1; }
         if (t == PX_SFX_RING && k == 0) { put_int(buf, (int)(20.0f * powf(100.0f, x) + 0.5f), 0); return 1; }
         if (t == PX_SFX_SLICER && k == 2) { buf[0] = 'P'; put_int(buf + 1, 1 + (int)(x * 7.99f), 0); return 1; }
-        if (t == PX_SFX_ACSIM && k == 0) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 < 34 ? "SINGLE" : v2 < 67 ? "P90" : "HUMBKR"); return 1; }   /* PICKUP (as_pick3) */
+        if (t == PX_SFX_ACSIM && k == 0) { const int v2 = (int)(x * 100.0f + 0.5f); if (v2 == 0 || v2 == 100) { put_str(buf, v2 ? "MIC" : "PIEZO"); return 1; } }   /* BLEND: the ends named, a number between */
         if (t == PX_SFX_ACSIM && k == 1) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 < 34 ? "DREAD" : v2 < 67 ? "ORCH" : "JUMBO"); return 1; }   /* MODEL */
         if (t == PX_SFX_ACSIM && k == 4) { put_int(buf, (int)((x - 0.5f) * 24.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }   /* LEVEL in dB */
         break;
@@ -982,7 +982,7 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     if (blk == PX_B_FILTER && type == PX_FLT_VOXWAH) d[2] = 0;                 /* LEVEL 0 = the guitar's loudness */
     if (blk == PX_B_DRIVE && type == PX_DRV_FUZZFACE) { d[0] = 65; d[4] = 0; } /* FUZZ, VOLUME 50, P90, BIAS 50, germanium */
     if (blk == PX_B_DRIVE && type == PX_DRV_ACOUSTIC) d[0] = 60;               /* DRIVE: breaking up */
-    if (blk == PX_B_SFX && type == PX_SFX_ACSIM) { d[0] = 0; d[1] = 0; }       /* v101: SINGLE, DREADNOUGHT, BODY and TOP as designed, LEVEL 0 dB */
+    if (blk == PX_B_SFX && type == PX_SFX_ACSIM) { d[0] = 100; d[1] = 0; }     /* v101: all MIC, DREADNOUGHT, BODY and TOP as designed, LEVEL 0 dB */
     if (blk == PX_B_SYN) switch (type) {                                       /* the waveform-following synths */
     case PX_SYN_ORGAN: d[0] = 10; d[2] = 25; break;                            /* JAZZ, SUSTAIN low: the picks still shape it */
     case PX_SYN_BS_STRINGS: case PX_SYN_BS_CHOIR:

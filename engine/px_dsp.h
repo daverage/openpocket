@@ -150,7 +150,7 @@ typedef struct {
 } px_signature;
 /* v76: ACOUSTIC DRIVE (SFX): a drive shaped for a piezo (high-pass, low-pass and a dip before a soft asymmetric clipper, 2x oversampled), blended with the dry guitar */
 typedef struct { px_bq hp, lp, dip, tone; float g, bias, off, blend, wet_n, lvl, lvl_t, kl, dc, kdc, dl[20]; unsigned di; pxp_os os; } px_ad;
-/* v101: ACOUSTIC SIM (SFX, engine/px_acsim.h): pickup compensation, a treble exciter, conditioning, four bands (attack and acoustic decay), a modal
+/* v101: ACOUSTIC SIM (SFX, engine/px_acsim.h): pickup compensation, conditioning, four bands (attack and acoustic decay), a modal
  * body with its short wooden tail, and the radiation EQ. 18 biquads and a 4-line feedback network, about 4.8 KB. */
 #define PX_AS_NB 4                                    /* bands: < 250 Hz, 250..1200, 1.2k..3.5k, > 3.5k */
 #define PX_AS_NM 4                                    /* body modes */
@@ -168,8 +168,7 @@ typedef struct {
     float kef, klt, ktu, ktd, kdg, pg;
     int cr;                                           /* the control-rate counter */
     float body, body_t, lvl, lvl_t, kl;
-    px_bq xh, xl, xo2;                                /* the exciter: its band in (2.2 .. 6 kHz), the new harmonics out (above 3.5 kHz) */
-    float xe, xr, xamt, kxa, kxr;                     /* the band's level, its reciprocal (control rate), the amount, the follower's coefficients */
+    float bl, bl_t, pzg;                              /* BLEND: the piezo side's share (smoothed, target), its level match */
     float tb[PX_AS_TN][PX_AS_TL], tlp[PX_AS_TN], tg[PX_AS_TN], tk, thp, thk, tmix;   /* the body tail: lines, damping states, feedback gains, damping, input high-pass, level */
     int tlen[PX_AS_TN], ti[PX_AS_TN];
 } px_as;
