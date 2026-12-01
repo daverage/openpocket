@@ -132,3 +132,20 @@ Still open:
 | SIGNATURE FOCUS 100 vs 0 | −7.9 | −6.7 | −3.4 | −0.9 | −0.1 | 0 | +0.3 | +0.9 | +2.7 | +3.8 | +4.6 | +4.7 |
 
 The Rangemaster's character is a mid hump at 400–700 Hz with the bass rolled off. FOCUS has the same bass cut, but a treble tilt instead of the hump.
+
+## Pedal check of v99 (2026-12-01, BlackBox 999)
+
+**The owner's four WAV takes** (`My Audio/Body 100.wav` etc., with `Di.wav`): BODY and FOCUS match the engine, and FOCUS now shows the 650 Hz mid push, so the pedal ran v99. RICHNESS and PUNCH did not show: RICHNESS fitted at about 0 and PUNCH at about 0.2 of the engine, the same as on 998. The engine's response no longer depends on level (−20 to −66 dBFS), so level does not explain this. The PUNCH take matches engine PUNCH 25–30 (the default is 30), so the knobs under test may not have been at 100 when these were recorded. That is not confirmed.
+
+**Controlled re-amp**: `Di.wav` played from the NUX NMA-3AAP into the pedal and captured on the NUX input (and on the pedal's USB audio). The settings were set over the editor protocol, not saved: slot 27, only BST on, Valve off, SIGNATURE `50,0,0,0,50` (flat), then RICHNESS 100, then PUNCH 100, then flat again. Captures: `My Audio/signature reamp 2026-12-01/`. Two flat passes agree to −67 dB on the NUX. The USB capture slips samples (−27 dB), so it was used only for spectra and lift.
+
+| | pedal | engine (input −40 dBFS) |
+|---|---|---|
+| RICHNESS 100 added, re flat | −14.9 dB | −15.3 dB |
+| RICHNESS 100, 5–10 k / 10–16 k band | +7.6 / +8.8 dB | +7.3 / +10.0 dB |
+| PUNCH 100 lift p95 / p99 | +3.8 / +6.2 dB | +3.8 / +6.0 dB |
+| waveform fit (pedal / engine) | RICHNESS 0.93, PUNCH 1.03 | 1 |
+
+Both knobs act on the pedal as designed. The RICHNESS waveform fits only with the engine's input inverted, so the pedal's analogue input inverts polarity, as suspected above. That changes nothing audible.
+
+Note: slot 27 ("Gig", edited, not saved) had the Valve on at DRIVE 71. The owner's takes fit better with the Valve off. The slot was put back as it was found.
