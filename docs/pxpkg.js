@@ -90,14 +90,14 @@ export async function checkOfficial(bytes) {
 }
 
 // an OpenPocket package against its manifest entry ({ product, size, sha256 }), before anything is sent to a pedal:
-// size, SHA-256, identity (Model_9NN) and the UFW structure. Returns { product, model, image } or throws an Error.
+// size, SHA-256, identity (Model_9NN, from v100 Model_1NNN) and the UFW structure. Returns { product, model, image } or throws an Error.
 export async function verifyPackage(bytes, entry) {
   if (bytes.length !== entry.size) throw new Error(`the package is ${bytes.length} bytes, the manifest says ${entry.size}`);
   const sha = await sha256hex(bytes);
   if (sha !== entry.sha256) throw new Error(`SHA-256 mismatch: the package is ${sha}, the manifest says ${entry.sha256}`);
   const product = productOf(bytes);
-  const m = /^(PocketX|BlackBox)_9\d\d$/.exec(product);
-  if (!m || product !== entry.product) throw new Error(`the package identity is "${product}", the manifest says ${entry.product}`);
+  const m = /^(PocketX|BlackBox)_([1-9]\d{2,3})$/.exec(product);   // v100: 900 + the version (999, then 1000)
+  if (!m || parseInt(m[2], 10) < 900 || product !== entry.product) throw new Error(`the package identity is "${product}", the manifest says ${entry.product}`);
   const image = logicalImage(bytes);
   const ents = ufwEntries(image);
   const fl = ents && ents.find((e) => e.type === 0), ota = ents && ents.find((e) => e.type === 100);

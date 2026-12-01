@@ -7,7 +7,7 @@
  *     it reads the package's update loader from the host, stages it at 0xE0000 (5 x 4 KiB) and resets into it;
  *     the loader (loader/) then writes the new app area. Nothing is committed before the host says "success".
  *   - the SysEx soft key F0 22 24 35 7D F7 enters the chip's UBOOT mode (rescue).
- * The identity the pedal reports ("PocketX_924", "BlackBox_924") is OP_PRODUCT, which tools/pxpkg.py writes into the
+ * The identity the pedal reports ("PocketX_924", "BlackBox_924", from v100 "BlackBox_1000") is OP_PRODUCT, which tools/pxpkg.py writes into the
  * app of each package; an image not made by pxpkg (the SD-card image) reports the default below.
  *
  * v42: USB audio (docs/USB-AUDIO.md), while the USB AUDIO setting is on (px_midi.h px_ua_on, off by default). The
@@ -39,7 +39,10 @@ static uint32_t uad_lo = 52u, uad_hi = 108u, uad_prime = 80u, uad_tgt = 208u;
                              FL_IN(off, n, 0xE8000u, 0xEC000u) || FL_IN(off, n, 0xC0000u, 0xE0000u) || FL_IN(off, n, 0xF4000u, 0xFC000u))
 
 /* the package identity, patched by pxpkg.py ("OP-PRODUCT:" + identity, 32 bytes, exactly once in the app) */
-static const volatile char OP_PRODUCT[32] __attribute__((used, aligned(4))) = "OP-PRODUCT:PocketX_9" OP_VERSION_NUM;
+#ifndef OP_BUILD_NUM                   /* the build number: 900 + the version ("9" + a two-digit version; openpocket.c sets it from v100) */
+#define OP_BUILD_NUM "9" OP_VERSION_NUM
+#endif
+static const volatile char OP_PRODUCT[32] __attribute__((used, aligned(4))) = "OP-PRODUCT:PocketX_" OP_BUILD_NUM;
 #define FELUCCA_ID_PTR ((const char *)OP_PRODUCT + 11)
 
 #include "fm1_timer.h"

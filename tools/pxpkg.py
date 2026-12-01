@@ -13,7 +13,8 @@
 # uboot.boot, an isd_config blob that decodes to the chip key): the OpenPocket loader never writes it.
 # The app area: app_area_head, app.bin, cfg_tool.bin, the Pocket X region descriptors (VM, PRCT, BTIF, USR) and the
 # nested "cfg" directory, SFC-encrypted with the chip key. All checks in the format are CRC16 (poly 0x1021, init 0).
-# The package identity (the 20 marker bytes of the .fwsc) is "PocketX_9NN" or "BlackBox_9NN"; the same string is
+# The package identity (the 20 marker bytes of the .fwsc) is "PocketX_<900 + version>" or "BlackBox_<900 + version>"
+# (9NN up to v99, 1000 for v100); the same string is
 # written into the app (OP_PRODUCT), so the running firmware reports exactly the package it came from.
 import argparse
 import hashlib
@@ -241,8 +242,8 @@ def main():
     ap.add_argument("--sdk", help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
     ap.add_argument("--sdk-files", help="directory holding uboot.boot, cfg_tool.bin, eq_cfg_hw.bin")
     a = ap.parse_args()
-    if not 1 <= a.version <= 99:
-        raise SystemExit("pxpkg: --version 1..99")
+    if not 1 <= a.version <= 999:
+        raise SystemExit("pxpkg: --version 1..999")
     build(a.app.read_bytes(), a.ota.read_bytes(), a.outdir, a.version, a.sdk, a.sdk_files)
 
 

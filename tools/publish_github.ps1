@@ -152,7 +152,7 @@ if ($SourceOnly) { Write-Host ""; Write-Host "Source only: no release, no instal
 $pk = @(Get-ChildItem "docs\firmware\*.fwsc" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
 if ($pk.Count -eq 0) { Fail "no package in docs\firmware: run build.bat first" }
 $notes = Join-Path $work "notes.md"
-$text = "OpenPocket $Tag`n`nInstall from the browser (Chrome / Edge): $pages`nPreset editor (v32 and newer): ${pages}editor.html`nWithout internet: INSTALL-OFFLINE.bat in the source.`n`nPackages: PocketX_9$ver.fwsc (Donner Pocket X), BlackBox_9$ver.fwsc (M-VAVE BlackBox).`nSource: https://github.com/$full/tree/$Tag"
+$text = "OpenPocket $Tag`n`nInstall from the browser (Chrome / Edge): $pages`nPreset editor (v32 and newer): ${pages}editor.html`nWithout internet: INSTALL-OFFLINE.bat in the source.`n`nPackages: PocketX_$(900 + [int]$ver).fwsc (Donner Pocket X), BlackBox_$(900 + [int]$ver).fwsc (M-VAVE BlackBox).`nSource: https://github.com/$full/tree/$Tag"
 $wn = Get-ChildItem "docs\WHATS-NEW-*.md" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
 if ($wn) { $text += "`n`n" + [IO.File]::ReadAllText($wn.FullName) }
 [IO.File]::WriteAllText($notes, $text, (New-Object Text.UTF8Encoding $false))

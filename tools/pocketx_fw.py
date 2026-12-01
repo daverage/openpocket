@@ -184,7 +184,7 @@ def cmd_info(a):
             app = fe[1]
             a_ = dec[0x4000 + app["addr"]:0x4000 + app["addr"] + app["len"]]
             import re
-            ver = [m.group().decode() for m in re.finditer(rb"[A-Za-z]+X?_\d{3}\b", a_)][:3]
+            ver = [m.group().decode() for m in re.finditer(rb"[A-Za-z]+X?_\d{3,4}\b", a_)][:3]
             print(f"      app version strings: {ver}")
         if e["name"] == "script.ver":
             print(f"      -> {sfc(d, e['off']).decode('latin1')!r}")

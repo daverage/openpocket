@@ -107,14 +107,13 @@ footer a,.note a{color:inherit}
     </details>
   </section>
 
-  <section class="card" id="build999">
-    <h2>What’s new in build 999</h2>
+  <section class="card" id="build1000">
+    <h2>What’s new in build 1000</h2>
     <ul>
-      <li>New DRIVE / FUZZ and FILTER blocks replace DELAY and REVERB; your presets are converted once at the first boot.</li>
-      <li>26 factory presets, and 26 blank slots for your own.</li>
-      <li>SIGNATURE boost: FOCUS pushes the mids, RICHNESS is the Xotic EP Booster V2's JFET stage, and RICHNESS and PUNCH work at any playing level.</li>
+      <li>Each preset keeps its footswitch mode: a patch saved in SCENE mode opens in SCENE mode again.</li>
+      <li>Double tap and hold gestures now work in SCENE mode, and the editor shows them there.</li>
     </ul>
-    <div class="row links"><a href="WHATS-NEW-v99.md">Build 999 release notes</a><a href="SOUNDS-AND-CONTROLS.md">Pedal controls guide</a></div>
+    <div class="row links"><a href="WHATS-NEW-v100.md">Build 1000 release notes</a><a href="SOUNDS-AND-CONTROLS.md">Pedal controls guide</a></div>
   </section>
 
   <section class="card">
@@ -221,7 +220,7 @@ let sawV21 = false;
 
 if (!navigator.requestMIDIAccess) { $("nomidi").hidden = false; $("connect").disabled = true; }
 $("testchan").hidden = !CHANNEL;
-$("build999").hidden = !!CHANNEL;
+$("build1000").hidden = !!CHANNEL;
 
 async function loadManifest() {
   try {
@@ -231,7 +230,7 @@ async function loadManifest() {
     if (!Number.isInteger(m.version) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version} · build ${900 + m.version}` + (CHANNEL ? ` (${CHANNEL})` : "");
-    if (m.version < 99) $("build999").hidden = true;
+    if (m.version < 100) $("build1000").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;
