@@ -53,6 +53,27 @@ MIDI device again and the editor and installer reach it as before. Tested so far
 iOS, iPadOS, Linux and macOS 13 to 15 are not tested yet; the descriptors follow what felucca-bsp found those systems
 to need (see below).
 
+## Reamp mode (v102 prototype)
+
+With USB AUDIO on, the editor's `USB_AUDIO` command with bit 5 set (`ed.usbAudio(true, { reamp: true })`) makes the computer's
+playback the pedal's **input**: its left channel replaces the guitar's block (a 0 dBFS file is the input's full scale), the
+playback is not added to the output, and the record stream carries the pedal's sound with every effect on the **left** and the
+dry input as the pedal received it on the **right**, frame for frame. The setting is not stored: after a power cycle the pedal
+is normal again. `tools/research/usb_reamp.mjs DI.wav PREFIX` switches it on, plays the file, records, and switches it off.
+
+Measured on a BlackBox (v101 + reamp, preset "Gig", the global 80 Hz high-pass on): the host engine's render of the dry channel
+(`tools/research/reamp/compare_render.py`) matches the wet channel to -66 dB, 0.0005 at most (the 16-bit stream's own
+quantisation), at lag 0. What to know:
+
+- **Clocks.** The record stream runs on the pedal's clock (44,117.6 Hz) and the file on the computer's, so the dry channel is
+  the DI stretched by about 485 ppm (21 frames a second). `usb_reamp.py` fits that and resamples wet and dry back onto the DI's
+  timeline (`PREFIX_wet.wav`, `PREFIX_dry.wav`); `PREFIX_raw.wav` is the stream as the pedal made it.
+- **The playback is not bit-exact.** The pedal resamples it with linear interpolation, steered by the ring's fill, so the dry
+  channel differs from the file by about -10 dB at first (a time wobble of up to a frame while the steering settles) and
+  -26 dB later, mostly above 1 kHz. Use the dry channel, not the file, as the reference for what the effects received.
+- **Recording across the pedal's two CoreAudio devices** with one duplex PortAudio stream dropped about 500 frames every 23 s
+  ("input overflow"); `usb_reamp.py` therefore uses two plain streams with big buffers, which did not.
+
 ## How it works
 
 ### What was there
