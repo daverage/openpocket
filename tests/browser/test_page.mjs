@@ -80,17 +80,17 @@ let failed = 0;
 const ok = (c, what) => { console.log(`${what.padEnd(64)} ${c ? "ok" : "FAIL"}`); if (!c) failed++; };
 {
   const latest = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  const packages = ["PocketX", "BlackBox"].map((model) => ({ model, product: `${model}_1003`, file: `${model}_1003.fwsc` }));
-  await latest.route("**/firmware/manifest.json", (route) => route.fulfill({ json: { version: 103, packages } }));
+  const packages = ["PocketX", "BlackBox"].map((model) => ({ model, product: `${model}_1004`, file: `${model}_1004.fwsc` }));
+  await latest.route("**/firmware/manifest.json", (route) => route.fulfill({ json: { version: 104, packages } }));
   await latest.goto(url);
-  await latest.waitForFunction(() => document.getElementById("pkgver").textContent === "v103 · build 1003");
-  ok(await latest.isVisible("#build1003"), "build 1003 shows the v103 notes");
+  await latest.waitForFunction(() => document.getElementById("pkgver").textContent === "v104 · build 1004");
+  ok(await latest.isVisible("#build1004"), "build 1004 shows the v104 notes");
   await latest.click("#pkgfiles summary");
   const downloads = await latest.locator("#pkgdownloads a").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-  ok(downloads.join() === "firmware/PocketX_1003.fwsc,firmware/BlackBox_1003.fwsc", "downloads follow both model entries in the manifest");
-  const notes = await latest.request.get(url + "WHATS-NEW-v103.md");
-  ok(notes.ok() && (await notes.text()).includes("Whammy"), "the build 1003 release notes are available");
-  await latest.screenshot({ path: join(OUT, "page_v103.png"), fullPage: true });
+  ok(downloads.join() === "firmware/PocketX_1004.fwsc,firmware/BlackBox_1004.fwsc", "downloads follow both model entries in the manifest");
+  const notes = await latest.request.get(url + "WHATS-NEW-v104.md");
+  ok(notes.ok() && (await notes.text()).includes("POLY OCTAVE 2"), "the build 1004 release notes are available");
+  await latest.screenshot({ path: join(OUT, "page_v104.png"), fullPage: true });
   await latest.close();
 }
 await page.goto(url);
@@ -155,7 +155,7 @@ cpSync(join(FIX, "firmware"), join(SITE, "firmware", "midi-test"), { recursive: 
   await ch.waitForFunction(() => /midi-test/.test(document.getElementById("pkgver").textContent), null, { timeout: 5000 });
   ok(await ch.isVisible("#testchan"), "test channel: the banner says it is a test build");
   ok(/\(midi-test\)/.test(await ch.textContent("#pkgver")), "test channel: the packages come from firmware/midi-test/");
-  ok(!(await ch.isVisible("#build1003")), "test channel stays separate from the build 1003 feature notes");
+  ok(!(await ch.isVisible("#build1004")), "test channel stays separate from the build 1004 feature notes");
   await ch.goto(url + "?channel=../../etc");
   await ch.waitForFunction(() => document.getElementById("pkgver").textContent !== "…", null, { timeout: 5000 });
   ok((await ch.textContent("#pkgver")) === "—", "test channel: a path in the name is cleaned (firmware/etc/ is asked for, nothing outside firmware/)");

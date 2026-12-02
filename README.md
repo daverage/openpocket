@@ -5,7 +5,7 @@ It is a fork of [OpenPocket by isod89](https://github.com/isod89/openpocket). Th
 synths, chord-friendly pitch shifting, a dedicated preamp and boost block, and patch scenes you can switch from
 the footswitches or web editor. Plug in a regular guitar and play without a special pickup.
 
-[Web installer](https://daverage.github.io/openpocket/) · [Preset editor](https://daverage.github.io/openpocket/editor.html) · [Pedal controls](docs/SOUNDS-AND-CONTROLS.md) · [v103 release notes](docs/WHATS-NEW-v103.md)
+[Web installer](https://daverage.github.io/openpocket/) · [Preset editor](https://daverage.github.io/openpocket/editor.html) · [Pedal controls](docs/SOUNDS-AND-CONTROLS.md) · [v104 release notes](docs/WHATS-NEW-v104.md)
 
 ![OpenPocket Synth2 editor showing the String Pad preset, active scene and ten-block signal chain](docs/screenshots/editor-scenes.png)
 
@@ -65,10 +65,10 @@ your computer’s input. [Simulator guide](docs/SIMULATOR.md)
 1. Back up your presets and keep a copy of the official firmware for your pedal.
 2. Open the [web installer](https://daverage.github.io/openpocket/) in desktop Chrome or Edge. Connect the
    powered pedal with a USB data cable, click **Connect**, and allow MIDI access.
-3. Confirm your model and **v103 · build 1003** under **Available firmware**, then click **Install**. Leave the pedal
+3. Confirm your model and **v104 · build 1004** under **Available firmware**, then click **Install**. Leave the pedal
    powered and connected until the installer verifies it after restart.
 
-The published packages are `PocketX_1003.fwsc` and `BlackBox_1003.fwsc`. v103 smooths the tremolo and boost controls, fixes Fuzz Face, Slow Swell, EP Boost and Rangemaster, and adds momentary Whammy on a footswitch.
+The published packages are `PocketX_1004.fwsc` and `BlackBox_1004.fwsc`. v104 adds POLY OCTAVE 2 (a polyphonic octave with OCT -1, OCT +1, OCT -2 and a RANGE that keeps the notes below its cutoff whole), rebuilds POLY SHIFTER on the delay-line voice with a WINDOW control, and adds a Reamp switch to the editor.
 
 When migrating from the original multi-effects preset format, Synth2 retains global settings and starts
 with its factory bank. Retired synth types and Drop Tune load bypassed. Firmware older than v75 cannot read

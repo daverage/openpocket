@@ -60,6 +60,14 @@ POLY OCTAVE HQ's phase-scaled octaves on a finer bank, voiced after the Electro-
 - **Gain staging**: a fixed trim from the knobs keeps several voices together from clipping, and each voice holds its level across CHARACTER.
 - **Chords**: a band much quieter than its neighbour (mostly that neighbour's leakage) fades its +1 and +2, cutting intermodulation further; quiet chord notes keep their octaves.
 
+## POLY OCTAVE 2 (PIT, v104): POG's voicing with a RANGE that keeps notes whole
+
+POG OCTAVE HQ's bank (36 bands from 60 Hz, 20 Hz + 5 % apart) with its +1 and -1 voicing at CHARACTER 0, no OCT +2, and the controls **DRY, OCT -1, OCT +1, RANGE, OCT -2**.
+
+- **RANGE** is the highest note that gets an octave-down: 1 is B1, 50 is C4, 100 is about C#6; 0 is no cut. The bands above the cutoff are cut by a taper; while the lowest sounding band is below the cutoff they are restored (a 20 ms crossfade), so a note below the cutoff keeps its harmonics: on single notes E2, A2 and E3 at RANGE 20..100 the octave-down is within 0.1 dB of RANGE 0. A note above the cutoff alone stays cut (A4 -58 dB at RANGE 30), but in a chord with a lower kept note its octave returns with it: the chord matches RANGE 0.
+- **Why a gate and not an EQ.** The taper alone took 30 to 50 dB out of the 250 Hz to 2 kHz bands of a kept note, and a chord lost only 1 to 3 dB of the same bands, so no single EQ curve fits both.
+- **Load** (BlackBox, every knob at 50 %): 63 %, 1 point over POG OCTAVE HQ (62 %), 22 over POLY OCTAVE HQ (41 %); with the gate a RANGE below 100 costs what RANGE 0 costs, because the restored bands run. Measured on the host (all voices, RANGE 50): 36 bands 0.42 s, 32 bands 0.38 s, 30 bands 0.36 s; a coarser layout also moves individual notes' -1 level by up to 3 dB, so it was not taken.
+
 ## FUZZ FACE (BST, v75): the circuit solved, not a clipper
 
 The first Dallas Arbiter Fuzz Face, two transistors with the Q2 emitter feeding back to Q1's base through 100k. Topology and values follow the ElectroSmash analysis (their text; their schematic image is not used). `pxp_ff_*` in `engine/px_pedals.h` solves the four node voltages (Q1 base, Q1 collector = Q2 base, Q2 emitter, Q2 collector) per sample with Newton's method: Ebers-Moll transistors, the 2.2 uF input and 20 uF wiper capacitors as trapezoid companions, and the pickup as a source with series resistance and inductance (as in RANGEMASTER), so the pedal loads the guitar and **cleans up when the guitar's volume comes down**, which a clipper cannot do. Two times oversampling (half-band in and out); a 3x3 solve while Q2's collector is above its base (almost always), the full 4x4 only when it saturates; 1.1 to 1.5 iterations per circuit step.

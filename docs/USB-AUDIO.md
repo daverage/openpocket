@@ -57,7 +57,7 @@ to need (see below).
 
 **For testing, reamp directly on the unit: no audio interface or cables.** `node tools/research/usb_reamp.mjs DI.wav PREFIX`, then
 `python3 tools/research/reamp/compare_render.py PREFIX` to check the wet channel against the host engine. USB AUDIO must be on
-(editor: USB audio) and the pedal needs ~10 s after a flash.
+(editor: USB audio) and the pedal needs ~10 s after a flash. In the web editor, the USB audio row has a **Reamp** switch once USB audio is on.
 
 With USB AUDIO on, the editor's `USB_AUDIO` command with bit 5 set (`ed.usbAudio(true, { reamp: true })`) makes the computer's
 playback the pedal's **input**: its left channel replaces the guitar's block (a 0 dBFS file is the input's full scale), the

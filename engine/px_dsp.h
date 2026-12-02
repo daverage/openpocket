@@ -46,9 +46,10 @@ enum { PX_GATE_NORMAL, PX_GATE_SUPPRESSOR, PX_GATE_COUNT };
 enum { PX_CMP_SQUASH, PX_CMP_STUDIO, PX_CMP_OPTO, PX_CMP_SWELL, PX_CMP_VALVE, PX_CMP_COUNT };
 enum { PX_PIT_OCTAVER, PX_PIT_WHAMMY, PX_PIT_HARMONY, PX_PIT_DETUNE, PX_PIT_POLYOCT_HQ,
        PX_PIT_LOWEST_HQ,
-       PX_PIT_POLYSHIFT,                                /* POLY SHIFTER, a shifter for chords on the bank (engine/px_banksyn.h; v75's phase vocoder retired) */
+       PX_PIT_POLYSHIFT,                                /* POLY SHIFTER: the whole signal moved by SHIFT and FINE, on the delay-line voice (v104; the bank and the phase vocoder are gone) */
        PX_PIT_DROP,                                     /* retired Drop Tune ID, kept for saved presets */
        PX_PIT_POG_HQ,                                   /* v98: POG OCTAVE HQ, POLY OCTAVE HQ's bank with a POG-inspired CHARACTER (docs/research/POG-OCTAVE.md) */
+       PX_PIT_POLY2_HQ,                                 /* v104: POLY OCTAVE 2: POG's +1 and -1 voicing at CHARACTER 0, with RANGE and OCT -2 (no OCT +2) */
        PX_PIT_COUNT };
 /* Type ids are stored in presets, so they are never renumbered or reused. A RESERVED id belongs to a removed effect (v99: its code is
  * gone): its name is "" (px_type_retired), the engine bypasses it, the UI and MIDI skip it, and a saved preset keeps its stored
@@ -201,12 +202,8 @@ typedef struct {                                      /* the waveform-following 
     px_bq sqlp;
     float cbuf[BS_CHORUS_N], cph[3]; unsigned cw;
 } px_bsyn;
-typedef struct {                                      /* POLY SHIFTER on POLY OCTAVE HQ's bank (engine/px_banksyn.h): each band's phase step x ratio */
-    float upr[26], upi[26];                            /* each band's last unit phasor */
-    float wr[26], wi[26];                              /* each band's output phasor */
-    float r, rt, mix, gain, attack, fast, slow; int since;
-    float octave_gain, last, correction;
-    int octave;
+typedef struct {                                      /* POLY SHIFTER (v104 virtual capo): its MIX (the rest is in px_engine: ps_* for the delay-line voice) */
+    float mix;
 } px_pshift;
 typedef struct { float b0; px_erb_complex b1, b2, a1, a2; } px_erb_band;
 typedef struct {
@@ -224,6 +221,7 @@ typedef struct {
     float up_env[PX_ERB_OBANDS];                        /* v98: each band's smoothed level, for the steadied +1 (px_engine up_stab) */
     float pg1[PX_ERB_OBANDS], pg2[PX_ERB_OBANDS];       /* v98 round 3 POG: each band's +1 and +2 weight (peak rule x lift), refreshed in turn */
     uint8_t pk_i;                                      /* (the next band to refresh) */
+    float gate_on, gate_top; int gate_low;             /* v104 POLY OCTAVE 2 RANGE gate: how far the bands above the cut are restored (0..1), the loudest band seen, the lowest sounding band */
     float up3, mid8;                                   /* ORGAN: the 2 2/3' (Re z^3/|z|^2) and the bank's own 8' (Re z) levels; 0 elsewhere */
     unsigned pos, pos2;
     unsigned idle;                                     /* v49: samples with every voice at zero (the bank rests) */
@@ -270,9 +268,12 @@ typedef struct px_engine_s {
     /* pitch: delay-line shifters (2 voices) + analog octaver */
     float ps_buf[PX_PS_N]; int ps_w, ps_nv;
     float ps_ph[2], ps_inc[2], ps_W[2], ps_lvl[2], ps_off[2][2], ps_dry, ps_r, ps_rt, ps_glide, ps_invW, ps_whammy_blend;
+    float ps_pw, ps_pwt;                               /* POLY SHIFTER: the delay window now and its target (WINDOW) */
     px_erb_octave erb_pitch, erb_syn;
     struct {                                           /* v98 POG OCTAVE HQ (rc_pitch from CHARACTER; docs/research/POG-OCTAVE.md) */
-        uint8_t on;                                    /* CHARACTER above 0 (at 0 the type is POLY OCTAVE HQ, bit for bit) */
+        uint8_t on;                                    /* POG OCTAVE HQ or POLY OCTAVE 2: the 36/46-band voicing path */
+        uint8_t ranged;                                /* POLY OCTAVE 2: RANGE gates notes by pitch (gate_hz) */
+        float cut_hz;                                  /* POLY OCTAVE 2: the RANGE cutoff: a note whose fundamental is above it gets no octave-down */
         float h1, h3, h4;                              /* the +1's enrichment: the band itself, Re z^3 / |z|^2, Re z^4 / |z|^3, of the +1's level */
         float dsq;                                     /* the -1's per-band shaping */
         float o2;                                      /* OCT +2: Re z^4 / |z|^3 per band (the bands under 1250 Hz) */
@@ -283,7 +284,7 @@ typedef struct px_engine_s {
         px_bq hx_in, hx_out;                           /* its band limits: the input under 5.5 kHz (2f under 11 kHz), the output under 12 kHz */
     } pog;
     uint8_t up_stab;                                   /* v98: POLY / LOWEST OCTAVE HQ's +1 steadied (erb_bank): 0 off, 1 its level smoothed; erb_pitch only */
-    px_pshift psh;                                     /* POLY SHIFTER's state (px_banksyn.h; v75's phase vocoder px_pv.h, ~25 KB, retired 2026-11-28) */                 /* (v49: the bank's coefficients are shared statics, px_dsp.c) */
+    px_pshift psh;                                     /* POLY SHIFTER's MIX */                 /* (v49: the bank's coefficients are shared statics, px_dsp.c) */
     float erb_pitch_range;
     int erb_pitch_active;
     px_bq oct_lp, oct_lp2, oct_sublp, oct_sublp2, oct_bp, oct_uphp;

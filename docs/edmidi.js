@@ -146,6 +146,27 @@ async function uaToggle() {
   finally { uaBusy = false; }
 }
 
+// v102 prototype: reamp. The computer's playback becomes the pedal's input (docs/USB-AUDIO.md, "Reamp mode"). Not stored:
+// a power cycle is a normal pedal. Setting it does not change USB, so the editor stays connected.
+let reampBusy = false;
+async function uaReampToggle() {
+  if (!ua || !ua.on || reampBusy || !app.ed) return;
+  const turnOn = !ua.reamp;
+  if (turnOn && !await confirmDialog({ title: "Turn reamp on?",
+    body: "The computer's playback replaces the guitar input until reamp is turned off or the pedal is power-cycled. The pedal's output is unchanged; the computer records it.",
+    confirm: "Turn on" })) return;
+  reampBusy = true;
+  try {
+    const r = await app.ed.usbAudio(true, { reamp: turnOn });
+    if (r.rc) { say("The pedal could not change reamp.", "err"); return; }
+    if (turnOn && !r.reamp) { say("This pedal's firmware has no reamp mode.", "err"); return; }
+    ua = { ...ua, ...r };
+    say(`Reamp is ${ua.reamp ? "on" : "off"}.`, "ok");
+    renderConn();
+  } catch (e) { say(`Reamp not changed: ${e.message}`, "err"); }
+  finally { reampBusy = false; }
+}
+
 // ---- the connection ----
 function renderConn() {
   const el = $("midiconn");
@@ -161,7 +182,10 @@ function renderConn() {
       h("dt", { text: "Controllers" }), h("dd", { id: "midictl" }, others.length ? others.map((n) => h("span", { class: "chip ok", text: n })) : h("span", { class: "dim", text: "None. Plug a MIDI controller into this computer and it shows up here." })),
       ua && h("dt", { text: "USB audio" }),
       ua && h("dd", { id: "uarow" }, h("span", { id: "uastate", text: uaText(ua) }), " ",
-        h("button", { type: "button", class: "btn small", id: "uabtn", text: ua.on ? "Turn off" : "Turn on", onclick: uaToggle }))),
+        h("button", { type: "button", class: "btn small", id: "uabtn", text: ua.on ? "Turn off" : "Turn on", onclick: uaToggle })),
+      ua && ua.on && h("dt", { text: "Reamp" }),
+      ua && ua.on && h("dd", { id: "reamprow" }, h("span", { id: "reampstate", text: ua.reamp ? "On: the computer's playback is the pedal's input" : "Off" }), " ",
+        h("button", { type: "button", class: "btn small", id: "reampbtn", text: ua.reamp ? "Turn off" : "Turn on", onclick: uaReampToggle }))),
     ua && h("p", { class: "dim", id: "uanote", text: "With USB audio on, the pedal is also a USB sound card, with no driver to install (stereo, 16 bit, 44.1 kHz). The computer records the pedal's sound, and what the computer plays comes out of the pedal's output." }),
     h("p", { class: "dim" }, "The pedal's own MIDI settings are on the pedal: ", h("b", { text: "hold FX for 0.8 s" }),
       " for CHANNEL (OMNI or 1 to 16), SEND and CLOCK > DELAY. The editor cannot read or change them. ",
