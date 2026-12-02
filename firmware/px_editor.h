@@ -338,7 +338,8 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
     case ED_USB_AUDIO:                                 /* v42: the USB AUDIO setting (no argument: read), its streams */
 #if OP_UAUDIO
         rc = 0;
-        i = n >= 1u && a[0] ? 1u : 0u;
+        i = n >= 1u && (a[0] & 0x1Fu) ? 1u : 0u;
+        if (n >= 1u) ua_reamp = (uint8_t)(i && (a[0] & 0x20u));   /* v102 prototype: reamp (bit 5), only with USB audio on */
 #if OP_UADEV
         if (n >= 1u) i = uad_set(a, n);                /* the measurement option's modes (px_uaudio.h) */
 #endif

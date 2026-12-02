@@ -53,6 +53,34 @@ MIDI device again and the editor and installer reach it as before. Tested so far
 iOS, iPadOS, Linux and macOS 13 to 15 are not tested yet; the descriptors follow what felucca-bsp found those systems
 to need (see below).
 
+## Reamp mode (v102 prototype)
+
+**For testing, reamp directly on the unit: no audio interface or cables.** `node tools/research/usb_reamp.mjs DI.wav PREFIX`, then
+`python3 tools/research/reamp/compare_render.py PREFIX` to check the wet channel against the host engine. USB AUDIO must be on
+(editor: USB audio) and the pedal needs ~10 s after a flash.
+
+With USB AUDIO on, the editor's `USB_AUDIO` command with bit 5 set (`ed.usbAudio(true, { reamp: true })`) makes the computer's
+playback the pedal's **input**: its left channel replaces the guitar's block (a 0 dBFS file is the input's full scale), the
+playback is not added to the output, and the record stream carries the pedal's sound with every effect on the **left** and the
+dry input as the pedal received it on the **right**, frame for frame. The setting is not stored: after a power cycle the pedal
+is normal again. `tools/research/usb_reamp.mjs DI.wav PREFIX` switches it on, plays the file, records, and switches it off.
+
+Measured on a BlackBox (v101 + reamp, preset "Gig", the global 80 Hz high-pass on): the host engine's render of the dry channel
+(`tools/research/reamp/compare_render.py`) matches the wet channel to -66 dB, 0.0005 at most (the 16-bit stream's own
+quantisation), at lag 0. What to know:
+
+- **Clocks.** The record stream runs on the pedal's clock (44,117.6 Hz) and the file on the computer's, so the dry channel is
+  the DI stretched by about 485 ppm (21 frames a second). `usb_reamp.py` fits that and resamples wet and dry back onto the DI's
+  timeline (`PREFIX_wet.wav`, `PREFIX_dry.wav`); `PREFIX_raw.wav` is the stream as the pedal made it.
+- **The playback is not bit-exact.** The pedal resamples it with its own 4-point (cubic) interpolator whose ratio is learnt
+  from the ring's fill (a two-stage loop: quick for the first ~7000 blocks, about 20 s, then slow; the learnt ratio is kept
+  while the pedal is powered). It is not sample-exact against the file: on a BlackBox the dry channel differs from the
+  file by about -11 dB (a residual time wobble of up to about 1 frame, so the error sits at 1-8 kHz and grows with
+  frequency). Wet and dry match each other exactly (-66 dB, above). **Use the dry channel, not the file, as the reference
+  for what the effects received.** Start the file with about 30 s of silence so the loop has settled before the music.
+- **Recording across the pedal's two CoreAudio devices** with one duplex PortAudio stream dropped about 500 frames every 23 s
+  ("input overflow"); `usb_reamp.py` therefore uses two plain streams with big buffers, which did not.
+
 ## How it works
 
 ### What was there
@@ -183,8 +211,8 @@ code.
 ### Limits, and what is not done
 
 - 16 bit, 44.1 kHz only. The stock firmware sends 24 bit; felucca-bsp's streams are 16 bit and were kept as they are.
-- The recording is mono on both channels (the engine is mono). A dry guitar on the second channel for reamping in the
-  computer, and playing the computer's sound into the effect chain, are not done.
+- The recording is mono on both channels (the engine is mono). In normal mode the second channel is the same as the first;
+  in reamp mode (above) it is the dry input. Reamp uses the playback's left channel only.
 - No volume or mute control is offered to the computer.
 - A full change, a preset change and a save leave a short silence in the recording, and the record ring is primed
   again after it (about 2 ms of extra silence).

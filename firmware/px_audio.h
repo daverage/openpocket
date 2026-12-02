@@ -136,8 +136,10 @@ static volatile uint8_t a_nan;                         /* engine output a NaN/In
  * px_ua_block in a_send (CPU0, the I2S interrupt): the block to the computer, the computer's playback into the output.
  * a_uat: the ticks it took, part of CPU0's work in a block (0 while the setting is off: the loads are then as before) */
 static volatile uint8_t a_ua;
+static volatile uint8_t ua_reamp;                      /* v102 prototype: the playback is the input (px_uaudio.h), not stored */
 static uint32_t a_uat;
 static void px_ua_block(int32_t *d, uint32_t n);
+static void px_ua_reamp_in(float *x);
 static volatile uint32_t a_nan_count;
 static int a_running;
 
@@ -318,6 +320,9 @@ static void a_block(const uint8_t *data, int len)      /* a guitar block: its DS
 #endif
 #if OP_UADEV
     uad_tone(a_in);
+#endif
+#if OP_UAUDIO
+    px_ua_reamp_in(a_in);
 #endif
     tn_capture(a_in, A_FR);
 #if DSP_CPU1

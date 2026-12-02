@@ -297,13 +297,15 @@ export class Editor {
   // device with or without the audio streams, so this connection ends (connect again after about 3 s).
   // -> { on, rc (0 ok, 1 not in this firmware, 2 flash), recording, flowing, playing, sounding, counts: {...} }
   get hasUsbAudio() { return !!(this.info && this.info.proto >= 4); }
-  async usbAudio(on) {
-    const r = await this.request(C.USB_AUDIO, on === undefined ? [] : [on ? 1 : 0], 3000);
+  // v102 prototype: usbAudio(true, { reamp: true }) also makes the computer's playback the pedal's input (not stored; the
+  // record stream then has the effects' sound left and the dry input right). Reamp needs USB audio on.
+  async usbAudio(on, opt) {
+    const r = await this.request(C.USB_AUDIO, on === undefined ? [] : [(on ? 1 : 0) | (opt && opt.reamp ? 0x20 : 0)], 3000);
     const n = r[3] || 0, v = [];
     for (let i = 0; i < n && 4 + 4 * i + 3 < r.length; i++) { const k = 4 + 4 * i; v.push(r[k] | r[k + 1] << 7 | r[k + 2] << 14 | r[k + 3] << 21); }
     const names = ["recStarts", "recPackets", "recFrames", "recEmpty", "recFull", "recNoPacket", "recStalls", "recLonger", "recShorter",
       "recFillLow", "recFillHigh", "playStarts", "playPackets", "playFrames", "playEmpty", "playFull", "blockTicks", "recSkipped", "playSkipped", "blockSwaps"];
-    return { on: !!r[0], rc: r[1], recording: !!(r[2] & 1), flowing: !!(r[2] & 2), playing: !!(r[2] & 4), sounding: !!(r[2] & 8),
+    return { on: !!r[0], rc: r[1], recording: !!(r[2] & 1), flowing: !!(r[2] & 2), playing: !!(r[2] & 4), sounding: !!(r[2] & 8), reamp: !!(r[2] & 16),
       counts: Object.fromEntries(names.map((k, i) => [k, v[i] ?? 0])) };
   }
   // v48 (protocol 5): the current preset's footswitches in STOMP mode, and the mode. footswitch() reads; footswitch({ left,
