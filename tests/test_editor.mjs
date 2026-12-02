@@ -387,6 +387,11 @@ list = await ed.list();
   const gp = await ed.global();
   ok(gp.tuner === 466 && gp.hpf === 25 && gp.eq[2] === 1  && gp.tunerLights === 1, `GLOBAL: still set after a power cycle (${JSON.stringify(gp)})`);
   ok(!u.recording && !u.playing && Object.keys(u.counts).length === 20, "USB audio: the streams' state and 20 counts");
+  ok(!u.reamp, "USB audio: reamp is off by default");
+  u = await ed.usbAudio(true, { reamp: true });
+  ok(u.on && u.rc === 0 && u.reamp && (await ed.usbAudio()).reamp, "USB audio: reamp on (bit 5), USB audio stays on, no flash write");
+  u = await ed.usbAudio(true);
+  ok(u.on && !u.reamp, "USB audio: reamp off again, USB audio still on");
   u = await ed.usbAudio(false);
   ok(!u.on && u.rc === 0 && !(await ed.usbAudio()).on, "USB audio: switched off again");
 }

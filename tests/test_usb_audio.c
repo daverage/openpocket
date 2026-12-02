@@ -162,7 +162,8 @@ static int desc_main(void)
 #ifndef T_REF
 /* ---- the pedal's side: what firmware/px_uaudio.h needs of px_audio.h and px_midi.h ---- */
 static float a_out[A_FR], a_gv = 1.0f;
-static volatile uint8_t a_mute, a_ua;
+static volatile uint8_t a_mute, a_ua, ua_reamp;
+static float a_in[A_FR];
 static uint32_t a_uat, a_swaps;
 static uint8_t px_ua_on;
 #include "px_uaudio.h"
@@ -451,6 +452,49 @@ static void test_mix(void)
         ctrl(0x01, 11, 0, 2, 0, 0);
     }
 }
+static void test_reamp(void)                      /* v102 prototype: the playback is the input, the dry signal is on the right channel */
+{
+    int32_t d[2 * A_FR];
+    uint32_t i, k;
+    int bad = 0, ok_in = 0;
+    px_ua_on = 1; usb_uac_on = 1; a_ua = 1; a_gv = 1.0f; a_mute = 0; ua_reamp = 1;
+    enumerate();
+    ctrl(0x01, 11, 1, 2, 0, 0);                   /* the playback stream open */
+    ctrl(0x01, 11, 1, 1, 0, 0);                   /* the record stream open */
+    uac.flowing = 1;
+    for (i = 0; i < 40; i++) {                    /* priming: the packets in the ring, blocks taken as a_block would */
+        for (k = 0; k < 6; k++) {
+            if (!(m_ep[4][4] & 0x01u)) { for (uint32_t j = 0; j < 45u; j++) ep4rx[j] = 20000u | 20000u << 16; m_ep[4][4] |= 0x01u; m_ep[4][6] = 180u; m_ep[4][7] = 0; }
+            usb_poll();
+        }
+        for (k = 0; k < A_FR; k++) a_in[k] = 0.0f;
+        px_ua_reamp_in(a_in);
+        for (k = 0; k < A_FR; k++) a_out[k] = 0.25f;
+        for (k = 0; k < 2u * A_FR; k++) d[k] = 77;
+        px_ua_block(d, A_FR);
+    }
+    for (k = 0; k < A_FR; k++) if (fabsf(a_in[k] - 20000.0f * 256.0f * 0.5f / 8388608.0f) < 1e-4f) ok_in++;
+    CHECK(uo.go && ok_in == (int)A_FR, "reamp: the playback's left channel is the input, 0 dBFS = the ADC's full scale");
+    for (k = 0; k < 2u * A_FR; k++) if (d[k] != 77) bad++;
+    CHECK(!bad, "reamp: the playback is not added to the output");
+    {
+        const int16_t *s = (const int16_t *)&ua_ring[(ua_w - A_FR) & (UA_N - 1u)];
+        int wet = 0, dry = 0;
+        for (k = 0; k < A_FR; k++) {
+            if (abs(s[2u * k] - (int)(0.25f * 32767.0f)) <= 1) wet++;
+            if (abs(s[2u * k + 1u] - 20000) <= 2) dry++;
+        }
+        CHECK(wet == (int)A_FR && dry == (int)A_FR, "reamp: the record stream has the wet signal left and the dry input right (the file's level)");
+    }
+    CHECK(ed_ua_stat(0) & 16u, "reamp: the editor's state says reamp is on");
+    ua_reamp = 0;
+    CHECK(!(ed_ua_stat(0) & 16u), "reamp: and off");
+    for (k = 0; k < A_FR; k++) a_in[k] = 0.1f;
+    px_ua_reamp_in(a_in);
+    CHECK(a_in[0] == 0.1f && a_in[A_FR - 1u] == 0.1f, "reamp: off, the input is left alone");
+    ctrl(0x01, 11, 0, 2, 0, 0);
+    ctrl(0x01, 11, 0, 1, 0, 0);
+}
 static void test_knee(void)                       /* the record stream's level: MASTER at 100, the output's soft knee */
 {
     static const float in[6] = {0.0f, 0.5f, -0.5f, 0.8f, 1.0f, -4.0f};
@@ -482,6 +526,7 @@ int main(int argc, char **argv)
     test_switch();
     test_knee();
     test_mix();
+    test_reamp();
     test_record(0.0, 0, "record, the nominal clocks");
     test_record(+300.0, 0, "record, the pedal 300 ppm slow");
     test_record(-300.0, 0, "record, the pedal 300 ppm fast");

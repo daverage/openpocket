@@ -145,7 +145,8 @@ static float ed_tuner_hz(void) { return tuner_hz; }
 static uint32_t ed_shed_count(void) { return dsp_nshed; }
 static void ed_shed_clear(void) { dsp_shed = 0; }
 static uint32_t ed_stat(uint32_t k) { return k < 2u ? dsp_load : k < 4u ? 0u : 4096u; }
-static uint32_t ed_ua_stat(uint32_t k) { (void)k; return 0u; }   /* v42: USB audio's figures: no computer records here */
+static volatile uint8_t ua_reamp;                                /* v102 prototype: reamp (px_uaudio.h) */
+static uint32_t ed_ua_stat(uint32_t k) { return k == 0u && ua_reamp ? 16u : 0u; }   /* v42: USB audio's figures: no computer records here */
 
 /* ---- SysEx in/out ---- */
 static uint8_t frame[2048];

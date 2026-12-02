@@ -99,6 +99,20 @@ static int uad_loop(int32_t *d, uint32_t n)
 }
 #endif
 
+/* REAMP (v102 prototype): the computer's playback is the guitar. USB_AUDIO's first argument bit 5 (px_editor.h) sets
+ * ua_reamp, never stored: a power cycle is always a normal pedal. a_block calls px_ua_reamp_in after the ADC copy: the
+ * playback's left channel replaces a_in (a 0 dBFS file = the ADC's full scale, as a_block scales it). px_ua_block then
+ * neither adds the playback to the output nor sends the wet signal alone: the record stream carries the wet signal on
+ * its left channel and the dry one, the block's own a_in, on its right, so the two line up to the frame. */
+static int32_t ua_rb[2u * HALF_FRAMES];                 /* the playback alone, before it is the input */
+static void px_ua_reamp_in(float *x)
+{
+    uint32_t i;
+    if (!ua_reamp || !a_ua) return;
+    for (i = 0; i < 2u * HALF_FRAMES; i++) ua_rb[i] = 0;
+    if (uo.alt) uac_play(ua_rb, HALF_FRAMES, 4096u);
+    for (i = 0; i < HALF_FRAMES; i++) x[i] = (float)ua_rb[2u * i] * (0.5f / 8388608.0f);
+}
 /* One output block (a_send: the I2S interrupt on CPU0, where the block CPU1 made is whole; TIMER5's usb_poll, which
  * sends and takes the packets, nests in it as it does in felucca-bsp's render).
  * To the computer: a_out, the chain's output after the mutes and the change fade and before MASTER, through the
@@ -126,6 +140,12 @@ static void px_ua_block(int32_t *d, uint32_t n)
                     v = v < 0.0f ? -m : m;
                 }
                 ua_ring[(w + i) & (UA_N - 1u)] = (uint32_t)(uint16_t)(int16_t)(v * 32767.0f) * 0x10001u;
+                if (ua_reamp) {                 /* wet left, dry (a_in, back to the file's level) right */
+                    float d = a_in[i] * 2.0f;
+                    d = d > 1.0f ? 1.0f : d < -1.0f ? -1.0f : d;
+                    ua_ring[(w + i) & (UA_N - 1u)] = (uint32_t)(uint16_t)(int16_t)(v * 32767.0f) |
+                                                     (uint32_t)(uint16_t)(int16_t)(d * 32767.0f) << 16;
+                }
 #if OP_UADEV
                 if (ua_dev & 1u) {              /* the counter instead */
                     ua_ring[(w + i) & (UA_N - 1u)] = (uint32_t)(uint16_t)(int16_t)((int32_t)(uad.sq % 20000u) - 10000) * 0x10001u;
@@ -142,6 +162,7 @@ static void px_ua_block(int32_t *d, uint32_t n)
 #if OP_UADEV
     if (lb) return;
 #endif
+    if (ua_reamp) return;                       /* the playback went into the input */
     if (a_mute) uo.go = 0;                      /* (a flash write is coming: the output is zeros; primed again after it) */
     else if (uo.alt) uac_play(d, n, (uint32_t)(a_gv * 4096.0f));
 }
@@ -163,7 +184,7 @@ static void px_ua_service(uint32_t now)
 }
 /* USB_AUDIO's figures for the editor (px_editor.h, ED_UA_STATS of them after the state): 0 the state (bit 0: the
  * computer has the record stream open, bit 1: it takes our packets, bit 2: it has the playback stream open, bit 3: its
- * playback sounds); then, counted since the pedal started: the record stream's starts, packets, frames, the ring empty
+ * playback sounds, bit 4: reamp is on (v102 prototype)); then, counted since the pedal started: the record stream's starts, packets, frames, the ring empty
  * (a frame repeated), the ring full (a block dropped), no packet ready, the computer stopped reading, packets a frame
  * longer, a frame shorter, the ring's lowest and highest fill at a block's start (since the stream started); the
  * playback stream's starts, packets, frames, the ring empty, the ring full; the last block's time in a_send (ticks);
@@ -172,7 +193,7 @@ static void px_ua_service(uint32_t now)
 static uint32_t ed_ua_stat(uint32_t k)
 {
     switch (k) {
-    case 0: return (uac.alt ? 1u : 0u) | (uac.flowing ? 2u : 0u) | (uo.alt ? 4u : 0u) | (uo.go ? 8u : 0u);
+    case 0: return (uac.alt ? 1u : 0u) | (uac.flowing ? 2u : 0u) | (uo.alt ? 4u : 0u) | (uo.go ? 8u : 0u) | (ua_reamp ? 16u : 0u);
     case 1: return uac.starts;
     case 2: return uac.pkts;
     case 3: return uac.frames;
