@@ -1,7 +1,7 @@
 # WL82 / AC791N mathematics capability matrix (Phase 1, first pass)
 
 Branch `research/wl82-math`, written 2026-12-02 from what this repository already holds. **Nothing here is new hardware work yet.**
-The official AC79 SDK is not in this checkout, so every row that depends on it is *inferred* or *open* until the SDK is read.
+The official AC79 SDK is not in this checkout and could not be found online (see "Web sources"), so every row that depends on it is *inferred* or *open*.
 Tiers: **measured** (seen on a BlackBox, with the number), **confirmed** (read in the shipped stock firmware or SDK code we hold, not timed),
 **inferred** (reasoned from the above), **open** (unknown), **unsupported** (tried or read, does not exist).
 
@@ -58,3 +58,35 @@ Tiers: **measured** (seen on a BlackBox, with the number), **confirmed** (read i
 4. Re-profile at 396 MHz: POLY OCTAVE 2 (63 % at 360 MHz), POG OCTAVE HQ.
 
 No NAM effect is reintroduced; only its hardware method is studied.
+
+## Web sources read on 2026-12-02 (read-only; nothing copied into the code)
+
+Searches did not find the AC79 SDK or its `apps/common/jl_math` (named in handbook section 6) anywhere public. Found instead:
+
+**JieLi's own SDK for the AC792N** (Apache-2.0, a Gitee mirror, `embview/fw-AC792_SDK`, branch `release/AC792N_SDK_V3`; CPU platform dir `wl83`). A *sibling* chip of the AC791N/WL82, not the same one:
+- `sdk/include_lib/media/hw_fft.h` (v1): `struct pi32v2_hw_fft_ctx { unsigned fft_config; const int *in; int *out; }`, `hw_fft_config(N, log2N, is_same_addr, is_ifft, is_real)`, `hw_fft_run(config, in, out)`. This is the same 3-word job `[config, in, out]` that the stock firmware uses here (handbook section 6), so on the WL82 the **FFT job layout is confirmed from the SDK, not only read from the firmware**.
+- `hw_fft_ext_v2.h` (the AC792N's newer block): adds `is_int_mode` (32-bit **fixed** or 32-bit **float** data) and a float `scale_factor`; input 4-byte aligned. Sizes in its comment: **real** 16, 64, 128, 256, 512, 1024, 2048 and composites 20, 30, 40, 60, 80, 90, 120, 160, 180, 240, 320, 360, 480, 720, 960; **complex** 8, 32, 64, 128, 256, 512, 1024, 2048 and composites 10, 15, 20, 30, 40, 45, 60, 80, 90, 120, 160, 180, 240, 320, 360, 480, 720, 960. FFT and IFFT only: no complex multiply, MAC, magnitude or FIR in these headers.
+- README: the AC792N has "hardware FFT, IFFT and matrix operations" (no names, opcodes or formats).
+- `driver/cpu/wl83/asm/math.h`, `math_fast_function.h`: *software* fixed-point cos, sin, atan2, exp, log, sqrt, complex abs, div, tanh, sigmoid, with explicit Q widths. Not accelerator interfaces.
+- **Not found**: the register addresses, the dot-product opcode `0xAA1`, the 8-word command, any matrix command, completion bits. `sdk/src` is 404; the driver sources are in prebuilt `.a` libraries. Not yet read: `sdk/include_lib/driver/cpu/wl83/asm` (gpu, power, `cache.h`, `clock.h`), the doc site's module-example pages.
+
+**pi32v2 instruction set** (kagaimiq/jielie, `cpu/pi32v2.md`; partial, and names no chip, so that it is the WL82's core is inferred):
+- 16 GPRs; any even/odd pair is a 64-bit register and replaces the accumulator; saturating arithmetic; `ins1 # ins2` parallel issue; `rep` hardware loops (register-count and 16-bit immediate forms).
+- MAC forms: 16x16 into 32 bits (`r0 += r0.l * r0.l`), dual 16x16 (`*|*`) with `(ssat)`/`(usat)`, 32x32 into a 64-bit pair (`r1_r0 += r0 * r0`), memory-fed MAC (`r1_r0 += [r0 ++= r0.h]*[r1 ++= r1.l]`). Suffixes `(ssat)`, `(usat)`, `(rnd,savg)`, `(v)` (vector), `sat16`, `clz`, `abs`, `umax/umin`, integer divide.
+- **No float, reciprocal, square-root or FFT instructions are listed**, but the page's mnemonic tables contain unidentified rows (`???`) and it does not cover float at all, whereas our own measurements show a working single-precision FPU with `-mfprev1` (handbook section 1). Treat the page as incomplete, not as proof of absence.
+- Other leads, not read: Quarkslab (Cauquil, SSTIC 2026) on pi32v2 for the AC6958 with a Ghidra SLEIGH spec; Faraday Security's AI-recovered ISA spec.
+
+### Rows this changes
+| Row | Was | Now |
+| --- | --- | --- |
+| FFT job layout (3 words, `[config\|1, in, out]`) | confirmed (stock firmware read) | **confirmed twice** (stock firmware, and SDK `hw_fft.h`) |
+| FFT sizes | open | **confirmed for the AC792N**: real 16..2048 powers of two plus composites; complex 8..2048 plus composites. **Open for the WL82**: must be tried on the pedal. |
+| Float-mode FFT (`is_int_mode`, `scale_factor`) | open | present on the AC792N (v2); **open** on the WL82, whose stock firmware uses the fixed-point (v1) form with block floating point |
+| 64-bit accumulate, saturating, parallel-issue MAC on the CPU | inferred | **confirmed** (ISA notes; consistent with our measured 2-cycle 64-bit multiply-add) |
+| CPU hardware reciprocal / sqrt / rsqrt | unsupported | still unsupported; the ISA notes list none |
+| Vector opcodes beyond `0xAA1` (complex MAC, magnitude squared, add, sub, FIR, matrix) | open | **open**: only the AC792N README says "matrix operations"; no public opcode list |
+
+## Next steps for Phase 1
+1. Read the remaining AC792N paths and the doc site's module-example pages for the math/FFT driver; try the JieLi AC79 SDK's own repositories by name.
+2. On the pedal: scan the FFT block with `hw_fft_config` words for sizes 8..2048 (in a test build, with the boot self-test pattern) to see which sizes the WL82 accepts, the cycle cost of each, and the numerical error against the float reference.
+3. On the pedal: try other command words in the dot-product command format (guided by `0xAA1`) only with a bounded timeout and a watchdog, as a test image, never in the product firmware.
