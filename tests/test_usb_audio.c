@@ -495,6 +495,93 @@ static void test_reamp(void)                      /* v102 prototype: the playbac
     ctrl(0x01, 11, 0, 2, 0, 0);
     ctrl(0x01, 11, 0, 1, 0, 0);
 }
+/* v102 prototype: the reamp input over 90 s with the pedal's clock ppm off the computer's, a 3 kHz sine playing: no ring fault, the
+ * ratio the pedal learnt is the true one, and what the engine would hear (a_in) is a clean sine of steady pitch: each second's
+ * own frequency and phase are fitted; the spread of those frequencies (the wobble) and what is left of the sine are checked.
+ * old = 1 runs the first prototype's reader (usb.c's uac_play: linear, a ratio that follows the fill within a block) for the
+ * numbers to compare (300 ppm apart): -5 dB and a wobble of 104 ppm of a second's frequency, against -46 dB and 3 ppm; clocks equal: -71 dB and 0.3 ppm. */
+static void reamp_old(float *x)
+{
+    int32_t lb[2 * A_FR];
+    memset(lb, 0, sizeof lb);
+    if (uo.alt) uac_play(lb, A_FR, 4096u);
+    for (uint32_t i = 0; i < A_FR; i++) x[i] = (float)lb[2u * i] * (0.5f / 8388608.0f);
+}
+static void test_reamp_clock(double ppm, int old, const char *name)
+{
+    const double dev = 1.0 + ppm * 1e-6, t_poll = 0.5 * T_FS * dev, t_blk = 128.0 / 44117.647 * 1000.0 * T_FS * dev;
+    const double w = 2.0 * 3.14159265358979 * 3000.0 / 44100.0;
+    enum { SEC = 44118, NSEC = 90 };
+    static float y[NSEC * SEC + 4096u];
+    double tp = t_poll, tb = t_blk, th = T_FS, end = 90.0e3 * T_FS;
+    uint32_t sent = 0, acc = 0, n = 0, un0, ov0, gaps0;
+    char msg[200];
+    px_ua_on = 1; usb_uac_on = 1; a_ua = 1; a_gv = 1.0f; a_mute = 0; ua_reamp = 1;
+    enumerate();
+    ctrl(0x01, 11, 1, 2, 0, 0);
+    un0 = uo.underruns; ov0 = uo.overruns; gaps0 = uo.gaps;
+    while (th < end && n + A_FR <= (uint32_t)(NSEC * SEC)) {
+        if (tp <= tb && tp <= th) { usb_poll(); tp += t_poll; continue; }
+        if (tb <= th) {
+            if (old) reamp_old(a_in); else px_ua_reamp_in(a_in);
+            if (uo.go) { memcpy(y + n, a_in, sizeof(float) * A_FR); n += A_FR; }
+            tb += t_blk;
+            continue;
+        }
+        if (!(m_ep[4][4] & 0x01u)) {
+            uint32_t nf = 44u;
+            acc += 100u;
+            if (acc >= 1000u) { acc -= 1000u; nf++; }
+            for (uint32_t i = 0; i < nf; i++) {
+                const int16_t sv = (int16_t)lrint(10000.0 * sin(w * (double)(sent + i)));
+                ep4rx[i] = (uint32_t)(uint16_t)sv | (uint32_t)(uint16_t)sv << 16;
+            }
+            sent += nf;
+            m_ep[4][4] |= 0x01u; m_ep[4][6] = (uint8_t)(nf * 4u); m_ep[4][7] = 0;
+        }
+        th += T_FS;
+    }
+    snprintf(msg, sizeof msg, "%s: no ring fault (empty %u, full %u, late packets %u)", name, uo.underruns - un0, uo.overruns - ov0, uo.gaps - gaps0);
+    CHECK(uo.underruns == un0 && uo.overruns == ov0, msg);
+    {
+        double f[NSEC], res[NSEC], mean = 0.0, sd = 0.0, worst = -200.0;
+        int nw = 0;
+        for (uint32_t a = 40u * SEC; a + SEC <= n; a += SEC) {      /* from 40 s: what the loop has settled to */
+            double lo = w * 0.999, hi = w * 1.001, bw = w, best = -1.0, re = 0.0, im = 0.0, e2 = 0.0, p2 = 0.0;
+            for (int pass = 0; pass < 9; pass++) {
+                for (int q = 0; q < 21; q++) {
+                    const double ww = lo + (hi - lo) * q / 20.0;
+                    double r2 = 0.0, i2 = 0.0;
+                    for (uint32_t i = a; i < a + SEC; i += 3u) { r2 += y[i] * cos(ww * (double)(i - a)); i2 += y[i] * sin(ww * (double)(i - a)); }
+                    if (r2 * r2 + i2 * i2 > best) { best = r2 * r2 + i2 * i2; bw = ww; }
+                }
+                { const double span = (hi - lo) / 10.0; lo = bw - span; hi = bw + span; }
+            }
+            for (uint32_t i = a; i < a + SEC; i++) { re += y[i] * cos(bw * (double)(i - a)); im += y[i] * sin(bw * (double)(i - a)); }
+            re *= 2.0 / SEC; im *= 2.0 / SEC;
+            for (uint32_t i = a; i < a + SEC; i++) {
+                const double m = re * cos(bw * (double)(i - a)) + im * sin(bw * (double)(i - a)), d = (double)y[i] - m;
+                e2 += d * d; p2 += m * m;
+            }
+            f[nw] = bw / w; res[nw] = 10.0 * log10(e2 / p2 + 1e-30);
+            if (res[nw] > worst) worst = res[nw];
+            nw++;
+        }
+        for (int i = 0; i < nw; i++) mean += f[i] / nw;
+        for (int i = 0; i < nw; i++) sd += (f[i] - mean) * (f[i] - mean) / nw;
+        sd = sqrt(sd) * 1e6;
+        printf("  %s%s: the sine's worst second %.1f dB, a second's frequency varies %.2f ppm (sd), mean %+.0f ppm\n", name, old ? " (the first reader)" : "", worst, sd, (mean - 1.0) * 1e6);
+        if (!old) {
+            const double step_true = 65536.0 * mean;
+            snprintf(msg, sizeof msg, "%s: the sine is clean and its pitch steady (%.1f dB, %.2f ppm)", name, worst, sd);
+            CHECK(fabs(ppm) > 1.0 ? (worst < -40.0 && sd < 5.0) : (worst < -60.0 && sd < 1.0), msg);   /* (300 ppm apart: the poll's beat with the host's frames is in the fill) */
+            snprintf(msg, sizeof msg, "%s: the learnt ratio is the true one (%.2f against %.2f)", name, (double)(RA_NOM + ra_off), step_true);
+            CHECK(fabs((double)(RA_NOM + ra_off) - step_true) < 1.0, msg);
+        }
+    }
+    ua_reamp = 0;
+    ctrl(0x01, 11, 0, 2, 0, 0);
+}
 static void test_knee(void)                       /* the record stream's level: MASTER at 100, the output's soft knee */
 {
     static const float in[6] = {0.0f, 0.5f, -0.5f, 0.8f, 1.0f, -4.0f};
@@ -527,6 +614,13 @@ int main(int argc, char **argv)
     test_knee();
     test_mix();
     test_reamp();
+    ra_off = 0.0f;
+    test_reamp_clock(+300.0, 0, "reamp, the pedal 300 ppm slow");
+    ra_off = 0.0f;
+    test_reamp_clock(-300.0, 0, "reamp, the pedal 300 ppm fast");
+    ra_off = 0.0f;
+    test_reamp_clock(0.0, 0, "reamp, the clocks equal");
+    test_reamp_clock(-300.0, 1, "reamp, the pedal 300 ppm fast");
     test_record(0.0, 0, "record, the nominal clocks");
     test_record(+300.0, 0, "record, the pedal 300 ppm slow");
     test_record(-300.0, 0, "record, the pedal 300 ppm fast");
