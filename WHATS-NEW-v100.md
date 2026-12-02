@@ -1,0 +1,8 @@
+# OpenPocket v100 · build 1000
+
+- **Each preset keeps its footswitch mode.** Saving a preset now saves the mode it is in (PATCH, STOMP or SCENE), and loading it brings that mode back. Before, the mode was one setting for the whole pedal, and passing through a preset without scenes dropped SCENE mode for good, so a scene preset came back in PATCH mode. Presets saved before v100, and presets the editor writes from a file or the library, have no saved mode and keep the mode the pedal is in. A preset saved in SCENE mode whose scenes were turned off later loads in PATCH mode. The preset store's format is unchanged.
+- **Double tap and hold in SCENE mode.** The footswitches' gestures now work in SCENE mode, as in STOMP mode. The scene still changes the moment you press. A **hold** (0.7 s) takes that scene change back, then runs its action. A **double tap** goes back to the scene you started on, then runs its action. You hear the other scene briefly while a gesture happens. A footswitch with no gesture set works as before. Pressing both footswitches still does not open the tuner in SCENE mode: use Hold HOME, or set a gesture to the tuner.
+- **Editor:** in SCENE mode the footswitch panel shows each footswitch's Double tap and Hold, and hides the Press assignments, which SCENE mode does not use.
+- **Build numbers:** the build is 900 + the version, so v100 is build 1000 (`PocketX_1000.fwsc`, `BlackBox_1000.fwsc`). The installer and the command-line flasher accept four-digit builds. An installer page left open from before needs a reload to install it.
+
+[Pedal controls](SOUNDS-AND-CONTROLS.md) · [MIDI](MIDI.md)

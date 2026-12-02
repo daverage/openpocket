@@ -1,0 +1,5 @@
+# OpenPocket v104 · build 1004
+
+- **POLY OCTAVE 2** (PITCH). A polyphonic octave with the +1 and -1 voicing of POG OCTAVE HQ and no CHARACTER: **DRY, OCT -1, OCT +1, RANGE, OCT -2**. RANGE sets the highest note that gets an octave-down (1 is B1, 50 is C4, 100 is about C#6, 0 is no cut). A note below the cutoff sounds as it does with RANGE off, harmonics included, on single notes and in chords; a note above it is cut. A chord that holds one note below the cutoff keeps the octave of its other notes too. Load on the BlackBox with every knob at 50 %: 63 % (POG OCTAVE HQ 62 %, POLY OCTAVE HQ 41 %, idle 2 %).
+- **POLY SHIFTER** now runs on a delay-line voice (the one WHAMMY uses) with a **WINDOW** control for the grain length: SHIFT and FINE glide, MIX 0 is the input unchanged, and the shifted voice is level-matched across the range.
+- **Reamp** (editor: the **Reamp** switch in the USB audio row, once USB audio is on): turns the computer's playback into the pedal's input for testing. Not stored; off after a power cycle.
