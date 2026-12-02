@@ -671,7 +671,7 @@ static const fact_spec FACT[] = {
     {"CLEAN COMP",    51, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0)}},
     {"STUDIO CLEAN",  49, {FB(PX_B_COMP, PX_CMP_STUDIO, 40, 35, 50, 55, 0), FB(PX_B_EQ, PX_EQ_PARAM, 52, 45, 58, 45, 55)}},
     {"TREBLE BOOST",  43, {FB(PX_B_BST, PX_BST_RANGEMASTER, 58, 25, 10, 0, 0)}},
-    {"EP PUSH",       36, {FB(PX_B_BST, PX_BST_EPBOOST, 40, 30, 0, 0, 0), FB(PX_B_MOD, PX_MOD_CHORUS, 28, 45, 35, 0, 0)}},
+    {"EP PUSH",       38, {FB(PX_B_BST, PX_BST_EPBOOST, 40, 30, 0, 0, 0), FB(PX_B_MOD, PX_MOD_CHORUS, 28, 45, 35, 0, 0)}},
     {"SLOW SWELL",    55, {FB(PX_B_COMP, PX_CMP_SWELL, 55, 50, 50, 0, 0)}},
     /* 06..08 drive and fuzz */
     {"FUZZ FACE",     48, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 50, 50, 0)}},
@@ -974,7 +974,7 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     uint8_t d[PX_NPAR] = {50, 50, 50, 50, 50};
     if (blk == PX_B_BST) switch (type) {
     case PX_BST_RANGEMASTER: d[1] = 0; d[2] = 0; break;                        /* VOLUME 50 = unity, single coil, treble booster */
-    case PX_BST_EPBOOST: d[0] = 0; break;                                      /* GAIN 0 = unity */
+    case PX_BST_EPBOOST: d[0] = 0; d[1] = 0; break;                            /* near unity on guitar loops, EARLY */
     case PX_BST_ENHANCE: d[1] = 0; break;                                      /* LOUDER 0 = unity */
     case PX_BST_ACOUSTIC: d[0] = 55; d[1] = 40; d[3] = 0; break;               /* LOW CUT about 70 Hz, DEQUACK 40, BODY flat, NOTCH off, LEVEL 0 dB */
     case PX_BST_SIGNATURE: d[0] = 60; d[1] = 55; d[2] = 25; d[3] = 30; break;  /* BODY, FOCUS, RICHNESS, PUNCH, LEVEL 0 dB */
@@ -1007,8 +1007,9 @@ static void ap_set(px_ap *a, float sr, const uint8_t *q)
     bq_peak(&a->dyn, sr, 2900.0f, 1.0f, -7.0f * dq);                          /* the extra dip on the pick attack (blended by the attack detector) */
     if (body < 0.5f) { bq_peak(&a->b1, sr, 300.0f, 0.9f, -16.0f * (0.5f - body)); bq_ident(&a->b2); }   /* BODY below noon: the box cut out of the lows-mids */
     else { bq_lowshelf(&a->b1, sr, 160.0f, 10.0f * (body - 0.5f)); bq_highshelf(&a->b2, sr, 8000.0f, 6.0f * (body - 0.5f)); }   /* above: low body and air */
-    a->nt_on = nt > 0.005f;
-    if (a->nt_on) { const float f = 80.0f * powf(50.0f, nt); bq_notch(&a->nt, sr, f, f * 0.125f, 24.0f); }   /* the feedback notch, 80 Hz .. 4 kHz, Q 8, 24 dB */
+    if (q[3] != a->notch) a->nt.z1 = a->nt.z2 = 0.0f;
+    a->notch = q[3];
+    if (a->notch) { const float f = 80.0f * powf(50.0f, nt); bq_notch(&a->nt, sr, f, f * 0.125f, 24.0f); }   /* the feedback notch, 80 Hz .. 4 kHz, Q 8, 24 dB */
     a->amt = dq;
     a->kef = onepole_k(sr, 0.003f); a->kes = onepole_k(sr, 0.06f); a->kta = onepole_k(sr, 0.002f); a->ktr = onepole_k(sr, 0.05f); a->kl = onepole_k(sr, 0.01f);
     a->lvl_t = db2lin((f01(q[4]) - 0.5f) * 24.0f + 0.8f);                    /* (+0.8 dB: the default dips cost that much loudness on the guitar loops) */
@@ -1025,7 +1026,7 @@ static inline float ap_tick(px_ap *a, float x)
         const float d = bq_run(&a->dyn, y); y += a->tr * (d - y);
     }
     y = bq_run(&a->b2, bq_run(&a->b1, y));
-    if (a->nt_on) y = bq_run(&a->nt, y);
+    if (a->notch) y = bq_run(&a->nt, y);
     a->lvl += (a->lvl_t - a->lvl) * a->kl;
     return y * a->lvl;
 }
@@ -1088,10 +1089,10 @@ static float sig_ep_id(float vgs, float vds)          /* square-law JFET, satura
     if (vds < 0.0f) vds = 0.0f;
     return vds >= vov ? beta * vov * vov : beta * vds * (2.0f * vov - vds);
 }
-static float sig_ep_solve(float vg, float vs0, float id0, float rac)   /* the drain current: bisection (monotonic), 40 steps */
+static float sig_ep_solve(float vg, float vs0, float id0, float rac)   /* monotonic drain-current solve, to about 1 nA */
 {
     float lo = 0.0f, hi = (SIG_EP_VA - vs0 + id0 * rac) / (SIG_EP_RD + rac);
-    for (int k = 0; k < 40; k++) {
+    for (int k = 0; k < 20; k++) {
         const float m = 0.5f * (lo + hi), vs = vs0 + (m - id0) * rac;
         if (m < sig_ep_id(vg - vs, SIG_EP_VA - m * SIG_EP_RD - vs)) lo = m; else hi = m;
     }
@@ -1100,7 +1101,7 @@ static float sig_ep_solve(float vg, float vs0, float id0, float rac)   /* the dr
 static void sig_ep_table(px_signature *s, int rich)
 {
     float lo = 0.0f, hi = SIG_EP_IDSS;                 /* the bias: Id = f(Vgs = -Id Rs) */
-    for (int k = 0; k < 40; k++) {
+    for (int k = 0; k < 20; k++) {
         const float m = 0.5f * (lo + hi);
         if (m < sig_ep_id(-m * SIG_EP_RS, SIG_EP_VA - m * (SIG_EP_RD + SIG_EP_RS))) lo = m; else hi = m;
     }
@@ -1181,6 +1182,7 @@ static inline float signature_tick(px_signature *s, float x)
 static void rc_bst(px_engine *e)
 {
     const uint8_t *q = e->cur.p[PX_B_BST];
+    memcpy(e->bst_applied, q, sizeof e->bst_applied);
     switch (e->cur.type[PX_B_BST] % PX_BST_COUNT) {
     case PX_BST_MAXIMIZER: pxp_bbe_set(&e->bbe, (float)q[0], (float)q[1]); break;   /* LO CONTOUR, PROCESS */
     case PX_BST_EPBOOST: pxp_ep_set(&e->ep, (float)q[0], (float)q[1], e->sr); break;   /* GAIN, VOICE */
@@ -1191,6 +1193,76 @@ static void rc_bst(px_engine *e)
     default: break;                                    /* reserved ids (v99: FIXED WAH in FILTER, FUZZ FACE in DRIVE) */
     }
 }
+/* Keep the previous filter/circuit alive during jumps in voicing. Queue the
+ * latest edit during the ramp so fast MIDI updates never restart it abruptly. */
+static void bst_edit(px_engine *e)
+{
+    if (e->bst_fade && e->run.on[PX_B_BST]) {
+        e->bst_edit_pending = 1;
+        return;
+    }
+    e->bst_edit_pending = 0;
+    e->bst_fade = 0;
+    const uint8_t *q = e->cur.p[PX_B_BST];
+    if (e->run.on[PX_B_BST]) {
+        switch (e->cur.type[PX_B_BST]) {
+        case PX_BST_EPBOOST:
+            if (q[1] != e->bst_applied[1]) {
+                e->bst_previous.ep = e->ep;
+                e->bst_fade = e->bst_fade_length;
+            }
+            break;
+        case PX_BST_ACOUSTIC:
+            if (memcmp(q, e->bst_applied, 4)) {         /* LEVEL already glides */
+                e->bst_previous.ap = e->ap;
+                e->bst_fade = e->bst_fade_length;
+            }
+            break;
+        case PX_BST_SIGNATURE:
+            if (memcmp(q, e->bst_applied, 3)) {         /* PUNCH and LEVEL already glide */
+                e->bst_previous.signature = e->signature;
+                e->bst_fade = e->bst_fade_length;
+            }
+            break;
+        default: break;
+        }
+    }
+    rc_bst(e);
+}
+
+static inline float bst_tick(px_engine *e, int type, float x)
+{
+    if (e->bst_fade) {
+        float previous, next;
+        switch (type) {
+        case PX_BST_EPBOOST:
+            previous = pxp_ep_tick(&e->bst_previous.ep, x);
+            next = pxp_ep_tick(&e->ep, x);
+            break;
+        case PX_BST_ACOUSTIC:
+            previous = ap_tick(&e->bst_previous.ap, x);
+            next = ap_tick(&e->ap, x);
+            break;
+        default:                                      /* SIGNATURE */
+            previous = signature_tick(&e->bst_previous.signature, x);
+            next = signature_tick(&e->signature, x);
+            break;
+        }
+        const float mix = 1.0f - (float)e->bst_fade * e->bst_fade_step;
+        --e->bst_fade;
+        return previous + mix * (next - previous);
+    }
+    switch (type) {
+    case PX_BST_RANGEMASTER: return pxp_rm_tick(&e->rm, x);
+    case PX_BST_EPBOOST: return pxp_ep_tick(&e->ep, x);
+    case PX_BST_MAXIMIZER: return pxp_bbe_tick(&e->bbe, x);
+    case PX_BST_ENHANCE: return pxe_tick(&e->enh, x);
+    case PX_BST_ACOUSTIC: return ap_tick(&e->ap, x);
+    case PX_BST_SIGNATURE: return signature_tick(&e->signature, x);
+    default: return x;
+    }
+}
+
 /* the SPECIAL FX family's sounds, on a state of their own (v99: the SPECIAL FX block's, FILTER's wahs, SYNTH's SQUARE SYNTH). t: the SFX type id */
 static void fx_set(px_fxs *s, float sr, int t, const uint8_t *q)
 {
@@ -1386,7 +1458,14 @@ static void rc_mod(px_engine *e)
         break;
     case PX_MOD_PHASE90:                               /* 4 identical JFET stages, no feedback (script) */
         e->mod_inc = (0.1f + r * r * 7.9f) / sr;
-        e->ph_lo = 60.0f; e->ph_hi = 300.0f + f01(q[1]) * 1700.0f;
+        /* Giampiccolo et al., DAFx 2024, Fig. 2 and Table 1.
+         * Stage conductance is 1/24k plus the 2N5952 small-signal
+         * slope 2*Idss/Vp^2 times gate overdrive above pinch-off.
+         * The reference LFO is 3.25 V +/- 0.15 V against 5.1 V bias. */
+        e->ph_lo = 1.0f / 24000.0f;
+        e->ph_hi = 2.0f * 0.005367f / (2.021f * 2.021f);
+        e->mod_base = 3.25f - 5.1f + 2.021f;
+        e->mod_sweep = 0.30f * f01(q[1]);
         e->mod_fb = 0.0f;
         break;
     case PX_MOD_STONE:
@@ -1664,6 +1743,10 @@ void px_engine_set(px_engine *e, const px_preset_t *p)
     if (e->cur.type[PX_B_DRIVE] != p->type[PX_B_DRIVE] || e->cur.on[PX_B_DRIVE] != p->on[PX_B_DRIVE]) drv_reset(e);
     if (e->cur.type[PX_B_FILTER] != p->type[PX_B_FILTER] || e->cur.on[PX_B_FILTER] != p->on[PX_B_FILTER]) flt_reset(e);
     if (e->cur.type[PX_B_SFX] != p->type[PX_B_SFX] || e->cur.on[PX_B_SFX] != p->on[PX_B_SFX]) memset(&e->as, 0, sizeof e->as);   /* v101 (set again by px_recalc) */
+    e->bst_fade = 0;
+    e->bst_edit_pending = 0;
+    e->bst_fade_length = 1u + (unsigned)(0.012f * e->sr);
+    e->bst_fade_step = 1.0f / (float)e->bst_fade_length;
     e->cur = *p;
     if (px_order_valid(p->order)) for (int i = 0; i < PX_NBLK; i++) e->ord[i] = p->order[i];
     else px_order_default(e->ord);
@@ -1736,7 +1819,7 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
         case PX_B_GATE: case PX_B_COMP: rc_dyn(e); break;
         case PX_B_PITCH: rc_pitch(e); break;
         case PX_B_SFX: rc_sfx(e); break;
-        case PX_B_BST: rc_bst(e); break;
+        case PX_B_BST: bst_edit(e); break;
         case PX_B_EQ: rc_eq(e); break;
         case PX_B_MOD: rc_mod(e); break;
         case PX_B_DRIVE: rc_drv(e); break;
@@ -1810,6 +1893,8 @@ void px_engine_unshed(px_engine *e)
 /* once per block, before it: the glides and the fades move on (called by the stage that runs first) */
 static void px_tick(px_engine *e)
 {
+    if (!e->run.on[PX_B_BST]) e->bst_fade = 0;
+    if (e->bst_edit_pending && !e->bst_fade) bst_edit(e);
     if (e->gl_left > 0) {
         const float k = 1.0f / (float)e->gl_left;
         for (int i = 0; i < GL_N; i++) { float *v = GLP(e, i); *v += (e->gl_t[i] - *v) * k; }
@@ -2314,6 +2399,10 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         if (b == PX_B_PITCH && pit_t == PX_PIT_DROP) continue;
         if (b == PX_B_SFX && sfx_gone) continue;   /* APPLAUSE was removed, and v75 moved three pedals to BST: a stored one is bypassed, its settings kept */
         tr[ns] = e->btr[b];
+        if (b == PX_B_MOD && e->mod_mix < 0.5f &&
+            (mod_t == PX_MOD_CHORUS || mod_t == PX_MOD_DIMENSION ||
+             mod_t == PX_MOD_FLANGER || mod_t == PX_MOD_UNIVIBE))
+            tr[ns] = 1.0f + 2.0f * e->mod_mix * (tr[ns] - 1.0f);
         st[ns++] = (uint8_t)b;
     }
     const float pg = e->patch_g;
@@ -2475,16 +2564,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
             x = fx_tick(&e->sqs, sr, PX_SFX_SYNTH, x);
         break;
         case PX_B_BST:
-            /* ---- v75: PRE / BOOST ---- */
-            switch (bst_t) {
-            case PX_BST_RANGEMASTER: x = pxp_rm_tick(&e->rm, x); break;
-            case PX_BST_EPBOOST: x = pxp_ep_tick(&e->ep, x); break;
-            case PX_BST_MAXIMIZER: x = pxp_bbe_tick(&e->bbe, x); break;
-            case PX_BST_ENHANCE: x = pxe_tick(&e->enh, x); break;
-            case PX_BST_ACOUSTIC: x = ap_tick(&e->ap, x); break;
-            case PX_BST_SIGNATURE: x = signature_tick(&e->signature, x); break;
-            default: break;                            /* reserved ids (v99: FIXED WAH, FUZZ FACE moved) */
-            }
+            x = bst_tick(e, bst_t, x);
         break;
         case PX_B_EQ:
             /* ---- eq ---- */
@@ -2512,7 +2592,23 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                     if (++e->mod_w >= 2048) e->mod_w = 0;
                     x = (mod_t == PX_MOD_VIBRATO) ? wet : x * (1.0f - 0.5f * e->mod_mix) + wet * 0.5f * e->mod_mix;
                 } break;
-                case PX_MOD_PHASE90: case PX_MOD_STONE: {
+                case PX_MOD_PHASE90: {
+                    float overdrive = e->mod_base + e->mod_sweep * lfo_tri(e->mod_ph);
+                    if (overdrive < 0.0f) overdrive = 0.0f;
+                    float fc = (e->ph_lo + e->ph_hi * overdrive) / (2.0f * PI_F * 47e-9f);
+                    float normal = fc / sr;
+                    float w = PI_F * (normal < 0.15f ? normal : 0.15f);
+                    w *= 1.0f + w * w / 3.0f;           /* prewarp over this circuit's sweep */
+                    float g = w / (1.0f + w), s = x;
+                    for (int i = 0; i < 4; i++) {
+                        float v = (s - e->ph_z[i]) * g;
+                        float low = e->ph_z[i] + v;
+                        e->ph_z[i] = low + v;
+                        s = 2.0f * low - s;
+                    }
+                    x = 0.5f * (x + s);
+                } break;
+                case PX_MOD_STONE: {
                     float u = 0.5f + 0.5f * l;
                     float fc = e->ph_lo + (e->ph_hi - e->ph_lo) * u * u;
                     float w = PI_F * fc / sr, a = (1.0f - w) / (1.0f + w);
@@ -2538,9 +2634,13 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                     x *= e->trem_g;
                 } break;
                 case PX_MOD_BIASTREM: {
-                    float sq = l > 0.0f ? 1.0f : -1.0f, sh = l + (sq - l) * e->mod_shape;
+                    /* Round the peaks at high SHAPE while keeping a continuous gain. */
+                    float sh = l + 0.5f * e->mod_shape * l * (1.0f - l * l);
                     float g = 1.0f - e->mod_depth * (0.5f + 0.5f * sh);
-                    x = px_tanh(x * g * 1.2f) * 0.85f;
+                    /* Less available swing as bias approaches cutoff. Keep the
+                     * same small-signal gain while varying the saturation knee. */
+                    float swing = 0.72f + 0.28f * g;
+                    x = px_tanh(x * (g / swing) * 1.2f) * (0.85f * swing);
                 } break;
                 case PX_MOD_HARMTREM: {
                     float lo = bq_run(&e->mod_lp, x), hi = x - lo;

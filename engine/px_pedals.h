@@ -174,7 +174,7 @@ static inline float pxp_rm_tick(px_rm *r, float in)
 {
     r->x += r->kx * (r->x_t - r->x);
 #if PXP_OS == 2
-    float e0, e1; pxp_up(&r->os, in * PXP_FF_IN, &e0, &e1);
+    float e0, e1; pxp_up(&r->os, in * PXP_EMF_PER_UNIT, &e0, &e1);
     pxp_push(&r->os, pxp_rm_core(r, e0)); pxp_push(&r->os, pxp_rm_core(r, e1));
     const float y = pxp_down(&r->os);
 #else
@@ -208,16 +208,16 @@ static inline float pxp_jfet(const px_ep *r, float vgs, float vds, float *dgs, f
     return r->beta * vds * (2.0f * vov - vds) * cl;
 }
 /* solve Id = f(Vgs = vg - Vs0 - Id/Ge, Vds = Vcc - Rd Id - Vs0 - Id/Ge) by a safeguarded Newton step from the previous Id */
-static inline float pxp_ep_solve(const px_ep *r, float vg, float vs0, float id0)
+static inline float pxp_ep_solve(const px_ep *r, float vg, float vs0, float id0, float rs, float tolerance)
 {
-    const float idmax = (r->Vcc - vs0) / (r->Rd + r->invGe); float lo = 0.0f, hi = idmax > 0.0f ? idmax : 0.0f, id = id0 < lo ? lo : id0 > hi ? hi : id0;
+    const float idmax = (r->Vcc - vs0) / (r->Rd + rs); float lo = 0.0f, hi = idmax > 0.0f ? idmax : 0.0f, id = id0 < lo ? lo : id0 > hi ? hi : id0;
     for (int it = 0; it < 20; it++) {
-        const float vs = vs0 + id * r->invGe, vgs = vg - vs, vds = r->Vcc - r->Rd * id - vs; float dgs, dds;
+        const float vs = vs0 + id * rs, vgs = vg - vs, vds = r->Vcc - r->Rd * id - vs; float dgs, dds;
         const float f = pxp_jfet(r, vgs, vds, &dgs, &dds), F = id - f;
         if (F > 0.0f) hi = id; else lo = id;
-        const float dF = 1.0f + dgs * r->invGe + dds * (r->Rd + r->invGe);
+        const float dF = 1.0f + dgs * rs + dds * (r->Rd + rs);
         float nid = id - F / dF; if (nid < lo || nid > hi) nid = 0.5f * (lo + hi);
-        if (fabsf(nid - id) < 1e-6f) { id = nid; break; } id = nid;   /* v75: was 1e-9 A; 1 uA is 0.1 % of the bias current: 1.0-1.5 iterations per sample instead of 2.0-2.3, the output within -99 dB */
+        if (fabsf(nid - id) < tolerance) { id = nid; break; } id = nid;   /* v75: was 1e-9 A; 1 uA is 0.1 % of the bias current: 1.0-1.5 iterations per sample instead of 2.0-2.3, the output within -99 dB */
     }
     return id;
 }
@@ -231,7 +231,9 @@ static inline void pxp_ep_init(px_ep *r, float sr)
     *r = (px_ep){0};
     r->Idss = 2.89e-3f; r->Vp = -1.32f; r->lam = 0.02f; r->Rd = 22000.0f; r->Rs = 3300.0f; r->Vcc = 18.0f; r->Rg = 1e6f; r->beta = r->Idss / (r->Vp * r->Vp);
     pxp_ep_coeffs(r, sr, 6000.0f, 2.5f, 22e-9f); r->voice = 0.0f;
-    float id = 0.0f; for (int k = 0; k < 40; k++) { const float vs = id * r->Rs; float dgs, dds; id = pxp_jfet(r, -vs, r->Vcc - r->Rd * id - vs, &dgs, &dds) * 0.5f + id * 0.5f; }
+    /* The source bypass capacitor is open at DC. Seed the drain and the
+     * capacitor from the same operating point before processing audio. */
+    const float id = pxp_ep_solve(r, 0.0f, 0.0f, 0.0f, r->Rs, 1e-9f);
     r->id = id; r->vs = id * r->Rs; r->vd_dc = r->Vcc - r->Rd * id; r->vC = 0.0f;
     r->kx = 1.0f - expf(-1.0f / (sr * 0.010f)); r->hp_k = 1.0f - expf(-6.2831853f * 3.0f / sr); r->x = r->x_t = 0.84f;      /* (GAIN 0, EARLY: -1.5 dB) */
 }
@@ -249,7 +251,7 @@ static inline float pxp_ep_tick(px_ep *r, float in)
     const float e = in * PXP_EMF_PER_UNIT;
     const float hL = r->i + r->gL * r->vL, hC = r->gC1 * r->vC + r->i, hS = r->gCs * r->vs + r->iCs, Ah = hL / r->gL - hC / r->gC1;
     const float vg = r->Rpar * ((e + Ah) / r->Rtot), vs0 = hS / r->Ge;
-    const float id = pxp_ep_solve(r, vg, vs0, r->id), vs = vs0 + id * r->invGe, i = (e - vg + Ah) / r->Rtot;
+    const float id = pxp_ep_solve(r, vg, vs0, r->id, r->invGe, 1e-6f), vs = vs0 + id * r->invGe, i = (e - vg + Ah) / r->Rtot;
     r->vL = (i - hL) / r->gL; r->vC = (i + hC) / r->gC1; r->i = i; r->iCs = r->gCs * vs - hS; r->vs = vs; r->id = id;
     float y = r->x * ((r->Vcc - r->Rd * id) - r->vd_dc);
     r->hp_z += r->hp_k * (y - r->hp_z);

@@ -51,6 +51,8 @@ $CC -O2 -Iengine tests/engine/long.c engine/px_dsp.c firmware/px_math.c -lm -o b
 run_summary 1 build/long
 $CC -O2 -Iengine -Ifirmware tests/engine/change_test.c firmware/px_math.c -lm -o build/change_test
 run_summary 1 build/change_test
+$CC -O2 -Iengine tests/engine/modulation_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/modulation_test
+run_summary 1 build/modulation_test
 # Synth2: the SYNTH block's ids (tombstones bypassed, POLY OCT FUZZ running)
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/syn_ids_test.c firmware/px_math.c -lm -o build/syn_ids && build/syn_ids
 # The waveform-following synths (engine/px_banksyn.h, BANK ORGAN): bounds, silence, lead pitch, call-size independence.
@@ -61,6 +63,10 @@ $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/enhance_test.c f
 run_summary 1 build/enhance_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/pedals_test.c firmware/px_math.c -lm -o build/pedals_test
 run_summary 1 build/pedals_test
+$CC -O2 -w -fno-builtin -ffp-contract=off -DPXP_OS=2 -Iengine tests/engine/pedals_test.c firmware/px_math.c -lm -o build/pedals_2x_test
+run_summary 1 build/pedals_2x_test
+$CC -O2 -fno-builtin -ffp-contract=off -Iengine tests/engine/boost_transition_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/boost_transition_test
+run_summary 1 build/boost_transition_test
 # v75: BST (PRE / BOOST) and its VOX FIXED WAH: the catalogue, the move of the SFX pedals, the V847 tone curve, level, no clicks
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/voxwah_test.c firmware/px_math.c -lm -o build/voxwah_test
 run_summary 1 build/voxwah_test

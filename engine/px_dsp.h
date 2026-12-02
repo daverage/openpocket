@@ -136,7 +136,7 @@ void        px_preset_factory(px_preset_t *p, int idx);
 /* ---------------------------------------------------------------- state --- */
 typedef struct { float b0, b1, b2, a1, a2, z1, z2; } px_bq;
 /* v76: ACOUSTIC PREAMP (BST): low cut, de-quack (a static dip and shelf, and a dip that follows the pick attack), body, a feedback notch, level */
-typedef struct { px_bq hp, dq1, dq2, dyn, b1, b2, nt; float ef, es, tr, kef, kes, kta, ktr, amt, lvl, lvl_t, kl; int nt_on; } px_ap;
+typedef struct { px_bq hp, dq1, dq2, dyn, b1, b2, nt; float ef, es, tr, kef, kes, kta, ktr, amt, lvl, lvl_t, kl; uint8_t notch; } px_ap;
 #define PX_SIG_EP_N 65
 typedef struct {
     px_bq low, mid, body, definition;                  /* v99: mid, FOCUS's Rangemaster-style hump */
@@ -298,6 +298,10 @@ typedef struct px_engine_s {
     px_vw vw;                                          /* BST VOX FIXED WAH: one biquad (about 70 bytes) */
     px_ap ap;                                          /* BST ACOUSTIC PREAMP (v76): seven biquads, about 250 bytes */
     px_signature signature;                            /* BST SIGNATURE: tone, JFET color and pick enhancement */
+    union { px_ep ep; px_ap ap; px_signature signature; } bst_previous;
+    unsigned bst_fade, bst_fade_length;
+    float bst_fade_step;
+    uint8_t bst_edit_pending, bst_applied[PX_NPAR];
     px_as as;                                          /* v101 SFX ACOUSTIC SIM (engine/px_acsim.h) */
     px_ad ad;                                          /* SFX ACOUSTIC DRIVE (v76): four biquads and the oversampling filter, about 450 bytes */
     px_ff ff;                                          /* BST FUZZ FACE: the two-transistor circuit, solved per sample (engine/px_pedals.h) */

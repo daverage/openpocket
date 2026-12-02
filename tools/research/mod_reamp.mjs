@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, rename } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
 import { C, Editor, clonePreset } from "../../docs/pxedit.js";
+import { parsePing } from "../dsp.mjs";
 import { nodeMidiAccess } from "../midi-node.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -17,12 +18,13 @@ async function main() {
   const { values } = parseArgs({ options: {
     di: { type: "string", default: join(root, "My Audio", "Di.wav") },
     output: { type: "string", default: join(root, "My Audio", "modulation-reamp") },
+    effect: { type: "string", multiple: true },
     python: { type: "string", default: "python3" },
     help: { type: "boolean" },
   } });
   if (values.help) {
-    console.log("Usage: node tools/research/mod_reamp.mjs [--di FILE] [--output DIRECTORY] [--python COMMAND]");
-    console.log("Records dry and all MOD defaults through NUX output/input 1 at 48 kHz.");
+    console.log("Usage: node tools/research/mod_reamp.mjs [--di FILE] [--output DIRECTORY] [--effect NAME] [--python COMMAND]");
+    console.log("Records dry and all MOD defaults through NUX output/input 1 at 48 kHz. Repeat --effect to select models.");
     console.log("Each run gets its own folder. Requires OpenPocket with an unedited preset and bypass off.");
     return;
   }
@@ -64,12 +66,18 @@ async function main() {
     const ordered = [...priority.flatMap((name) => effects.filter((effect) => effect.name === name)),
       ...effects.filter((effect) => !priority.includes(effect.name))];
 
+    const requested = (values.effect ?? []).map((name) => name.trim().toUpperCase());
+    const unknown = requested.find((name) => !effects.some((effect) => effect.name === name));
+    if (unknown !== undefined) throw new Error(`Unknown MOD effect: ${unknown}`);
+    const selected = requested.length ? ordered.filter((effect) => requested.includes(effect.name)) : ordered;
+
     const parent = resolve(values.output);
     await mkdir(parent, { recursive: true });
     const directory = await mkdtemp(join(parent, new Date().toISOString().slice(0, 10) + "-"));
     console.log(`OpenPocket ${info.version} → ${directory}`);
 
-    for (const [index, effect] of [null, ...ordered].entries()) {
+    let dry;
+    for (const [index, effect] of [null, ...selected].entries()) {
       stop.signal.throwIfAborted();
       preset.on[mod] = effect ? 1 : 0;
       // Changing the model through SET makes the pedal apply its own type defaults.
@@ -90,8 +98,37 @@ async function main() {
       const settings = effect?.params.map((param, k) => `${param.name}=${active.p[mod][k]}`).join(", ");
       const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, "");
       const file = join(directory, `${String(index).padStart(2, "0")}-${slug}.wav`);
-      const { stdout } = await run(values.python, [...audioArgs, file], { signal: stop.signal });
-      console.log(`${name}${settings ? ` (${settings})` : ""} — ${stdout.trim()}`);
+      for (let attempt = 1; attempt <= 2; ++attempt) {
+        stop.signal.throwIfAborted();
+        const before = await editor.request(C.PING);
+        if (before[1] & 5) throw new Error("The pedal is bypassed or has shed a block.");
+        const args = [...audioArgs, "--validate-activity", ...(dry ? ["--reference", dry] : []), file];
+        const result = await run(values.python, args, { signal: stop.signal }).catch((error) => {
+          if (error.code !== 3) throw error;
+          return { dropout: error.stderr.trim() };
+        });
+        const after = await editor.request(C.PING);
+        const state = await editor.state();
+        if (state.slot !== original.slot || JSON.stringify(state.preset) !== JSON.stringify(active)) {
+          if (!result.dropout) await rename(file, file.replace(/\.wav$/, `.rejected-${attempt}.wav`));
+          throw new Error(`${name}: pedal state changed during capture.`);
+        }
+        const start = parsePing(before), end = parsePing(after);
+        const xruns = (end.xrun - start.xrun + 16384) % 16384;
+        const clips = (end.clip - start.clip + 16384) % 16384;
+        const diagnostics = `load ${start.load}→${end.load}%, xruns ${xruns}, clips ${clips}`;
+        if (after[1] & 5) throw new Error(`${name}: the pedal entered bypass or shed a block. ${diagnostics}`);
+        if (result.dropout || xruns || clips || result.stdout.includes("(clipped)")) {
+          if (!result.dropout) await rename(file, file.replace(/\.wav$/, `.rejected-${attempt}.wav`));
+          const message = `${name}: ${result.dropout || "capture reported a processing or clipping fault."} ${diagnostics}`;
+          if (attempt === 2) throw new Error(message);
+          console.error(`${message} Retrying once.`);
+          continue;
+        }
+        console.log(`${name}${settings ? ` (${settings})` : ""} — ${result.stdout.trim()}, ${diagnostics}`);
+        if (!effect) dry = file;
+        break;
+      }
     }
   } finally {
     try {
