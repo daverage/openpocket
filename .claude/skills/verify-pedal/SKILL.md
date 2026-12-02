@@ -71,3 +71,11 @@ Nothing stays running; stop `--follow` with Ctrl-C. Restore the release firmware
 Evidence stays in the folder you chose.
 
 Features: `features/README.md`. Keep them true with `/maintain-verification-skill`.
+
+## Audio check on the unit (reamp over USB)
+
+To judge sound or DSP behaviour without a person or an audio interface, reamp directly on the pedal: with USB AUDIO on,
+`node tools/research/usb_reamp.mjs DI.wav PREFIX` plays the DI into the pedal and records wet (L) and dry (R), frame for frame;
+`python3 tools/research/reamp/compare_render.py PREFIX` renders the dry through the host engine with the pedal's preset and
+compares it with the wet (expect about -66 dB). Prepend ~30 s of silence to the DI; use the dry channel, not the file, as the
+reference. Details: `docs/USB-AUDIO.md`, "Reamp mode".
