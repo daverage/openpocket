@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
 import { Editor } from "../../docs/pxedit.js";
 import { nodeMidiAccess } from "../midi-node.mjs";
+import { C } from "../../docs/pxedit.js";
+import { parsePing } from "../dsp.mjs";
 
 const run = promisify(execFile);
 const recorder = fileURLToPath(new URL("./reamp/usb_reamp.py", import.meta.url));
@@ -23,6 +25,9 @@ const info = await editor.connect();
 if (!info) throw new Error("No OpenPocket pedal answered over MIDI.");
 let st = await editor.usbAudio();
 if (!st.on) throw new Error("USB AUDIO is off on the pedal: turn it on first (the pedal then re-connects).");
+const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
+const loads = async (n) => { const v = []; for (let i = 0; i < n; i++) { v.push(parsePing(await editor.request(C.PING)).load); await sleep(0.5); } return v; };
+const base = await loads(6);                                  // the DSP load with reamp off, nothing playing
 st = await editor.usbAudio(true, { reamp: true });
 if (!st.reamp) throw new Error("This firmware has no reamp mode.");
 {   // the preset and the global high-pass the pedal is running, for tools/research/reamp/compare_render.py
@@ -31,8 +36,13 @@ if (!st.reamp) throw new Error("This firmware has no reamp mode.");
     p.valveOn ? 1 : 0, p.valveDrive, p.valveLevel, p.patchVolume, g.hpf].join(" ") + "\n");
 }
 try {
+  const during = []; let going = true;
+  const poll = (async () => { await sleep(3); while (going) { during.push(parsePing(await editor.request(C.PING)).load); await sleep(1); } })();
   const { stdout } = await run(values.python, [recorder, "--gain-db", values["gain-db"], resolve(positionals[0]), resolve(positionals[1])]);
+  going = false; await poll;
   console.log(stdout.trim());
+  const avg = (v) => (v.reduce((a, b) => a + b, 0) / (v.length || 1)).toFixed(1);
+  console.log(`DSP load %: reamp off ${avg(base)} (max ${Math.max(...base)}); reamp on, playing ${avg(during)} (max ${Math.max(0, ...during)}, ${during.length} readings)`);
   console.log("counts", JSON.stringify((await editor.usbAudio()).counts));
 } catch (e) {
   console.error(e.stderr || e.message);
