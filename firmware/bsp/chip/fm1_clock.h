@@ -75,11 +75,47 @@ static RAMFN void fm1_clock_set_stock_ram(void)
     fm1_clock_wait_us(20);
 }
 
-/* (interrupts off around it: the caller's, as fm1_main's start has them) */
+/* Test: the same sequence with another PLL1 multiplier (24 / 12 * mult MHz, system clock 2/3): 297 = 594 MHz = 396 MHz.
+ * The flash divider and HSB/LSB dividers stay as they are (HSB /2, LSB /3 follow the system clock). */
+static RAMFN void fm1_clock_set_mult_ram(uint32_t mult)
+{
+    CLK_MUX_CON &= ~(1u << 8);
+    __asm__ volatile("csync" ::: "memory");
+    fm1_clock_wait_us(20);
+    CLK_PLL1_CON0 = CLK_STOCK_PLL0 & ~3u;
+    CLK_PLL1_CON1 = (CLK_STOCK_PLL1 & ~0xFFFu) | ((mult - 2u) & 0xFFFu);
+    CLK_PLL1_CON0 |= 1u;
+    fm1_clock_wait_us(100);
+    CLK_PLL1_CON0 |= 2u;
+    fm1_clock_wait_us(900);
+    CLK_SYS_CON = (CLK_SYS_CON & ~0xFFu) | CLK_STOCK_SYS;
+    CLK_HSB_CON = (CLK_HSB_CON & ~0x30700u) | CLK_STOCK_HSB;
+    CLK_MUX_CON |= (1u << 6) | (1u << 7);
+    CLK_MUX_CON |= (1u << 8);
+    __asm__ volatile("csync" ::: "memory");
+    fm1_clock_wait_us(20);
+}
+
+/* (interrupts off around these: the caller's, as fm1_main's start has them) */
 static inline int fm1_clock_stock(void)
 {
     if (fm1_clock_is_stock())
         return 0;
     FL_FAR(fm1_clock_set_stock_ram)();
     return fm1_clock_is_stock() ? 1 : -1;
+}
+
+#define CLK_STOCK_MULT 270u
+/* OpenPocket v106: the system clock at 24 / 12 * mult * 2/3 MHz (297: 396 MHz). Returns 1 set and read back, 0 nothing to do
+ * (mult is the stock 270 and the clock is stock), -1 the read-back differed: the stock clock is put back. */
+static inline int fm1_clock_set_mult(uint32_t mult)
+{
+    if (mult == CLK_STOCK_MULT) return fm1_clock_stock();
+    FL_FAR(fm1_clock_set_mult_ram)(mult);
+    uint32_t want = (CLK_STOCK_PLL1 & ~0xFFFu) | ((mult - 2u) & 0xFFFu);
+    if ((CLK_SYS_CON & 0xFFu) == CLK_STOCK_SYS && CLK_PLL1_CON0 == CLK_STOCK_PLL0 && (CLK_PLL1_CON1 & 0x07FFFFFFu) == want &&
+        (CLK_MUX_CON & (1u << 8)))
+        return 1;
+    FL_FAR(fm1_clock_set_stock_ram)();
+    return -1;
 }

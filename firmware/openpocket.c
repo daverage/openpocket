@@ -20,6 +20,7 @@
 #include "fm1_time.h"
 #include "fm1_sys.h"
 #include "fm1_irq.h"
+#include "fm1_clock.h"     /* v106: the system clock at 396 MHz (OP_CPU_MULT); the clock probe test build shows the registers */
 #include "fm1_guard.h"
 #if DSP_CPU1
 #include "fm1_cpu1.h"
@@ -56,7 +57,7 @@ static uint32_t ms_now(void) { return (uint32_t)(fm1_ticks() / (FM1_TICKS_PER_US
 #ifndef LCD_HW
 #define LCD_HW 1
 #endif
-#define LCD_BAUD 2u                     /* SPI1 clock = LSB / (BAUD + 1): 60 MHz / 3 = 20 MHz */
+#define LCD_BAUD 2u                     /* SPI1 clock = LSB / (BAUD + 1): 66 MHz / 3 = 22 MHz at v106's 396 MHz (60 / 3 = 20 at 360) */
 #if LCD_HW
 #define LSPI_CON  (*(volatile uint32_t *)0x11D00u)
 #define LSPI_BAUD (*(volatile uint32_t *)0x11D04u)
@@ -315,7 +316,7 @@ static void fm1_fault(const fm1_crash_t *c)
 #define PH_DIR  (*(volatile uint32_t *)0x501C8u)
 #define ENC_MASK 0x3u      /* PC0=A, PC1=B */
 #ifndef OP_VERSION_NUM                  /* a test channel build (firmware/build.sh, OP_CHANNEL) sets its own number and tag */
-#define OP_VERSION_NUM "105"  /* POLY OCTAVE 2 replaces POLY OCTAVE HQ, Phase 90 model */
+#define OP_VERSION_NUM "106"  /* the system clock at 396 MHz (was 360) */
 #define OP_BUILD_NUM "1005"   /* v100: the build is 900 + the version; from v100 on it no longer reads "9" + the version */
 #endif
 #ifndef OP_TAG
@@ -639,6 +640,10 @@ static void rst_names(char *l, uint32_t r)
     if (!any) b_str(l, "NONE");
 }
 
+#ifndef OP_CPU_MULT
+#define OP_CPU_MULT 297u                /* v106: system clock = 24 MHz / 12 x mult x 2/3: 297 -> 396 MHz; 270 -> the stock 360 MHz */
+#endif
+static int op_clock_status;             /* fm1_clock_set_mult: 1 set, 0 left as found, -1 refused (stock put back) */
 static void app_main(void)
 {
     uint32_t boots_ok = 0;
@@ -649,6 +654,10 @@ static void app_main(void)
     dbn_t bhome = {0,0,0};
     uint32_t adc_tick = 0, t_knob = 0, t_tuner = 0;
     int32_t master_raw = -100;
+#if !OP_BLE_TEST                         /* v106: 396 MHz (PLL1 x297; stock 360 = x270). Before the second core, audio and interrupts. The Bluetooth test image
+                                          * stays at 360: its controller library takes the system clock as 360 MHz (ble_rf.c sys_clk_get). A failed read-back puts the stock clock back. */
+    op_clock_status = fm1_clock_set_mult(OP_CPU_MULT);
+#endif
 #if !AUDIO_PROBE
     {   /* before the second core starts: the data-cache ways as RAM (through a pointer: it is RAM code) */
         void (*volatile f)(void) = pxc_init;
@@ -677,6 +686,32 @@ static void app_main(void)
         char h[9]; l[0] = 0;
         b_str(l, "RST "); rst_names(l, op_pwr.rst); b_str(l, " PINR "); hex8(h, op_pwr.pinr); b_str(l, h + 6);
         ft_box(0, 214, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+    }
+#endif
+#define OP_CLOCK_TITLE "CLOCK PROBE"
+#ifdef OP_CLOCK_PROBE
+    {   /* read-only: the clock registers as the bootloader left them, and a timed loop (TIMER4, 24 MHz crystal) to compare builds */
+        uint32_t r[6], t0, t1, n, acc = 0; char l[40], h[9];
+        fm1_clock_read(r);
+        for (int pass = 0; pass < 2; pass++) {         /* pass 0 warms the cache; pass 1 is the one shown */
+            t0 = CLK_T4_CNT;
+            for (n = 0; n < 1000000u; n++) { __asm__ volatile("" : "+r"(acc)); acc += n; }
+            t1 = CLK_T4_CNT;
+        }
+        lcd_rect(0, 0, 240, 240, UI_BG);
+        ft_box(0, 6, 240, OP_CLOCK_TITLE, &FT_MD, UI_ACC, UI_BG, 1);
+        static const char *const N[6] = {"SYS ", "MUX ", "PLL1 A ", "PLL1 B ", "PLL0 A ", "PLL0 B "};
+        for (int i = 0; i < 6; i++) {
+            l[0] = 0; b_str(l, N[i]); hex8(h, r[i]); b_str(l, h);
+            ft_box(0, 40 + 20 * i, 240, l, &FT_SM, UI_TXT, UI_BG, 1);
+        }
+        l[0] = 0; b_str(l, "1M LOOPS "); b_num(l, (uint32_t)(t1 - t0)); b_str(l, " T4 TICKS");
+        ft_box(0, 170, 240, l, &FT_SM, UI_TXT, UI_BG, 1);
+        l[0] = 0; b_str(l, "HSB "); hex8(h, CLK_HSB_CON); b_str(l, h);
+        ft_box(0, 190, 240, l, &FT_SM, UI_TXT, UI_BG, 1);
+        ft_box(0, 214, 240, "PHOTO THIS. STARTS IN 30 S", &FT_SM, UI_DIM, UI_BG, 1);
+        for (int i = 0; i < 300; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }
+        lcd_rect(0, 0, 240, 240, UI_BG);
     }
 #endif
     for (int i = 0; i < 6; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }

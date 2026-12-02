@@ -24,7 +24,7 @@ firmware read in three passes), `docs/NAM.md` (the fixed-point network), `docs/B
 | Item | Value | How sure |
 | --- | --- | --- |
 | Cores | two pi32v2 cores (JieLi's own ISA), CPU0 and CPU1, shared memory | read, measured |
-| Core clock | **360 MHz** under M-VAVE's bootloader (PLL1 = 24 MHz / 12 x 270 = 540 MHz, system clock 2/3 of it); **320 MHz** under m-bootloader 1.2 (PLL1 off), so every firmware ran 11 % slower and the peripheral clock was 53 MHz instead of 60 | measured (fm1-x0x debug build; `fm1_clock.h` puts the stock clock back) |
+| Core clock | **360 MHz** under M-VAVE's bootloader (PLL1 = 24 MHz / 12 x 270 = 540 MHz, system clock 2/3 of it); **320 MHz** under m-bootloader 1.2 (PLL1 off), so every firmware ran 11 % slower and the peripheral clock was 53 MHz instead of 60 | measured (fm1-x0x debug build; `fm1_clock.h` puts the stock clock back). **Since v106 OpenPocket runs PLL1 x297 = 594 MHz, system clock 396 MHz** (HSB 198, LSB 66); read back and timed on a BlackBox with TIMER4 (24 MHz crystal): the stock registers and 360.0 MHz as found, 396.0 MHz after |
 | Bus clocks | HSB /2 = 180 MHz, LSB /3 = 60 MHz (0x10008 = 0x00010200) | measured |
 | Time base | **TIMER4 free-running at 24 MHz** from the crystal (`0x10804`, `fm1_ticks()`, `FM1_TICKS_PER_US 24`) | measured |
 | FPU | single-precision float in hardware, **only with `-mcpu=r3 -mfprev1`** (the SDK's options for the WL82). Without them clang emits soft-float calls (`__addsf3`...) | measured |
