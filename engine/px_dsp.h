@@ -326,6 +326,7 @@ typedef struct px_engine_s {
     int16_t mod_buf[2048]; int mod_w;                  /* v98: 16-bit (PX_RG_Q a unit): 4 KB, was 8 */
     float mod_ph, mod_inc, mod_depth, mod_mix, mod_fb, mod_base, mod_sweep, mod_shape;
     px_bq mod_lp;
+    float ph_vds[4], ph_in_k, ph_out_k, ph_in_z, ph_out_z; /* Phase 90 JFET history and coupling capacitors */
     float ph_z[4], ph_fb, ph_lo, ph_hi, uv_k[4], uv_lamp, uv_up, uv_dn, trem_g, trem_att, trem_rel;
     float rot_h, rot_d, rot_hs, rot_ds, rot_ht, rot_dt, rot_hk, rot_dk, rot_bal;
     float cmp_la[128]; int cmp_lw, cmp_closing;                     /* v36: swell look-ahead (128 samples) */

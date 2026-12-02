@@ -107,13 +107,13 @@ footer a,.note a{color:inherit}
     </details>
   </section>
 
-  <section class="card" id="build1004">
-    <h2>What’s new in build 1004</h2>
+  <section class="card" id="build1005">
+    <h2>What’s new in build 1005</h2>
     <ul>
-      <li>POLY OCTAVE 2: a polyphonic octave with OCT -1, OCT +1, OCT -2 and a RANGE that keeps the notes below its cutoff whole, chords included.</li>
-      <li>POLY SHIFTER moves the whole signal on a delay-line voice, with a WINDOW control; a Reamp switch in the web editor.</li>
+      <li>POLY OCTAVE 2 replaces POLY OCTAVE HQ: same type and controls, so saved presets keep their settings; it costs about 22 points more load.</li>
+      <li>A Phase 90 model for the phaser.</li>
     </ul>
-    <div class="row links"><a href="WHATS-NEW-v104.md">Build 1004 release notes</a><a href="SOUNDS-AND-CONTROLS.md">Pedal controls guide</a></div>
+    <div class="row links"><a href="WHATS-NEW-v105.md">Build 1005 release notes</a><a href="SOUNDS-AND-CONTROLS.md">Pedal controls guide</a></div>
   </section>
 
   <section class="card">
@@ -220,7 +220,7 @@ let sawV21 = false;
 
 if (!navigator.requestMIDIAccess) { $("nomidi").hidden = false; $("connect").disabled = true; }
 $("testchan").hidden = !CHANNEL;
-$("build1004").hidden = !!CHANNEL;
+$("build1005").hidden = !!CHANNEL;
 
 async function loadManifest() {
   try {
@@ -230,7 +230,7 @@ async function loadManifest() {
     if (!Number.isInteger(m.version) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version} · build ${900 + m.version}` + (CHANNEL ? ` (${CHANNEL})` : "");
-    if (m.version < 104) $("build1004").hidden = true;
+    if (m.version < 105) $("build1005").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;

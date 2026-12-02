@@ -253,12 +253,12 @@ static const char *const PN_POG[] = {"DRY", "OCT -1", "OCT +1", "OCT +2", "CHARA
 static const tdef T_PITCH[PX_PIT_COUNT] = {
     {"OCTAVER", 5, PN_OCT},
     {"WHAMMY", 3, PN_WHAM}, {"HARMONIZER", 2, PN_HARM},
-    {"DETUNE", 2, PN_DET}, {"POLY OCTAVE HQ", 5, PN_POLY_HQ},
+    {"DETUNE", 2, PN_DET}, {"POLY OCTAVE 2", 5, PN_POLY_HQ},   /* v105: type 4 now runs the POLY OCTAVE 2 voicing (POG's +1/-1, RANGE note gate, OCT -2); the v73..v104 POLY OCTAVE HQ is gone */
     {"LOWEST OCTAVE HQ", 4, PN_POLY_HQ},   /* DRY, OCT -1, OCT +1, RANGE (the same note cut as POLY OCTAVE HQ) */
     {"POLY SHIFTER", 4, PN_PSH},           /* v75: SHIFT -12..+12 semitones, FINE -50..+50 cents, MIX, WINDOW (v104: the delay-line grain: short = less delay, more warble; long = smoother, more delay; 100 = 1400 samples) */
     {"", 0, 0},                          /* retired Drop Tune ID */
     {"POG OCTAVE HQ", 5, PN_POG},          /* v98: POLY OCTAVE HQ with a POG-inspired CHARACTER (0: POLY OCTAVE HQ itself) */
-    {"POLY OCTAVE 2", 5, PN_POLY_HQ},      /* v104: POG's +1 and -1 voicing (CHARACTER 0), RANGE, OCT -2 */
+    {"", 0, 0},                            /* v104 POLY OCTAVE 2's own id: retired in v105 (px_block_canonical moves it to type 4, same controls) */
 };
 
 static const char *const PN_AWAH[] = {"SENS", "RESO", "RANGE", "DECAY"};
@@ -394,8 +394,8 @@ int px_ntypes(int b)
 }
 /* v70: the retired types (v63/64: BASS SYNTH, PWM SYNTH HQ, TRUMPET MODEL, the delay-line POLY OCTAVE) are removed, so
  * every type is its own; kept for the callers (the store, MIDI, the screen) */
-int px_type_canonical(int b, int t) { (void)b; return t; }
-void px_block_canonical(int b, uint8_t *type, uint8_t *p) { (void)b; (void)type; (void)p; }
+int px_type_canonical(int b, int t) { return b == PX_B_PITCH && t == PX_PIT_POLY2_HQ ? PX_PIT_POLYOCT_HQ : t; }   /* v105: the v104 id of POLY OCTAVE 2 is type 4 now */
+void px_block_canonical(int b, uint8_t *type, uint8_t *p) { (void)p; if (b == PX_B_PITCH && *type == PX_PIT_POLY2_HQ) *type = PX_PIT_POLYOCT_HQ; }
 /* v75: ENHANCE (SFX type 9), RANGEMASTER, EP BOOST and MAXIMIZER (SFX types 10..12, test builds 929..931); they live in the BST block now. A preset that still holds one has it
  * moved (type, on/off and settings) when the BST block is still as the factory and the older formats leave it (RANGEMASTER, off, default settings); the SFX
  * block is then an ENVELOPE WAH, off, with its default settings. With BST already used (on, or another type or settings), the old SFX pedal stays as a
@@ -583,7 +583,7 @@ int px_param_text(int b, int t, int k, int v, char *buf)
         if ((t == PX_PIT_POLYOCT_HQ || t == PX_PIT_LOWEST_HQ) && k == 3) {
             if (v == 0) put_str(buf, "FULL");
             else {
-                const int note = erb_range_note(v);
+                const int note = t == PX_PIT_POLYOCT_HQ ? 35 + ((v > 100 ? 100 : v) - 1) * 25 / 49 : erb_range_note(v);   /* (POLY OCTAVE 2's RANGE reaches C#6, LOWEST OCTAVE HQ's E5) */
                 const char *name = NOTE_TXT[note % 12];
                 put_str(buf, name);
                 put_int(buf + (name[1] ? 2 : 1), note / 12 - 1, 0);
@@ -701,7 +701,7 @@ static const fact_spec FACT[] = {
     /* 12..17 modulation */
     {"CE CHORUS",     50, {FB(PX_B_MOD, PX_MOD_CHORUS, 30, 50, 50, 0, 0)}},
     {"JET FLANGER",   51, {FB(PX_B_MOD, PX_MOD_FLANGER, 30, 60, 50, 45, 55)}},
-    {"PHASE 90",      50, {FB(PX_B_MOD, PX_MOD_PHASE90, 40, 65, 0, 0, 0)}},
+    {"PHASE 90",      50, {FB(PX_B_MOD, PX_MOD_PHASE90, 40, 50, 0, 0, 0)}},
     {"UNI-VIBE",      49, {FB(PX_B_MOD, PX_MOD_UNIVIBE, 45, 65, 70, 0, 0)}},
     {"SURF TREM",     51, {FB(PX_B_MOD, PX_MOD_BIASTREM, 42, 55, 50, 0, 0)}},
     {"ROTARY",        51, {FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 55, 0, 0)}},
@@ -886,7 +886,7 @@ static void rc_pitch(px_engine *e)
     float sr = e->sr;
     const uint8_t *q = p->p[PX_B_PITCH];
     const int poggy = p->type[PX_B_PITCH] % PX_PIT_COUNT == PX_PIT_POG_HQ;
-    const int neu = p->type[PX_B_PITCH] % PX_PIT_COUNT == PX_PIT_POLY2_HQ;   /* v104 POLY OCTAVE 2 */
+    const int neu = px_type_canonical(PX_B_PITCH, p->type[PX_B_PITCH] % PX_PIT_COUNT) == PX_PIT_POLYOCT_HQ;   /* POLY OCTAVE 2 (type 4 since v105) */
     const int pog = poggy || neu;                      /* the POG voicing path */
     uint8_t pq[PX_NPAR];
     if (pog) {                                         /* v98 POG OCTAVE HQ: set up as POLY OCTAVE HQ (RANGE full, no OCT -2), then CHARACTER */
@@ -1480,18 +1480,22 @@ static void rc_mod(px_engine *e)
         e->mod_fb = f01(q[3]) * 0.92f;
         e->mod_mix = f01(q[4]);
         break;
-    case PX_MOD_PHASE90:                               /* 4 identical JFET stages, no feedback (script) */
+    case PX_MOD_PHASE90: {
         e->mod_inc = (0.1f + r * r * 7.9f) / sr;
-        /* Giampiccolo et al., DAFx 2024, Fig. 2 and Table 1.
-         * Stage conductance is 1/24k plus the 2N5952 small-signal
-         * slope 2*Idss/Vp^2 times gate overdrive above pinch-off.
-         * The reference LFO is 3.25 V +/- 0.15 V against 5.1 V bias. */
-        e->ph_lo = 1.0f / 24000.0f;
-        e->ph_hi = 2.0f * 0.005367f / (2.021f * 2.021f);
+        /* Giampiccolo et al., DAFx 2024, Fig. 2, Eq. 11 and Table 1.
+         * Normalize the conductances by the trapezoidal capacitor conductance. */
+        const float cap = 2.0f * sr * 47e-9f;
+        e->ph_lo = (1.0f / 24000.0f) / cap;
+        e->ph_hi = (2.0f * 0.005367f / (2.021f * 2.021f)) / cap;
         e->mod_base = 3.25f - 5.1f + 2.021f;
         e->mod_sweep = 0.30f * f01(q[1]);
+        const float input_pole = 1.0f / (2.0f * sr * 480000.0f * 10e-9f);
+        const float output_pole = PI_F * 22.0f / sr;
+        e->ph_in_k = input_pole / (1.0f + input_pole);
+        e->ph_out_k = output_pole / (1.0f + output_pole);
         e->mod_fb = 0.0f;
         break;
+    }
     case PX_MOD_STONE:
         e->mod_inc = (0.05f + r * r * 7.0f) / sr;
         e->mod_fb = f01(q[1]) * 0.7f;
@@ -2662,20 +2666,36 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                     x = (mod_t == PX_MOD_VIBRATO) ? wet : x * (1.0f - 0.5f * e->mod_mix) + wet * 0.5f * e->mod_mix;
                 } break;
                 case PX_MOD_PHASE90: {
-                    float overdrive = e->mod_base + e->mod_sweep * lfo_tri(e->mod_ph);
-                    if (overdrive < 0.0f) overdrive = 0.0f;
-                    float fc = (e->ph_lo + e->ph_hi * overdrive) / (2.0f * PI_F * 47e-9f);
-                    float normal = fc / sr;
-                    float w = PI_F * (normal < 0.15f ? normal : 0.15f);
-                    w *= 1.0f + w * w / 3.0f;           /* prewarp over this circuit's sweep */
-                    float g = w / (1.0f + w), s = x;
+                    /* The reference drive rises over 65% of the cycle. DEPTH 50 is ±0.15 V. */
+                    const float phase = e->mod_ph;
+                    const float ramp = phase < 0.65f ? phase * (2.0f / 0.65f) - 1.0f
+                                                     : (1.0f - phase) * (2.0f / 0.35f) - 1.0f;
+                    const float overdrive = e->mod_base + e->mod_sweep * ramp;
+                    const float in_step = (x - e->ph_in_z) * e->ph_in_k;
+                    const float in_low = e->ph_in_z + in_step;
+                    e->ph_in_z = in_low + in_step;
+                    /* Reference voltage scale: one engine unit corresponds to one volt. */
+                    const float dry = x - in_low;
+                    float s = dry;
                     for (int i = 0; i < 4; i++) {
-                        float v = (s - e->ph_z[i]) * g;
-                        float low = e->ph_z[i] + v;
-                        e->ph_z[i] = low + v;
-                        s = 2.0f * low - s;
+                        float conductance = e->ph_lo;
+                        if (overdrive > 0.0f) {
+                            const float vds = e->ph_vds[i];
+                            const float slope = vds <= overdrive ? overdrive - 0.5f * vds
+                                : 0.5f * overdrive * overdrive * (1.0f + 0.004f * vds) / vds;
+                            conductance += e->ph_hi * slope;
+                        }
+                        const float step = (s - e->ph_z[i]) * (conductance / (1.0f + conductance));
+                        const float low = e->ph_z[i] + step;
+                        e->ph_z[i] = low + step;
+                        e->ph_vds[i] = s - low;
+                        s -= 2.0f * low;
                     }
-                    x = 0.5f * (x + s);
+                    const float mix = 0.5f * (dry + s);
+                    const float out_step = (mix - e->ph_out_z) * e->ph_out_k;
+                    const float out_low = e->ph_out_z + out_step;
+                    e->ph_out_z = out_low + out_step;
+                    x = mix - out_low;
                 } break;
                 case PX_MOD_STONE: {
                     float u = 0.5f + 0.5f * l;

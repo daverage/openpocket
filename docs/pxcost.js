@@ -10,10 +10,9 @@ export const COST = {
   "PIT:WHAMMY": 5.4,
   "PIT:HARMONIZER": 5.1,
   "PIT:DETUNE": 7.3,
-  "PIT:POLY OCTAVE HQ": 26.0,
+  "PIT:POLY OCTAVE 2": 57.0,   /* v105: type 4 runs the POLY OCTAVE 2 voicing; measured on the pedal 63 % against 41 % for the retired POLY OCTAVE HQ (everything at 50 %, idle 2 %) */
   "PIT:LOWEST OCTAVE HQ": 19.5,
   "PIT:POG OCTAVE HQ": 56.0,
-  "PIT:POLY OCTAVE 2": 57.0,   /* v104: measured on the pedal one point over POG OCTAVE HQ (63 % against 62 %, POLY OCTAVE HQ 41 %, everything at 50 %, idle 2 %) */
   "PIT:POLY SHIFTER": 37.0,
   "SYN:BANK ORGAN": 30.0,
   "SYN:STRINGS": 63.0,

@@ -15,7 +15,7 @@ static float phase_rms(px_preset_t *preset, float phase, float hz)
     engine.mod_ph = phase;
     float power = 0.0f;
     for (int i = 0; i < 8192; ++i) {
-        float output, input = 0.06f * sinf(radians * i);
+        float output, input = 0.006f * sinf(radians * i);
         px_engine_process(&engine, &input, &output, 1);
         if (i >= 4096) power += output * output;
     }
@@ -62,11 +62,11 @@ int main(void)
     px_type_defaults(PX_B_MOD, PX_MOD_PHASE90, preset.p[PX_B_MOD]);
     // At the sweep trough, the reference circuit lands near 328 Hz per stage.
     // Four equal allpasses mixed with dry cancel near 136 Hz and 792 Hz.
-    float lower = phase_rms(&preset, 0.5f, 136.0f);
-    float upper = phase_rms(&preset, 0.5f, 792.0f);
-    float between = phase_rms(&preset, 0.5f, 328.0f);
-    float moved = phase_rms(&preset, 0.0f, 792.0f);
-    if (!(between > 0.03f && lower < 0.12f * between && upper < 0.12f * between && moved > 0.5f * between)) {
+    float lower = phase_rms(&preset, 0.0f, 136.0f);
+    float upper = phase_rms(&preset, 0.0f, 792.0f);
+    float between = phase_rms(&preset, 0.0f, 328.0f);
+    float moved = phase_rms(&preset, 0.65f, 792.0f);
+    if (!(between > 0.003f && lower < 0.12f * between && upper < 0.12f * between && moved > 0.5f * between)) {
         fprintf(stderr, "Phase 90 notch responses %.5f %.5f; between %.5f, moved %.5f\n",
                 lower, upper, between, moved);
         return 1;

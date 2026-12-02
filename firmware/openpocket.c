@@ -315,8 +315,8 @@ static void fm1_fault(const fm1_crash_t *c)
 #define PH_DIR  (*(volatile uint32_t *)0x501C8u)
 #define ENC_MASK 0x3u      /* PC0=A, PC1=B */
 #ifndef OP_VERSION_NUM                  /* a test channel build (firmware/build.sh, OP_CHANNEL) sets its own number and tag */
-#define OP_VERSION_NUM "104"  /* POLY OCTAVE 2, POLY SHIFTER on the delay-line voice, reamp switch in the editor */
-#define OP_BUILD_NUM "1004"   /* v100: the build is 900 + the version; from v100 on it no longer reads "9" + the version */
+#define OP_VERSION_NUM "105"  /* POLY OCTAVE 2 replaces POLY OCTAVE HQ, Phase 90 model */
+#define OP_BUILD_NUM "1005"   /* v100: the build is 900 + the version; from v100 on it no longer reads "9" + the version */
 #endif
 #ifndef OP_TAG
 #define OP_TAG ""
