@@ -11,6 +11,7 @@ export const C = { INFO: 1, CAT_BLOCK: 2, CAT_TYPE: 3, TEXTS: 4, STATE: 5, SET: 
 // px_preset_t: a 14-byte name, then on, type, 5 settings and the order for each block (v75: 10 blocks, 94 bytes; v70: 9, 86)
 export const presetSize = (nblk = 10, npar = 5, valveBytes = 0) => 14 + nblk * (3 + npar) + valveBytes;
 export const VALVE_ACTION = 10;
+export const WHAMMY_ACTION = 13;
 export const PATCH_ACTION = 11;
 export const VALVE_DEFAULT = 71;
 export const VALVE_LEVEL_UNITY = 24;
@@ -306,10 +307,11 @@ export class Editor {
       counts: Object.fromEntries(names.map((k, i) => [k, v[i] ?? 0])) };
   }
   // v48 (protocol 5): the current preset's footswitches in STOMP mode, and the mode. footswitch() reads; footswitch({ left,
-  // right, stomp }) sets what is given first. A footswitch: a block index 0..9 (v75: BST is 9), 12 BYPASS, 15 nothing. The assignment
+  // right, stomp }) sets what is given first. A footswitch: a block index 0..9 (v75: BST is 9), 12 BYPASS, 13 Momentary Whammy, 15 nothing. The assignment
   // is part of the preset (it marks it edited; SAVE keeps it); STOMP goes to the flash with the next save.
   // -> { left, right, stomp, bypass }
   get hasFootswitch() { return !!(this.info && this.info.proto >= 5); }
+  get hasMomentaryWhammy() { return this.info?.proto >= 17; }
   async footswitch(set) {
     const v = (x) => (x === undefined ? 127 : x);
     const args = set ? [v(set.left), v(set.right), set.stomp === undefined ? 127 : set.stomp ? 1 : 0] : [];

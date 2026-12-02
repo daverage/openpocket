@@ -59,10 +59,10 @@ export class PedalAudio {
   follow(state) {
     this.pedal = state;
     if (!this.node) return;
-    const port = this.node.port, preset = JSON.stringify(state.preset);
+    const port = this.node.port, preset = JSON.stringify([state.preset, state.whammyUnison]);
     if (preset !== this.sentPreset) {
       this.sentPreset = preset;
-      port.postMessage({ preset: presetBytes(state.preset), name: state.preset.name });
+      port.postMessage({ preset: presetBytes(state.preset, state.whammyUnison), name: state.preset.name });
     }
     const global = JSON.stringify(state.global);
     if (global !== this.sentGlobal) {

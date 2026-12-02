@@ -354,7 +354,12 @@ void fm1_alnk0_irq(void) { iis_irq_handler(0); }
 extern void isr_alnk0(void);
 
 /* ===================== UI -> engine: same structure (px_preset_t), plain copy ===================== */
-static void ui_to_px(px_preset_t *pp) { *pp = PRESET; }
+static int ui_whammy_unison(void);
+static void ui_to_px(px_preset_t *pp)
+{
+    *pp = PRESET;
+    if (ui_whammy_unison()) pp->p[PX_B_PITCH][0] = 50;
+}
 static uint32_t ui_hash(void)                          /* hash of the whole preset (volume handled separately) */
 {
     const uint8_t *b = (const uint8_t *)&PRESET;
@@ -511,8 +516,13 @@ static void audio_poll(uint32_t now, int at_once)
 {
     audio_prof(now);
     static uint32_t last_h, t_change, t_apply, vol_shown = 1000u;
-    static int pending;
+    static int pending, last_whammy_unison;
     if (a_nan) audio_reset();
+    const int whammy_unison = ui_whammy_unison();
+    if (whammy_unison != last_whammy_unison) {
+        last_whammy_unison = whammy_unison;
+        at_once = pending = 1;
+    }
     uint32_t h = ui_hash();
     if (h != last_h) { last_h = h; t_change = now; pending = 1; a_sw0 = fm1_ticks(); }
     /* 40 ms after the last change; v38: while a knob turns, every 40 ms too (it glides: no need to wait for the end) */

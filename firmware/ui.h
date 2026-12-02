@@ -288,27 +288,39 @@ static int ui_gs_diff(void) { uint8_t s[4]; st_gs_of(cur_preset, s); return memc
 enum { UI_GA_TUNER = 16, UI_GA_NEXT = 17, UI_GA_PREV = 18, UI_GA_MODE = 19 };
 static int ui_ga_valid(uint32_t a) { return a < PX_NBLK || a == PX_VALVE_ACTION || a == 12u || (a >= UI_GA_TUNER && a <= UI_GA_MODE); }
 /* v48: STOMP mode (the footswitches' assignment: below, at ui_fs_toggle) */
-#define UI_FS_BYP  12u
-#define UI_FS_NONE 15u
+#define UI_FS_BYP    12u
+#define UI_FS_WHAMMY 13u
+#define UI_FS_NONE   15u
 #define UI_HOLD_CAB 800u               /* hold CAB: STOMP mode on / off */
 static uint8_t ui_stomp, ui_byp;       /* STOMP mode; BYPASS engaged (the main loop hands it to the audio) */
+static uint8_t ui_whammy_down;       /* one bit per footswitch, cleared on release */
 static void ui_scene_switches(int enabled)
 {
     ui_scene_mode = (uint8_t)enabled;
-    if (enabled) ui_stomp = ui_byp = 0;
+    if (enabled) ui_stomp = ui_byp = ui_whammy_down = 0;
 }
 /* v100: the footswitch mode is saved with each preset (px_store.h, ST_MODE_OFF): 0 PATCH, 1 STOMP, 2 SCENE */
 static uint8_t ui_fs_mode(void) { return ui_scene_mode ? 2u : ui_stomp ? 1u : 0u; }
 static void ui_fs_mode_load(uint8_t m)          /* after ui_scene_load; m > 2 (none saved): the mode stays as it is */
 {
+    ui_whammy_down = 0;
     if (m > 2u) return;
     ui_scene_mode = m == 2u && ui_scene_start;
     ui_stomp = m == 1u;
     if (!ui_stomp) ui_byp = 0;
 }
-static int ui_fs_valid(uint32_t t) { return t < PX_NBLK || t == PX_VALVE_ACTION || t == UI_FS_BYP; }
+static int ui_fs_valid(uint32_t t) { return t < PX_NBLK || t == PX_VALVE_ACTION || t == UI_FS_BYP || t == UI_FS_WHAMMY; }
 static uint32_t ui_fs_get(int i) { uint32_t t = (uint32_t)(ui_fs >> (4 * i)) & 15u; return ui_fs_valid(t) ? t : UI_FS_NONE; }   /* (v75: 10 blocks, 0..9; 10 and 11 were accepted by the editor of v48..v74 but never meant: nothing; a stored 9 is cleared by st_migrate6) */
-static const char *ui_fs_name(uint32_t t) { return t < PX_NBLK ? px_block_label((int)t) : t == PX_VALVE_ACTION ? "VLV" : t == UI_FS_BYP ? "BYP" : "---"; }
+static const char *ui_fs_name(uint32_t t) { return t < PX_NBLK ? px_block_label((int)t) : t == PX_VALVE_ACTION ? "VLV" : t == UI_FS_BYP ? "BYP" : t == UI_FS_WHAMMY ? "WHM" : "---"; }
+static int ui_whammy_enabled(void)
+{
+    return ui_stomp && PRESET.on[PX_B_PITCH] && PRESET.type[PX_B_PITCH] == PX_PIT_WHAMMY
+        && (ui_fs_get(0) == UI_FS_WHAMMY || ui_fs_get(1) == UI_FS_WHAMMY);
+}
+static int ui_whammy_unison(void)
+{
+    return ui_whammy_enabled() && (!ui_whammy_down || ui_byp);
+}
 static void draw_status(int force)
 {
     if (uc.screen != 0) return;        /* (EDIT: its band takes the top) */
@@ -1446,31 +1458,37 @@ static struct {
 /* ---- v48: STOMP mode. ui_fs (the edit buffer's assignment, beside PRESET): low 4 bits the left footswitch (UB_FSDN),
  * high 4 the right one (UB_FSUP); 0..9 a block (v75; 0..8 before), UI_FS_BYP BYPASS, anything else nothing (px_store.h keeps it per slot) */
 static int ui_fs_idx(int b) { return b == UB_FSUP ? 1 : 0; }
-static void ui_fs_put(int i, uint32_t t) { ui_fs = (uint8_t)((ui_fs & ~(15u << (4 * i))) | ((t & 15u) << (4 * i))); }
+static void ui_fs_put(int i, uint32_t t)
+{
+    if (ui_fs_get(i) != t) ui_whammy_down &= (uint8_t)~(1u << i);
+    ui_fs = (uint8_t)((ui_fs & ~(15u << (4 * i))) | ((t & 15u) << (4 * i)));
+}
 static void ui_fs_toggle(int i)        /* a footswitch in STOMP mode: what it is assigned, on / off */
 {
     uint32_t t = ui_fs_get(i);
     if (t < PX_NBLK) PRESET.on[t] ^= 1u;
     else if (t == PX_VALVE_ACTION) PRESET.valve_on ^= 1u;
     else if (t == UI_FS_BYP) ui_byp ^= 1u;
-    ui_stepped = t == UI_FS_NONE ? 0 : 1;           /* (both footswitches take a toggle back, as they take a step back) */
+    else if (t == UI_FS_WHAMMY && ui_whammy_enabled() && !ui_byp
+             && (ug.held & (1u << (i ? UB_FSUP : UB_FSDN)))) ui_whammy_down |= 1u << i;
+    ui_stepped = t != UI_FS_NONE && t != UI_FS_WHAMMY;           /* (both footswitches take a toggle back, as they take a step back) */
 }
 static void ui_stomp_toggle(void)
 {
     if (ui_scene_mode) ui_scene_mode = 0;
     else if (ui_stomp && ui_scene_start) { ui_stomp = 0; ui_scene_mode = 1; }
     else ui_stomp ^= 1u;
-    if (!ui_stomp) ui_byp = 0;                     /* PATCH mode never leaves the sound bypassed */
+    if (!ui_stomp) ui_byp = ui_whammy_down = 0;     /* PATCH mode never leaves the sound bypassed */
 }
-/* holding footswitch i, a block button or FX assigns it (FX steps through every block, BYPASS, nothing) */
+/* holding footswitch i, a block button or FX assigns it (FX steps through every block, BYPASS, WHAMMY and nothing) */
 static void ui_fs_assign(int i, int b)
 {
     static const uint8_t BLK_OF[5] = {PX_B_MOD, PX_B_SYN, PX_B_PITCH, PX_B_DRIVE, PX_B_FILTER};   /* MOD AMP CAB DLY REV (v99: DLY is DRIVE, REV FILTER) */
     uint32_t t;
     if (b == UB_FX) {
-        /* v70: every block (v75: ten, BST last), then BYPASS, then nothing */
+        /* v70: every block; special assignments are after the block list. */
         static const uint8_t STEP[] = {PX_VALVE_ACTION, PX_B_GATE, PX_B_BST, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_FILTER, PX_B_DRIVE, PX_B_SFX,
-                                       PX_B_EQ, PX_B_MOD, UI_FS_BYP, UI_FS_NONE};
+                                       PX_B_EQ, PX_B_MOD, UI_FS_BYP, UI_FS_WHAMMY, UI_FS_NONE};
         uint32_t cur = ui_fs_get(i); int k = 0;
         for (unsigned q = 0; q < sizeof STEP; q++) if (STEP[q] == cur) { k = (int)q + 1; break; }
         t = STEP[(unsigned)k % sizeof STEP];
@@ -1561,6 +1579,7 @@ static void ui_press(int b, uint32_t now)   /* a button's plain press: at its pr
         }
         if (ug.fs >= 0 && ug.fs != b && (ug.held >> ug.fs & 1u) && now - ug.fs_t < UI_FEET) {
             int d = ug.fs_dir;
+            ui_whammy_down = 0;
             ug.fs = -1;
             if (ui_stomp) { if (d) ui_fs_toggle(ui_fs_idx(ug.fs_b)); ui_action(UA_FEET); }   /* v48: the toggle back */
             else if (d) { ui_preset_step(-d); ui_action(UA_FEET); }
@@ -1602,11 +1621,14 @@ static void ui_buttons(uint32_t now, uint32_t held)   /* every pass: which butto
         int timed = b == UB_PUSH || b == UB_HOME || b == UB_FX || b == UB_CAB;   /* (these have a hold: they act at the release) */
         uint32_t hold = b == UB_PUSH ? UI_HOLD_PUSH : b == UB_HOME ? UI_HOLD_HOME : b == UB_CAB ? UI_HOLD_CAB : UI_HOLD_FX;
         const int fsw = b == UB_FSUP || b == UB_FSDN;
+        const int momentary = fsw && ui_stomp && ui_fs_get(ui_fs_idx(b)) == UI_FS_WHAMMY;
+        if (fsw && (up >> b & 1u)) ui_whammy_down &= (uint8_t)~(1u << ui_fs_idx(b));
         if (dn >> b & 1u) {
-            ug.t[b] = now; ug.fired[b] = 0;
+            if (momentary) ug.gt[ui_fs_idx(b)] = 0;
+            ug.t[b] = now; ug.fired[b] = (uint8_t)momentary;
             if (fsw) memcpy(ug.gs, ui_gs, 4);
             if (!timed) ui_press(b, now);
-            if (fsw && ui_mode != M_TUNER && ui_mode != M_DIAG && ui_mode != M_GLOBAL && ui_mode != M_SCENES) { /* v75: a double tap in STOMP mode */
+            if (fsw && !momentary && ui_mode != M_TUNER && ui_mode != M_DIAG && ui_mode != M_GLOBAL && ui_mode != M_SCENES) { /* v75: a double tap in STOMP mode */
                 const int i = ui_fs_idx(b);
                 if (ug.fs != b) { ug.gt[0] = ug.gt[1] = 0; }             /* (both footswitches: the tuner; no tap of either counts) */
                 else if (ug.gt[i] && now - ug.gt[i] < UI_DTAP && (ui_stomp || ui_scene_mode) && ui_ga_valid(ug.gs[2 * i])) {
@@ -1621,7 +1643,7 @@ static void ui_buttons(uint32_t now, uint32_t held)   /* every pass: which butto
             ug.fired[b] = 1; ug.clk = 0;
             ui_action(b == UB_PUSH ? UA_SAVE : b == UB_HOME ? UA_TUNER : b == UB_CAB ? UA_STOMP : UA_MIDI);
         }
-        else if (fsw && (held >> b & 1u) && !ug.fired[b] && ug.fs == b && !ug.fs_set && ui_mode != M_TUNER && ui_mode != M_DIAG && ui_mode != M_GLOBAL && ui_mode != M_SCENES &&
+        else if (fsw && !momentary && (held >> b & 1u) && !ug.fired[b] && ug.fs == b && !ug.fs_set && ui_mode != M_TUNER && ui_mode != M_DIAG && ui_mode != M_GLOBAL && ui_mode != M_SCENES &&
                  ui_ga_valid(ug.gs[2 * ui_fs_idx(b) + 1]) && now - ug.t[b] >= UI_HOLD_FS) {   /* v75: a hold: the press's own step is taken back, then the action */
             const int i = ui_fs_idx(b);
             ug.fired[b] = 1; ug.gt[i] = 0;
@@ -1632,4 +1654,5 @@ static void ui_buttons(uint32_t now, uint32_t held)   /* every pass: which butto
         }
         if ((up >> b & 1u) && timed && !ug.fired[b]) ui_press(b, now);
     }
+    if (ui_byp || ui_mode == M_TUNER || !ui_whammy_enabled()) ui_whammy_down = 0;
 }

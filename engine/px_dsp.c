@@ -979,6 +979,7 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     case PX_BST_ACOUSTIC: d[0] = 55; d[1] = 40; d[3] = 0; break;               /* LOW CUT about 70 Hz, DEQUACK 40, BODY flat, NOTCH off, LEVEL 0 dB */
     case PX_BST_SIGNATURE: d[0] = 60; d[1] = 55; d[2] = 25; d[3] = 30; break;  /* BODY, FOCUS, RICHNESS, PUNCH, LEVEL 0 dB */
     }
+    if (blk == PX_B_COMP && type == PX_CMP_SWELL) d[2] = 16;                   /* Allow headroom on sustained guitar. */
     if (blk == PX_B_FILTER && type == PX_FLT_VOXWAH) d[2] = 0;                 /* LEVEL 0 = the guitar's loudness */
     if (blk == PX_B_DRIVE && type == PX_DRV_FUZZFACE) { d[0] = 65; d[4] = 0; } /* FUZZ, VOLUME 50, P90, BIAS 50, germanium */
     if (blk == PX_B_DRIVE && type == PX_DRV_ACOUSTIC) d[0] = 60;               /* DRIVE: breaking up */
@@ -1715,7 +1716,7 @@ static void bst_reset(px_engine *e)
     memset(&e->signature, 0, sizeof e->signature);
 }
 /* v99: DRIVE's and FILTER's circuits to rest */
-static void drv_reset(px_engine *e) { pxp_ff_init(&e->ff, e->sr, 0); memset(&e->ad, 0, sizeof e->ad); }
+static void drv_reset(px_engine *e) { pxp_ff_init(&e->ff, e->sr); memset(&e->ad, 0, sizeof e->ad); }
 static void flt_reset(px_engine *e) { pxp_vw_init(&e->vw, e->sr); memset(&e->flt, 0, sizeof e->flt); }
 void px_engine_init(px_engine *e, float sr)
 {
@@ -1813,6 +1814,12 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
     if (px_order_valid(p->order)) for (int i = 0; i < PX_NBLK; i++) e->ord[i] = p->order[i];
     for (int b = 0; b < PX_NBLK; b++)                  /* v75: a shed block that is switched or given another type is the user's again */
         if (old.on[b] != p->on[b] || old.type[b] != p->type[b]) e->shed &= (uint16_t)~(1u << b);
+    const int ff_enabled = p->on[PX_B_DRIVE] && !old.on[PX_B_DRIVE]
+                        && p->type[PX_B_DRIVE] == PX_DRV_FUZZFACE;
+    if (ff_enabled) {
+        pxp_ff_init(&e->ff, e->sr);
+        rc_drv(e);
+    }
     for (int b = 0; b < PX_NBLK; b++) {
         if (!memcmp(old.p[b], p->p[b], PX_NPAR)) continue;
         switch (b) {
@@ -1822,7 +1829,7 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
         case PX_B_BST: bst_edit(e); break;
         case PX_B_EQ: rc_eq(e); break;
         case PX_B_MOD: rc_mod(e); break;
-        case PX_B_DRIVE: rc_drv(e); break;
+        case PX_B_DRIVE: if (!ff_enabled) rc_drv(e); break;
         case PX_B_FILTER: rc_flt(e); break;
         default: rc_syn(e); break;
         }
@@ -2008,6 +2015,22 @@ PX_HOT static float ps_align(const float *buf, int w, float d_ref, float d_new, 
 /* v40.4: the runs' work buffers are not on the stack (the second core's is 2.8 KB, and px_engine_part alone takes 1.9 KB
  * of it): one set a block, in the low RAM. A block's run is never on both cores at once (it is before the amp or after
  * it), and nothing is kept in them from one call to the next */
+/* Feather the delayed voice near unison. Slew the blend so even a fast
+ * sweep across zero cannot abruptly switch between unrelated waveforms. */
+static inline float whammy_blend(float blend, float ratio)
+{
+    const float near = (px_abs(ratio - 1.0f) - 0.001f) * 48.0f;
+    const float target = near < 0.0f ? 0.0f : near > 1.0f ? 1.0f : near;
+    const float step = 1.0f / 256.0f;
+    const float delta = target - blend;
+    if (delta > step) return blend + step;
+    if (delta < -step) return blend - step;
+    return target;
+}
+static inline float whammy_mix(float input, float shifted, float blend)
+{
+    return blend == 1.0f ? shifted : input + (shifted - input) * blend;
+}
 #if !PX_RUNS                                           /* (the Bluetooth test image's pitch shifters, sample by sample; PX_RUNS=1: ps_step / pitch_run) */
 PX_INL static inline float ps_voice_al(const float *buf, int w, float *ph, float *off, float inc, float W)
 {
@@ -2130,6 +2153,18 @@ static void hum_input(px_engine *e, float *x, int n)
  * locals; a block with several voices runs them one after the other over the run (a pass each), which leaves few
  * enough values alive for the registers. The operations on each sample, and their order, are the per-sample code's:
  * the output is the same, bit for bit (the engine's golden output). */
+static inline float swell_gain(float sw, int *closing, int attack, float rise)
+{
+    /* Finish the fade even if the detector clears early. The delayed pick
+     * reaches the output after 127 samples, leaving time to close in 64. */
+    if (attack || *closing) {
+        sw = sw > 1.0f / 64.0f ? sw - 1.0f / 64.0f : 0.0f;
+        *closing = sw > 0.0f;
+        return sw;
+    }
+    return sw + (1.0f - sw) * rise;
+}
+
 #if PX_RUNS
 #define PS_RUN 32                                      /* a run: the shifters read up to 1,985 samples back in a 2,048-sample
                                                           ring, so no more than 63 new samples may be written ahead of them */
@@ -2227,21 +2262,26 @@ static __attribute__((noinline)) void pitch_run(px_engine *e, int type, float *x
             }
             e->ps_w = w;
         }
-        if (type == PX_PIT_WHAMMY) {                   /* (one voice, its ratio gliding at every sample) */
-            float r = e->ps_r, a0 = e->ps_ph[0], o0 = e->ps_off[0][0], o1 = e->ps_off[0][1], inc = e->ps_inc[0];
+        if (type == PX_PIT_WHAMMY) {
+            float r = e->ps_r, blend = e->ps_whammy_blend;
+            float a0 = e->ps_ph[0], o0 = e->ps_off[0][0], o1 = e->ps_off[0][1];
             const float rt = e->ps_rt, gl = e->ps_glide, invW = e->ps_invW, W = e->ps_W[0], lvl = e->ps_lvl[0];
             int w = w0;
             for (int k = 0; k < n; k++) {
                 r += (rt - r) * gl;
-                inc = (1.0f - r) * invW;
-                if (e->ps_nv > 0) y[k] = y[k] + ps_step(e->ps_buf, w, &a0, &o0, &o1, inc, W, xs) * lvl;
+                blend = whammy_blend(blend, r);
+                if (blend != 0.0f) {
+                    const float wet = ps_step(e->ps_buf, w, &a0, &o0, &o1, (1.0f - r) * invW, W, xs);
+                    xb[k] = whammy_mix(xb[k], (y[k] + wet * lvl) * strim, blend);
+                }
                 if (++w >= PX_PS_N) w = 0;
             }
-            e->ps_r = r; e->ps_inc[0] = inc;
+            e->ps_r = r; e->ps_whammy_blend = blend;
             e->ps_ph[0] = a0; e->ps_off[0][0] = o0; e->ps_off[0][1] = o1;
-        } else
-            for (int v = 0; v < e->ps_nv; v++)
-                ps_voice_run(e->ps_buf, w0, &e->ps_ph[v], e->ps_off[v], e->ps_inc[v], e->ps_W[v], e->ps_lvl[v], y, n, xs);
+            continue;
+        }
+        for (int v = 0; v < e->ps_nv; v++)
+            ps_voice_run(e->ps_buf, w0, &e->ps_ph[v], e->ps_off[v], e->ps_inc[v], e->ps_W[v], e->ps_lvl[v], y, n, xs);
         for (int k = 0; k < n; k++) xb[k] = y[k] * strim;
     }
     e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
@@ -2276,18 +2316,17 @@ static __attribute__((noinline)) void comp_run(px_engine *e, int swell, float *x
     if (swell) {
         float slow = e->cmp_slow, sw = e->cmp_sw;
         const float slowk = e->cmp_slowk, thr = e->cmp_thr, rise = e->cmp_rise;
-        int lw = e->cmp_lw;
+        int lw = e->cmp_lw, closing = e->cmp_closing;
         for (int k = 0; k < n; k++) {
             const float x = xb[k], a = px_abs(x), c = (a > env) ? att : rel;
             env = a + (env - a) * c;
             slow += (env - slow) * slowk;
-            if (env > 1.5f * slow + thr) sw = 0.0f;    /* new pick attack */
-            else sw += (1.0f - sw) * rise;
+            sw = swell_gain(sw, &closing, env > 1.5f * slow + thr, rise);
             e->cmp_la[lw] = x;
             lw = (lw + 1) & 127;
             xb[k] = e->cmp_la[lw] * sw * sw * make * strim;
         }
-        e->cmp_slow = slow; e->cmp_sw = sw; e->cmp_lw = lw;
+        e->cmp_slow = slow; e->cmp_sw = sw; e->cmp_lw = lw; e->cmp_closing = closing;
     } else {
         const float ck = e->cmp_k, mix = e->cmp_mix;
         for (int k = 0; k < n; k++) {
@@ -2485,8 +2524,8 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                 e->cmp_env = a + (e->cmp_env - a) * c;
                 if (cmp_t == PX_CMP_SWELL) {
                     e->cmp_slow += (e->cmp_env - e->cmp_slow) * e->cmp_slowk;
-                    if (e->cmp_env > 1.5f * e->cmp_slow + e->cmp_thr) e->cmp_sw = 0.0f;   /* new pick attack (v36: 1.5, was 1.8) */
-                    else e->cmp_sw += (1.0f - e->cmp_sw) * e->cmp_rise;
+                    e->cmp_sw = swell_gain(e->cmp_sw, &e->cmp_closing,
+                        e->cmp_env > 1.5f * e->cmp_slow + e->cmp_thr, e->cmp_rise);
                     /* v36: the gain acts 2.9 ms late (look-ahead): the attack is caught before it is heard */
                     e->cmp_la[e->cmp_lw] = x;
                     e->cmp_lw = (e->cmp_lw + 1) & 127;
@@ -2528,7 +2567,16 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                     e->ps_buf[e->ps_w] = x;
                     if (pit_t == PX_PIT_WHAMMY) {
                         e->ps_r += (e->ps_rt - e->ps_r) * e->ps_glide;
-                        e->ps_inc[0] = (1.0f - e->ps_r) * e->ps_invW;
+                        const float blend = whammy_blend(e->ps_whammy_blend, e->ps_r);
+                        e->ps_whammy_blend = blend;
+                        if (blend != 0.0f) {
+                            const float inc = (1.0f - e->ps_r) * e->ps_invW;
+                            const float wet = ps_voice_al(e->ps_buf, e->ps_w, &e->ps_ph[0], e->ps_off[0], inc, e->ps_W[0]);
+                            x = whammy_mix(x, (x * e->ps_dry + wet * e->ps_lvl[0]) * strim, blend);
+                        }
+                        if (++e->ps_w >= PX_PS_N) e->ps_w = 0;
+                        xb[k] = x;
+                        continue;
                     }
                     float y = x * e->ps_dry;
                     for (int v = 0; v < e->ps_nv; v++)

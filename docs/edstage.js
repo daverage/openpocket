@@ -5,7 +5,7 @@
 // own state, read through the editor protocol; nothing is kept in the page except the look.
 import { app, $, h, on } from "./edcore.js";
 import { setOn, setValveOn } from "./edsound.js";
-import { VALVE_ACTION } from "./pxedit.js";
+import { VALVE_ACTION, WHAMMY_ACTION } from "./pxedit.js";
 import { stepPreset } from "./edpresets.js";
 
 const KEY = "op-stage-look";
@@ -51,12 +51,13 @@ function render() {
     if (!fs) return "";
     const t = i ? fs.right : fs.left, b = t < app.cat.blocks.length ? t : null, g = fs.gestures || [];
     const valve = app.ed?.hasValve && t === VALVE_ACTION;
+    const momentary = t === WHAMMY_ACTION;
     const on_ = valve ? !!p.valveOn : b !== null && !!p.on[b];
-    const what = valve ? "Valve" : b !== null ? `${blockName(b).label} · ${blockName(b).name}` : t === 12 ? "BYPASS" : "Nothing";
+    const what = valve ? "Valve" : b !== null ? `${blockName(b).label} · ${blockName(b).name}` : t === 12 ? "BYPASS" : momentary ? "Whammy (momentary)" : "Nothing";
     return h("button", { type: "button", class: `st-fs${on_ ? " on" : ""}${t === 12 && fs.bypass ? " on" : ""}`, disabled: locked || (!valve && b === null), style: b !== null ? `--c:${blockName(b).color}` : "", onclick: () => valve ? setValveOn(!on_) : setOn(b, !on_) },
       h("small", { text: name }), h("b", { text: what }),
       h("span", { text: fs.stomp ? (valve || b !== null ? (on_ ? "ON" : "OFF") : t === 12 ? (fs.bypass ? "BYPASSED" : "") : "") : "PATCH: changes the preset" }),
-      h("em", { text: [g[i * 2] !== undefined && actName(g[i * 2]) ? `Double: ${actName(g[i * 2])}` : "", g[i * 2 + 1] !== undefined && actName(g[i * 2 + 1]) ? `Hold: ${actName(g[i * 2 + 1])}` : ""].filter(Boolean).join("  ·  ") }));
+      h("em", { text: momentary && fs.stomp ? "" : [g[i * 2] !== undefined && actName(g[i * 2]) ? `Double: ${actName(g[i * 2])}` : "", g[i * 2 + 1] !== undefined && actName(g[i * 2 + 1]) ? `Hold: ${actName(g[i * 2 + 1])}` : ""].filter(Boolean).join("  ·  ") }));
   };
   const feet = h("div", { class: "st-feet" }, side(0, "Left footswitch"), side(1, "Right footswitch"));
   const kids = [h("div", { class: "st-top" }, h("div", { class: "st-num", text: num }), h("div", { class: "st-name" }, h("span", { text: p.name || "" }), app.st.dirty ? h("small", { text: "EDITED" }) : ""), app.ping && app.ping.bypass ? h("div", { class: "st-warn", text: "BYPASS" }) : ""),

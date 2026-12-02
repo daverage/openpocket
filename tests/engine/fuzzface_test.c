@@ -45,11 +45,11 @@ int main(void)
     CHECK(px_nparams(PX_B_DRIVE, PX_DRV_FUZZFACE) == 5, "five controls");
     /* the quiescent point */
     for (int tr = 0; tr < 2; tr++) for (int b = 0; b <= 100; b += 50) {
-        px_ff r; pxp_ff_init(&r, FS, 0); pxp_ff_params(&r, tr, 0.5f, b * 0.01f, 0.0f); pxp_ff_dc(&r);
+        px_ff r; pxp_ff_init(&r, FS); pxp_ff_params(&r, tr, 0.5f, b * 0.01f, 0.0f); pxp_ff_dc(&r);
         CHECK(isfinite(r.x[0]) && isfinite(r.x[1]) && isfinite(r.x[2]) && isfinite(r.x[3]), "dc finite (tr %d bias %d)", tr, b);
         if (b == 50) CHECK(r.x[3] > 4.0f && r.x[3] < 5.0f, "Q2 collector %.2f V at BIAS 50 (tr %d)", r.x[3], tr);
         if (b == 50 && !tr) CHECK(r.x[1] > 0.4f && r.x[1] < 1.0f, "Q1 collector %.2f V (germanium)", r.x[1]);
-        if (b == 0) { px_ff q; pxp_ff_init(&q, FS, 0); pxp_ff_params(&q, tr, 0.5f, 0.5f, 0.0f); pxp_ff_dc(&q); CHECK(r.x[3] < q.x[3] - 1.0f, "BIAS moves Q2's collector down (tr %d)", tr); }
+        if (b == 0) { px_ff q; pxp_ff_init(&q, FS); pxp_ff_params(&q, tr, 0.5f, 0.5f, 0.0f); pxp_ff_dc(&q); CHECK(r.x[3] < q.x[3] - 1.0f, "BIAS moves Q2's collector down (tr %d)", tr); }
     }
     /* the cleanup with the guitar's volume */
     ff(&p, 60, 50, 0, 50, 0);
@@ -72,9 +72,37 @@ int main(void)
     for (int i = 0; i < N; i++) x[i] = 0.9f * sinf(6.2831853f * 110.0f * (float)i / FS);
     render(&p, x, y, N); float mx = 0; int fin = 1; for (int i = 0; i < N; i++) { if (!isfinite(y[i])) fin = 0; if (fabsf(y[i]) > mx) mx = fabsf(y[i]); }
     CHECK(fin && mx < 8.0f, "loud input, everything up, silicon: finite, peak %.2f", mx);
-    memset(x, 0, sizeof x); ff(&p, 70, 50, 0, 50, 0); render(&p, x, y, N);
-    mx = 0; for (int i = 22050; i < N; i++) if (fabsf(y[i]) > mx) mx = fabsf(y[i]);
-    CHECK(mx < 1e-3f, "silence in, %.5f out", mx);
+    memset(x, 0, sizeof x);
+    for (int tr = 0; tr <= 100; tr += 100) for (int fuzz = 0; fuzz <= 100; fuzz += 25) {
+        ff(&p, fuzz, 50, 50, 50, tr);
+        render(&p, x, y, 4096);
+        mx = 0.0f;
+        for (int i = 0; i < 4096; i++) mx = fmaxf(mx, fabsf(y[i]));
+        CHECK(mx < 1e-5f, "quiet from sample zero at FUZZ %d TRANSISTOR %d: %.7f", fuzz, tr, mx);
+    }
+    {
+        static px_engine e;
+        ff(&p, 100, 50, 50, 0, 0);
+        px_engine_init(&e, FS);
+        px_engine_set(&e, &p);
+        const float rc = e.ff.Rc;
+        p.p[PX_B_DRIVE][3] = 100;
+        px_engine_knobs(&e, &p);
+        CHECK(e.ff.Rc == rc && e.ff.Rc_t < rc, "BIAS sets a target without jumping the collector load");
+        px_engine_process(&e, x, y, 64);
+        CHECK(e.ff.Rc < rc && e.ff.Rc > e.ff.Rc_t, "BIAS moves toward its target during processing");
+        for (int i = 0; i < 512; i++) px_engine_process(&e, x, y, 64);
+        CHECK(e.ff.Rc == e.ff.Rc_t, "BIAS ramp settles");
+        for (int direction = 0; direction < 2; direction++) {
+            for (int i = 0; i < 64; i++) x[i] = 0.08f * sinf(6.2831853f * 196.0f * i / FS);
+            for (int i = 0; i < 16; i++) px_engine_process(&e, x, y, 64);
+            const float last = e.ff.last_out;
+            p.p[PX_B_DRIVE][4] = direction ? 0 : 100;
+            px_engine_knobs(&e, &p);
+            px_engine_process(&e, x, y, 1);
+            CHECK(fabsf(e.ff.last_out - last) < 1e-7f, "transistor switch preserves output continuity");
+        }
+    }
     {   /* a knob jump mid-note: sample-to-sample step stays near the note's own */
         static px_engine e; px_preset_t a, b; ff(&a, 20, 50, 0, 50, 0); ff(&b, 100, 50, 100, 30, 1);
         for (int i = 0; i < N; i++) x[i] = 0.08f * sinf(6.2831853f * 196.0f * (float)i / FS);

@@ -13,8 +13,10 @@ const VER = /#define OP_VERSION "v(\d+)"/.exec(readFileSync(new URL("edsim.c", i
 import { createContext, runInContext } from "node:vm";
 import { fileURLToPath } from "node:url";
 import { startSim } from "../tools/sim.mjs";
-import { Editor } from "../docs/pxedit.js";
+import { Editor, VALVE_ACTION, WHAMMY_ACTION } from "../docs/pxedit.js";
 import { Updater } from "../docs/pxota.js";
+import { PxEngine, presetBytes } from "../tools/sim/px-engine.js";
+import { engineModule, run } from "../tools/sim/render.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const TMP = mkdtempSync(join(tmpdir(), "opsim-"));
@@ -316,6 +318,53 @@ ok(s.preset.p[3][1] === 33, "editor: SET reaches the simulated pedal (seen in /a
 await act("/api/press/fs_up");
 const st = await ed.state();
 ok(st.slot === s.slot + 1, "editor: STATE follows a footswitch pressed over HTTP");
+{
+  const pitch = cat.blocks.findIndex((block) => block.label === "PIT");
+  const whammy = cat.blocks[pitch].types.findIndex((type) => type.name === "WHAMMY");
+  for (let b = 0; b < cat.blocks.length; b++) await ed.setOn(b, b === pitch);
+  await ed.setOn(VALVE_ACTION, false);
+  await ed.setType(pitch, whammy);
+  for (const [param, value] of [[0, 75], [1, 100], [2, 0]]) await ed.setParam(pitch, param, value);
+  const fs = await ed.footswitch({ left: WHAMMY_ACTION, right: 15, stomp: true, gestures: [16, 16, 15, 15] });
+  const idle = await state();
+  ok(ed.hasMomentaryWhammy && fs.left === WHAMMY_ACTION && idle.whammyUnison && idle.preset.p[pitch][0] === 75,
+    "momentary Whammy: assigned and dry at rest, with +12 stored as SHIFT");
+
+  const engine = new PxEngine(engineModule());
+  const tone = Float32Array.from({ length: 25600 }, (_, i) => 0.1 * Math.sin(2 * Math.PI * i / 200));
+  const play = ({ preset, whammyUnison }) => {
+    engine.preset(presetBytes(preset, whammyUnison));
+    const samples = run(engine, tone);
+    let cycles = 0;
+    for (let i = 12801; i < samples.length; i++) if (samples[i - 1] <= 0 && samples[i] > 0) cycles++;
+    return cycles;
+  };
+  const atRest = play(idle);
+  await act("/api/press/fs_dn");
+  ok((await state()).whammyUnison, "momentary Whammy: a simulated tap leaves the pitch at rest");
+  await act("/api/down/fs_dn");
+  const pressed = await state();
+  const underfoot = play(pressed);
+  await sleep(750);
+  const heldState = await state();
+  ok(!pressed.whammyUnison && underfoot >= 126 && underfoot <= 130 && atRest >= 63 && atRest <= 65 &&
+      !heldState.whammyUnison && heldState.mode !== "tuner", "momentary Whammy: press slides an octave and long hold sustains it");
+  await act("/api/up/fs_dn");
+  const released = await state();
+  ok(released.whammyUnison && Math.abs(play(released) - atRest) <= 1 && released.preset.p[pitch][0] === 75,
+    "momentary Whammy: release returns to unison without editing SHIFT");
+  await act("/api/down/fs_dn");
+  await ed.save(released.slot);
+  await ed.select(released.slot);
+  const reloaded = await state();
+  await act("/api/up/fs_dn");
+  ok(reloaded.whammyUnison && reloaded.preset.p[pitch][0] === 75 && reloaded.fs[0] === WHAMMY_ACTION,
+    "momentary Whammy: save and recall keep the assignment and interval, and clear the hold");
+  await act("/api/down/fs_dn"); await act("/api/down/fs_up");
+  const tuner = await state();
+  await act("/api/up/fs_dn"); await act("/api/up/fs_up");
+  ok(tuner.mode === "tuner" && tuner.whammyUnison, "momentary Whammy: the two-switch tuner shortcut cancels a hold");
+}
 ed.close();
 
 // ---- 8. the update simulator: the installer's identify over the shim ----

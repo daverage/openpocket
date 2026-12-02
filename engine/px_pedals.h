@@ -417,7 +417,9 @@ typedef struct {
     float gL, gC1, gW, Rtot, gsrc, ge2, khw, ge2dc;          /* trapezoid companions (the circuit rate) and the emitter network's (D / Rt, 1 / Rt ...) */
     float x[4], xp[4];                                       /* node voltages now and the sample before */
     float i, vL, vC, vW, iW;                                 /* the pickup branch (loop current, L, C1) and C2's state */
-    float hp_k, hp_z, vol, vol_t, kv, fz, fz_t, bias, sr2, Rs, L;
+    float hp_k, hp_z, vol, vol_t, kv, fz, fz_t, Rc_t, kb, sr2, Rs, L;
+    float bias, pickup, last_out, switch_offset;
+    int switching;
     int trans, tick;
     pxp_os os;
 } px_ff;
@@ -527,27 +529,40 @@ static inline void pxp_ff_dc(px_ff *r)                          /* the quiescent
     pxp_ff_solve(r, 0.0f, 0.0f, r->ge2dc, 0.0f, x, 200, 1e-7f);
     r->i = 0.0f; r->vL = 0.0f; r->vC = -x[0]; r->vW = x[2] * r->Rb / (r->Rt + r->Rb); r->iW = 0.0f;
     for (int k = 0; k < 4; k++) r->xp[k] = x[k];
-    r->hp_z = r->R2 * (r->Vcc - x[3]) / r->Rc;
+    r->hp_z = r->R2 * r->gRc * (r->Vcc - x[3]);
+#if PXP_FF_OS == 2
+    for (int k = 0; k < 64; k++) r->os.v[k] = r->hp_z;
+    r->hp_z = pxp_down(&r->os);
+#endif
 }
 static inline void pxp_ff_params(px_ff *r, int trans, float fuzz01, float bias01, float pickup01)
 {
-    const int tchg = trans != r->trans;
+    const int initial = r->trans < 0;
+    const int changed = trans != r->trans;
     r->trans = trans;
     if (trans) { r->Is = 2.0e-14f; r->bf1 = 200.0f; r->bf2 = 260.0f; r->br = 3.0f; r->lim = 30.0f; }
-    else { r->Is = 3.08e-7f; r->bf1 = 70.0f; r->bf2 = 120.0f; r->br = 5.0f; r->lim = 18.0f; }   /* (Q1 collector 0.71 V, Q2 collector 4.52 V at BIAS 50) */
+    else { r->Is = 3.08e-7f; r->bf1 = 70.0f; r->bf2 = 120.0f; r->br = 5.0f; r->lim = 18.0f; }
     r->fz_t = fuzz01;
     r->Rs = 6000.0f + 3000.0f * pickup01; r->L = 2.5f + 3.0f * pickup01;
-    r->Rc = 8200.0f * expf((0.5f - bias01) * 1.0f - (trans ? 0.33f : 0.0f)) + r->R2;   /* the Q2 collector load (R3, 8.2k at BIAS 50; a silicon pair draws more, so its stock is a little lower) */
-    if (tchg || r->tick == 0) { r->fz = fuzz01; pxp_ff_pot(r, r->fz); pxp_ff_coeffs(r); pxp_ff_dc(r); r->tick = 1; }
-    else pxp_ff_coeffs(r);
+    r->Rc_t = 8200.0f * expf(0.5f - bias01 - (trans ? 0.33f : 0.0f)) + r->R2;
+    if (changed) {
+        r->Rc = r->Rc_t;
+        r->fz = fuzz01;
+        pxp_ff_pot(r, r->fz);
+    }
+    pxp_ff_coeffs(r);
+    if (changed) {
+        pxp_ff_dc(r);
+        r->switching = !initial;
+    }
 }
-static inline void pxp_ff_init(px_ff *r, float sr, int trans)
+static inline void pxp_ff_init(px_ff *r, float sr)
 {
     *r = (px_ff){0};
     r->sr2 = (float)PXP_FF_OS * sr; r->R1 = 33000.0f; r->R4 = 100000.0f; r->R2 = 470.0f; r->Vcc = 9.0f; r->trans = -1;
-    r->hp_k = 1.0f - expf(-6.2831853f * 31.8f / sr); r->vol = r->vol_t = 1.0f; r->kv = 1.0f - expf(-1.0f / (sr * 0.010f));
-    pxp_ff_params(r, trans, 0.5f, 0.5f, 0.0f);
-    pxp_os_reset(&r->os);
+    r->hp_k = 1.0f - expf(-6.2831853f * 31.8f / sr);
+    r->kv = 1.0f - expf(-1.0f / (sr * 0.010f));
+    r->kb = 1.0f - expf(-8.0f / (sr * 0.040f));
 }
 /* one circuit-rate step: the guitar's EMF volts in, the tap's AC volts out */
 static inline float pxp_ff_core(px_ff *r, float e)
@@ -576,18 +591,27 @@ static inline void pxp_ff_set(px_ff *r, float fuzz, float vol, float pickup, flo
     r->vol_t = v < 1.0f ? 0.0f : powf(10.0f, (db + pxp_ff_makeup_db(f)) * 0.05f) * PXP_FF_OUT;
     const float p = pxp_clamp(pickup, 0.0f, 100.0f) * 0.01f, b = pxp_clamp(bias, 0.0f, 100.0f) * 0.01f;
     const int t = trans > 50.0f;                                     /* TRANSISTOR: germanium up to 50, silicon above */
-    if (t != r->trans || fabsf(b - r->bias) > 1e-4f || fabsf(p - (r->Rs - 6000.0f) / 3000.0f) > 1e-4f) {
-        const float keep = r->fz; pxp_ff_params(r, t, f, b, p); r->bias = b; r->fz = keep;        /* (a new transistor set, bias or pickup: the operating point is found again) */
-        if (t != r->trans) {}
+    if (t != r->trans || b != r->bias || p != r->pickup) {
+        if (r->trans < 0) r->vol = r->vol_t;
+        pxp_ff_params(r, t, f, b, p);
+        r->bias = b;
+        r->pickup = p;
     }
     r->fz_t = f;
 }
 static inline float pxp_ff_tick(px_ff *r, float in)
 {
     r->vol += r->kv * (r->vol_t - r->vol);
-    if (r->fz != r->fz_t && (++r->tick & 7) == 0) {            /* FUZZ glides: the emitter network again every 8 samples while it moves */
-        r->fz += (r->fz_t - r->fz) * 0.15f; if (fabsf(r->fz_t - r->fz) < 1e-4f) r->fz = r->fz_t;
-        pxp_ff_pot(r, r->fz); pxp_ff_coeffs(r);
+    if ((r->fz != r->fz_t || r->Rc != r->Rc_t) && (++r->tick & 7) == 0) {
+        if (r->fz != r->fz_t) {
+            r->fz += (r->fz_t - r->fz) * 0.15f;
+            if (fabsf(r->fz_t - r->fz) < 1e-4f) r->fz = r->fz_t;
+            pxp_ff_pot(r, r->fz);
+            pxp_ff_coeffs(r);
+        }
+        r->Rc += r->kb * (r->Rc_t - r->Rc);
+        if (fabsf(r->Rc_t - r->Rc) < 0.25f) r->Rc = r->Rc_t;
+        r->gRc = 1.0f / r->Rc;
     }
 #if PXP_FF_OS == 2
     float e0, e1; pxp_up(&r->os, in * PXP_FF_IN, &e0, &e1);
@@ -597,6 +621,16 @@ static inline float pxp_ff_tick(px_ff *r, float in)
     const float y = pxp_ff_core(r, in * PXP_FF_IN);
 #endif
     r->hp_z += r->hp_k * (y - r->hp_z);                        /* C3 and the volume pot: the output DC block (and the pedal's bass cut) */
-    return (y - r->hp_z) * r->vol;
+    const float out = (y - r->hp_z) * r->vol;
+    /* Anchor the first sample after a transistor change to the last emitted
+     * sample. Release the correction as the new circuit takes over. */
+    if (r->switching) {
+        r->switch_offset = r->last_out - out;
+        r->switching = 0;
+    }
+    r->last_out = out + r->switch_offset;
+    r->switch_offset *= 1.0f - r->kv;
+    if (fabsf(r->switch_offset) < 1e-7f) r->switch_offset = 0.0f;
+    return r->last_out;
 }
 #endif

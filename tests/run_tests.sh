@@ -53,6 +53,10 @@ $CC -O2 -Iengine -Ifirmware tests/engine/change_test.c firmware/px_math.c -lm -o
 run_summary 1 build/change_test
 $CC -O2 -Iengine tests/engine/modulation_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/modulation_test
 run_summary 1 build/modulation_test
+for runs in 1 0; do
+  $CC -O2 -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/swell_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/swell_test
+  run_summary 1 build/swell_test
+done
 # Synth2: the SYNTH block's ids (tombstones bypassed, POLY OCT FUZZ running)
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/syn_ids_test.c firmware/px_math.c -lm -o build/syn_ids && build/syn_ids
 # The waveform-following synths (engine/px_banksyn.h, BANK ORGAN): bounds, silence, lead pitch, call-size independence.
@@ -86,6 +90,10 @@ run_summary 1 build/tunersim
 # POLY SHIFTER on the bank (2026-11-28; v75's phase vocoder and tests/engine/pv_test.c retired): chord accuracy, semitones, bounds
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/pshift_test.c firmware/px_math.c -lm -o build/pshift_test
 run_summary 1 build/pshift_test
+for runs in 1 0; do
+  $CC -O2 -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/whammy_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/whammy_test
+  run_summary 1 build/whammy_test
+done
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/global_test.c firmware/px_math.c -lm -o build/global_test
 run_summary 1 build/global_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/triode_test.c firmware/px_math.c -lm -o build/triode_test

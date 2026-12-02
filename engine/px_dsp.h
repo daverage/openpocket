@@ -269,7 +269,7 @@ typedef struct px_engine_s {
     float cmp_env, cmp_slow, cmp_att, cmp_rel, cmp_k, cmp_make, cmp_mix, cmp_sw, cmp_thr, cmp_rise, cmp_slowk;
     /* pitch: delay-line shifters (2 voices) + analog octaver */
     float ps_buf[PX_PS_N]; int ps_w, ps_nv;
-    float ps_ph[2], ps_inc[2], ps_W[2], ps_lvl[2], ps_off[2][2], ps_dry, ps_r, ps_rt, ps_glide, ps_invW;
+    float ps_ph[2], ps_inc[2], ps_W[2], ps_lvl[2], ps_off[2][2], ps_dry, ps_r, ps_rt, ps_glide, ps_invW, ps_whammy_blend;
     px_erb_octave erb_pitch, erb_syn;
     struct {                                           /* v98 POG OCTAVE HQ (rc_pitch from CHARACTER; docs/research/POG-OCTAVE.md) */
         uint8_t on;                                    /* CHARACTER above 0 (at 0 the type is POLY OCTAVE HQ, bit for bit) */
@@ -327,7 +327,7 @@ typedef struct px_engine_s {
     px_bq mod_lp;
     float ph_z[4], ph_fb, ph_lo, ph_hi, uv_k[4], uv_lamp, uv_up, uv_dn, trem_g, trem_att, trem_rel;
     float rot_h, rot_d, rot_hs, rot_ds, rot_ht, rot_dt, rot_hk, rot_dk, rot_bal;
-    float cmp_la[128]; int cmp_lw;                     /* v36: swell look-ahead (128 samples) */
+    float cmp_la[128]; int cmp_lw, cmp_closing;                     /* v36: swell look-ahead (128 samples) */
     struct {
         px_hb up, down;
         float cathode_v, output_dc, cathode_step, dc_step, drive, level, mix;

@@ -8,7 +8,7 @@ export const GUITAR_LEVEL = 0.15;
 const NAME = 14, NBLK = 10, NPAR = 5;                    // v75: 10 blocks (v70: 9)
 
 // `preset` is the sound as `GET /api/state` reports it; the bytes are px_preset_t (engine/px_dsp.h)
-export function presetBytes(preset) {
+export function presetBytes(preset, whammyUnison = false) {
   if (preset.on.length === NBLK - 1) {          // a nine-block preset (v70..v74): BST added, off, right after the gate in the order
     preset = { ...preset, on: [...preset.on, 0], type: [...preset.type, 0], p: [...preset.p, [50, 0, 0, 0, 0]],
       order: preset.order.flatMap((b) => (b === 0 ? [0, NBLK - 1] : [b])) };
@@ -19,6 +19,7 @@ export function presetBytes(preset) {
   b.set(preset.on, NAME);
   b.set(preset.type, NAME + NBLK);
   b.set(preset.p.flat(), NAME + 2 * NBLK);
+  if (whammyUnison) b[NAME + 2 * NBLK + 2 * NPAR] = 50; // PITCH SHIFT
   b.set(preset.order, NAME + 2 * NBLK + NBLK * NPAR);
   b[size] = preset.valveOn ? 1 : 0;
   b[size + 1] = preset.valveDrive ?? 71;

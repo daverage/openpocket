@@ -4,7 +4,7 @@
 
 import { app, $, h, icon, on, emit, blk, typeOf, choices, act, menu, slotName, toast } from "./edcore.js";
 import { costPct } from "./pxcost.js";
-import { PATCH_ACTION, VALVE_ACTION, VALVE_LEVEL_UNITY } from "./pxedit.js";
+import { PATCH_ACTION, VALVE_ACTION, VALVE_LEVEL_UNITY, WHAMMY_ACTION } from "./pxedit.js";
 import { save, saveAs, revert, exportOne, setCompare, comparing, duplicate, moveTo, restoreFactory } from "./edpresets.js";
 
 let dragging = null;
@@ -20,7 +20,9 @@ function gestOptions(sel, v) {
   for (const [value, text] of opts) sel.append(h("option", { value, text }));
   sel.value = opts.some(([x]) => x === v) ? v : FS_NONE;
 }
-const fsValid = (v) => (v < app.cat.blocks.length || v === FS_BYP || (app.ed?.hasValve && v === VALVE_ACTION) ? v : FS_NONE);
+const whammyOption = () => app.ed?.hasMomentaryWhammy ? [[WHAMMY_ACTION, "Whammy (momentary)"]] : [];
+const fsValid = (v) => (v < app.cat.blocks.length || v === FS_BYP || (app.ed?.hasValve && v === VALVE_ACTION)
+  || (app.ed?.hasMomentaryWhammy && v === WHAMMY_ACTION) ? v : FS_NONE);
 async function refreshFs() {
   if (!app.ed || !app.ed.hasFootswitch) { fs = null; renderFs(); return; }
   try { fs = await app.ed.footswitch(); } catch (_) { return; }
@@ -28,7 +30,7 @@ async function refreshFs() {
 }
 function fsOptions(sel, v) {
   sel.textContent = "";
-  for (const [value, text] of [...valveOption("Valve"), ...app.cat.blocks.map((B, i) => [i, `${B.label} · ${B.name}`]), [FS_BYP, "BYPASS (the dry guitar)"], [FS_NONE, "Nothing"]]) sel.append(h("option", { value, text }));
+  for (const [value, text] of [...valveOption("Valve"), ...app.cat.blocks.map((B, i) => [i, `${B.label} · ${B.name}`]), [FS_BYP, "BYPASS (the dry guitar)"], ...whammyOption(), [FS_NONE, "Nothing"]]) sel.append(h("option", { value, text }));
   sel.value = v;
 }
 function renderFs() {
@@ -46,13 +48,19 @@ function renderFs() {
   if (document.activeElement !== $("fsl")) fsOptions($("fsl"), fsValid(fs.left));
   if (document.activeElement !== $("fsr")) fsOptions($("fsr"), fsValid(fs.right));
   document.querySelectorAll("#fsrow [data-gest]").forEach((el) => { el.hidden = !fs.gestures; });   // an older pedal has no gestures
-  if (fs.gestures) GEST.forEach(([id], i) => { const s = $(id); if (document.activeElement !== s) gestOptions(s, fs.gestures[i]); });
+  if (fs.gestures) GEST.forEach(([id], i) => {
+    const s = $(id);
+    if (document.activeElement !== s) gestOptions(s, fs.gestures[i]);
+    s.disabled = fs.stomp && (i < 2 ? fs.left : fs.right) === WHAMMY_ACTION;
+  });
   const st = $("fsstate");
   st.textContent = fs.bypass ? "BYPASSED: the dry guitar" : "";
   st.className = `fsstate${fs.bypass ? " byp" : ""}`;
   const help = $("fshelp");
   help.textContent = scenes ? (app.st.scenes.count === 2 ? "Either footswitch toggles between A and B." : "Left selects the previous scene. Right selects the next scene.") : fs.stomp ? (app.st?.scenes?.start ? "Footswitches use their stomp assignments. Pick scenes above." : "Footswitches use their stomp assignments.")
     : "The footswitches change the preset. The assignments are kept for Stomp mode.";
+  if (fs.stomp && [fs.left, fs.right].includes(WHAMMY_ACTION))
+    help.textContent = "Enable Whammy in PITCH. Hold its footswitch to glide to SHIFT, then release to return to unison.";
   row.inert = cmp;
 }
 function setFs(set) {

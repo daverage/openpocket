@@ -40,7 +40,7 @@ typedef char st_size_check[(sizeof(px_preset_t) < ST_SLOT && ST_NSLOT == 52u) ? 
  * pad[2] (v48): bit 0 = STOMP mode (firmware/ui.h); 0 = PATCH mode, as every earlier save wrote.
  * v48: each slot's last byte (ST_SLOT - 1, after the preset and its mark) holds the footswitches' assignment in
  * STOMP mode (firmware/ui.h, ui_fs): low 4 bits the left footswitch, high 4 the right; 0..9 a block (v75; 0..8 before), 12 BYPASS,
- * 15 nothing. Earlier saves left it 0xFF (erased): nothing assigned. The format is unchanged.
+ * 13 momentary Whammy, 15 nothing. Earlier saves left it 0xFF (erased): nothing assigned. The format is unchanged.
  * v100: slot byte ST_MODE_OFF holds the footswitch mode the preset was saved in (0 PATCH, 1 STOMP, 2 SCENE); earlier
  * saves, and presets put by the editor, left it 0xFF: loading them keeps the mode the pedal is in. The format is unchanged. */
 typedef struct { uint32_t magic, seq; uint16_t crc; uint8_t ver, nslot, last, pad[3]; } st_hdr_t;   /* 16 B */

@@ -167,7 +167,7 @@ limiter (transparent up to -2 dBFS) instead of a hard clip.
 | Right / left footswitch | next / previous preset (on a block's EDIT page it also goes back to PLAY, where the preset shows). Coming back to a preset you edited without saving gives the edit back (one edit is kept) |
 | **Both footswitches** | **tuner** (the first one changes the preset at once, as always; the second within about 0.15 s changes it back and opens the tuner). Both again leave it |
 | **Hold CAB** (0.8 s) | Cycles **PATCH → STOMP → SCENE** on a patch with scenes enabled. In PATCH, the footswitches change presets. In STOMP, they toggle the assigned effect, Valve or bypass. In SCENE, the left switch selects the previous scene and the right selects the next, wrapping between A and C. The PLAY footer shows the assignments, for example `STOMP   L: VLV   R: BYP`. Saving a patch saves the mode with it, and loading the patch brings that mode back. Patches saved before v100 keep whatever mode the pedal is in. Tap CAB to open PITCH. |
-| Footswitch held + a block button (STOMP) | Assigns that footswitch. MOD, AMP, CAB, DLY and REV directly assign MOD, SYNTH, PITCH, DRIVE / FUZZ and FILTER (v99: DLY and REV were DELAY and REVERB). FX cycles through Valve, all ten blocks, BYPASS and unassigned. Save the preset to keep its assignments. |
+| Footswitch held + a block button (STOMP) | Assigns that footswitch. MOD, AMP, CAB, DLY and REV directly assign MOD, SYNTH, PITCH, DRIVE / FUZZ and FILTER (v99: DLY and REV were DELAY and REVERB). FX cycles through Valve, all ten blocks, BYPASS, momentary Whammy (WHM) and unassigned. Save the preset to keep its assignments. |
 | BYPASS on a footswitch (STOMP) | the dry guitar, every block off (DSP off); the footer turns red (`BYPASSED`). Press again to come back. Leaving STOMP mode ends it. STOMP mode is kept in the flash with the next save |
 | AMP, CAB, DLY, REV, MOD | jump to the block; press again = on/off |
 | FX | Cycles through GATE, BOOST / PREAMP, DYNAMICS, SPECIAL FX and EQ in chain order, then **VALVE INPUT**. Hold for 0.8 s for MIDI and USB audio settings. |
@@ -175,6 +175,8 @@ limiter (transparent up to -2 dBFS) instead of a hard clip.
 
 On the pedal, press **HOME**, **FX**, then **PUSH** from PLAY to open **Scenes** for the highlighted patch.
 In the web editor, enable **Scenes** on the Sound page to copy the current sound to A, B and C.
+To play **momentary Whammy**, enable WHAMMY in PITCH and assign **WHM** to either footswitch in STOMP mode. In the editor, choose **Whammy (momentary)** under **Sound → Footswitches**. Set SHIFT to the interval you want underfoot, such as +12, and use GLIDE to set the speed in both directions. The press slides toward SHIFT, holding sustains that interval, and release glides back to unison. The assigned switch reserves its hold and double-tap actions for playing Whammy in STOMP mode. Saving keeps the SHIFT interval and assignment.
+
 The A/B/C buttons recall scenes in any footswitch mode. Choose **Stomp** under **Footswitches** to keep the pedal
 switches on their stomp assignments while you select scenes in the editor. Choose **Scene** there to use both pedal
 switches for scene navigation.
