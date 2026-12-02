@@ -150,7 +150,7 @@ typedef struct {
     float env, env_k;                                  /* v98: RICHNESS follows the playing level */
 } px_signature;
 /* v76: ACOUSTIC DRIVE (SFX): a drive shaped for a piezo (high-pass, low-pass and a dip before a soft asymmetric clipper, 2x oversampled), blended with the dry guitar */
-typedef struct { px_bq hp, lp, dip, tone; float g, bias, off, blend, wet_n, lvl, lvl_t, kl, dc, kdc, dl[20]; unsigned di; pxp_os os; } px_ad;
+typedef struct { px_bq hp, lp, dip, tone; float g, bias, off, blend, blend_t, blend_step, wet_n, lvl, lvl_t, kl, dc, kdc, dl[20]; unsigned di; pxp_os os; } px_ad;
 /* v101: ACOUSTIC SIM (SFX, engine/px_acsim.h): pickup compensation, conditioning, four bands (attack and acoustic decay), a modal
  * body with its short wooden tail, and the radiation EQ. 18 biquads and a 4-line feedback network, about 4.8 KB. */
 #define PX_AS_NB 4                                    /* bands: < 250 Hz, 250..1200, 1.2k..3.5k, > 3.5k */
@@ -159,19 +159,23 @@ typedef struct { px_bq hp, lp, dip, tone; float g, bias, off, blend, wet_n, lvl,
 #define PX_AS_TN 4                                    /* the body tail's delay lines */
 #define PX_AS_TL 280                                  /* each line's room (samples; the longest, JUMBO's, is 277) */
 typedef struct {
-    px_bq pu[3], hp, lp;                              /* stage 1 (resonance cut, regularised top, low mids), stage 2 (55 Hz, 12 kHz) */
-    px_bq xo[3];                                      /* the band split: high-passes at 3500, 1200, 250 Hz, each on what is left below the last; the four sum back to the input */
-    px_bq md[PX_AS_NM], rs[3];                        /* stage 5: the body's modes (parallel) and the radiation EQ (in series) */
-    float ef[PX_AS_NB], lt[PX_AS_NB], tr[PX_AS_NB], dl[PX_AS_NB], dg[PX_AS_NB];   /* the 8 ms level, its log2 smoothed (the attack's reference), attack amount, the damping so far (log2), its gain */
-    float tmax[PX_AS_NB], dc[PX_AS_NB], mg[PX_AS_NM];
-    float pk[PX_AS_NB], pd[PX_AS_NB], dk[PX_AS_NB];                 /* each band's peak level (log2), falling at an electric note's rate pd: a new note winds the decay back by how far it tops it; dk: the damping allowed per log2 of fall from it */
-    float gb[PX_AS_NB];                               /* each band's gain (attack x decay), refreshed every PX_AS_CR samples */
+    px_bq hp, md[PX_AS_NM], rs[3];                    /* body high-pass, modes and radiation EQ */
+    float tmax[PX_AS_NB], dc[PX_AS_NB], dk[PX_AS_NB], mg[PX_AS_NM];
+    float tg[PX_AS_TN], tmix, pzg;
+    int tlen[PX_AS_TN];
+} px_as_voicing;
+typedef struct {
+    px_bq pu[3], lp, xo[3];                           /* pickup compensation, low-pass, band split */
+    px_as_voicing voice, target;
+    float ef[PX_AS_NB], lt[PX_AS_NB], tr[PX_AS_NB], dl[PX_AS_NB], dg[PX_AS_NB];
+    float pk[PX_AS_NB], pd[PX_AS_NB], gb[PX_AS_NB];
     float kef, klt, ktu, ktd, kdg, pg;
-    int cr;                                           /* the control-rate counter */
-    float body, body_t, lvl, lvl_t, kl;
-    float bl, bl_t, pzg;                              /* BLEND: the piezo side's share (smoothed, target), its level match */
-    float tb[PX_AS_TN][PX_AS_TL], tlp[PX_AS_TN], tg[PX_AS_TN], tk, thp, thk, tmix;   /* the body tail: lines, damping states, feedback gains, damping, input high-pass, level */
-    int tlen[PX_AS_TN], ti[PX_AS_TN];
+    int cr;
+    float body, body_t, lvl, lvl_t, kl, bl, bl_t;
+    float tb[PX_AS_TN][PX_AS_TL], tlp[PX_AS_TN], tk, thp, thk;
+    int ti[PX_AS_TN];
+    int model, model_t, top_t, top_left;
+    float model_gain, model_step;
 } px_as;
 typedef struct { float x[6], y[6]; } px_hb;           /* v38: a half-band filter's all-pass sections (x2 up or down) */
 
@@ -253,7 +257,8 @@ typedef struct px_engine_s {
     float dc_x1, dc_y1, odc_x1, odc_y1, dn;          /* dn: alternating 1e-15 anti-denormal offset */
 
     /* gate */
-    float gate_env, gate_g, gate_thr, gate_rel;
+    float gate_env, gate_g, gate_thr, gate_rel, gate_close, gate_open_step;
+    int gate_open;
     struct {
         float peak, mean, sustain, floor, gain, hf_split, hf_env, hf_floor, hf_gain, output_lp;
         float peak_rel, sustain_rel, learn, fall, attack, release, sensitivity, split_k, hush;
@@ -320,7 +325,7 @@ typedef struct px_engine_s {
     float ham_drive, ham_mk, ham_h, ham_d, ham_hs, ham_ds, ham_ht, ham_dt, ham_buf[512]; int ham_w, ham_on, ham_les; px_bq ham_x;   /* v98 HAMMOND (v99: no key click) */
     float org_bar[5], org_perc_lvl, org_sus, org_fast, org_slow, org_agc, org_gate, org_swell, org_swk, org_perc, org_pk; int org_since, org_arm;   /* ORGAN (org_pk, org_arm: v99 pick detector) */
     /* eq */
-    px_bq eq[5]; int eq_n;
+    px_bq eq[5], eq_target[5]; int eq_n, eq_left, eq_wait;
     float hum_s1[6], hum_s2[6], hum_c[6]; int hum_n, hum_hz, hum_vote;   /* v75 HUM FILTER: the mains detector (six resonators: the 1st..3rd harmonics of 50 and of 60 Hz, half-second windows), the mains it chose, its pending vote */
     /* modulation */
     int16_t mod_buf[2048]; int mod_w;                  /* v98: 16-bit (PX_RG_Q a unit): 4 KB, was 8 */

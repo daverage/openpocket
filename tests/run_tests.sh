@@ -56,6 +56,16 @@ run_summary 1 build/modulation_test
 for runs in 1 0; do
   $CC -O2 -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/swell_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/swell_test
   run_summary 1 build/swell_test
+  $CC -O2 -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/dry_endpoint_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/dry_endpoint_test
+  run_summary 1 build/dry_endpoint_test
+  $CC -O2 -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/bitcrusher_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/bitcrusher_test
+  run_summary 2 build/bitcrusher_test
+  $CC -O2 -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/lofi_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/lofi_test
+  run_summary 1 build/lofi_test
+  $CC -O2 -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/envwah_test.c firmware/px_math.c -lm -o build/envwah_test
+  run_summary 1 build/envwah_test
+  $CC -O2 -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/eq_edit_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/eq_edit_test
+  run_summary 3 build/eq_edit_test
 done
 # Synth2: the SYNTH block's ids (tombstones bypassed, POLY OCT FUZZ running)
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/syn_ids_test.c firmware/px_math.c -lm -o build/syn_ids && build/syn_ids

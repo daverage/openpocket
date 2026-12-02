@@ -150,6 +150,20 @@ static void bq_set(px_bq *b, float b0, float b1, float b2, float a0, float a1, f
     b->b0 = b0 / a0; b->b1 = b1 / a0; b->b2 = b2 / a0; b->a1 = a1 / a0; b->a2 = a2 / a0;
     b->z1 = z1; b->z2 = z2;
 }
+/* Normalized biquad denominators have a convex stability region. Keep
+ * the filter memories while moving their coefficients along this line. */
+static inline void bq_glide(px_bq *b, const px_bq *target, float k)
+{
+    if (k == 1.0f) {
+        bq_set(b, target->b0, target->b1, target->b2, 1.0f, target->a1, target->a2);
+        return;
+    }
+    b->b0 += (target->b0 - b->b0) * k;
+    b->b1 += (target->b1 - b->b1) * k;
+    b->b2 += (target->b2 - b->b2) * k;
+    b->a1 += (target->a1 - b->a1) * k;
+    b->a2 += (target->a2 - b->a2) * k;
+}
 static float clampf_hz(float fs, float f) { if (f > fs * 0.45f) f = fs * 0.45f; if (f < 5.0f) f = 5.0f; return f; }
 static void bq_lowpass(px_bq *b, float fs, float f, float q)
 {
@@ -695,9 +709,9 @@ static const fact_spec FACT[] = {
     {"SILICON FUZZ",  53, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 75, 45, 50, 50, 100)}},
     {"POLY FUZZ",     27, {FB(PX_B_DRIVE, PX_DRV_OCTFUZZ, 60, 50, 60, 50, 100)}},
     /* 09..11 wah */
-    {"ENV WAH",       50, {FB(PX_B_COMP, PX_CMP_SQUASH, 40, 40, 50, 100, 0), FB(PX_B_FILTER, PX_FLT_ENVWAH, 60, 55, 60, 45, 0)}},
+    {"ENV WAH",       53, {FB(PX_B_COMP, PX_CMP_SQUASH, 40, 40, 50, 100, 0), FB(PX_B_FILTER, PX_FLT_ENVWAH, 60, 55, 60, 45, 0)}},
     {"LFO WAH",       49, {FB(PX_B_FILTER, PX_FLT_AUTOWAH, 40, 60, 55, 50, 0)}},
-    {"FUZZ + WAH",    48, {FB(PX_B_FILTER, PX_FLT_ENVWAH, 60, 55, 60, 45, 0), FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 50, 50, 0)}},
+    {"FUZZ + WAH",    50, {FB(PX_B_FILTER, PX_FLT_ENVWAH, 60, 55, 60, 45, 0), FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 50, 50, 0)}},
     /* 12..17 modulation */
     {"CE CHORUS",     50, {FB(PX_B_MOD, PX_MOD_CHORUS, 30, 50, 50, 0, 0)}},
     {"JET FLANGER",   51, {FB(PX_B_MOD, PX_MOD_FLANGER, 30, 60, 50, 45, 55)}},
@@ -758,6 +772,8 @@ static void rc_dyn(px_engine *e)
     float sr = e->sr;
     const uint8_t *q = p->p[PX_B_GATE];
     e->gate_thr = db2lin(-80.0f + f01(q[0]) * 60.0f);
+    e->gate_close = e->gate_thr * 0.89125094f;  /* 1 dB of hysteresis */
+    e->gate_open_step = 1.0f / (0.0005f * sr);
     e->gate_rel = expf(-1.0f / (0.001f * (5.0f + f01(q[1]) * 495.0f) * sr));
 
     const int active = p->type[PX_B_GATE] == PX_GATE_SUPPRESSOR;
@@ -1002,7 +1018,9 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     case PX_BST_SIGNATURE: d[0] = 60; d[1] = 55; d[2] = 25; d[3] = 30; break;  /* BODY, FOCUS, RICHNESS, PUNCH, LEVEL 0 dB */
     }
     if (blk == PX_B_PITCH && type == PX_PIT_POLYSHIFT) d[3] = 100;             /* WINDOW 100 = 1400 samples, the voice as first approved */
+    if (blk == PX_B_SFX && type == PX_SFX_LOFI) d[2] = 25;                    /* keep the pick present at the stock mix */
     if (blk == PX_B_COMP && type == PX_CMP_SWELL) d[2] = 16;                   /* Allow headroom on sustained guitar. */
+    if (blk == PX_B_FILTER && type == PX_FLT_ENVWAH) d[2] = 45;               /* keep the stock sweep grounded on low strings */
     if (blk == PX_B_FILTER && type == PX_FLT_VOXWAH) d[2] = 0;                 /* LEVEL 0 = the guitar's loudness */
     if (blk == PX_B_DRIVE && type == PX_DRV_FUZZFACE) { d[0] = 65; d[4] = 0; } /* FUZZ, VOLUME 50, P90, BIAS 50, germanium */
     if (blk == PX_B_DRIVE && type == PX_DRV_ACOUSTIC) d[0] = 60;               /* DRIVE: breaking up */
@@ -1071,10 +1089,14 @@ static void ad_set(px_ad *d, float sr, const uint8_t *q)
     bq_lp1(&d->tone, sr, 2500.0f * powf(4.0f, tn));                            /* TONE after the clipper: 2.5 .. 10 kHz */
     d->g = 1.0f + 60.0f * dr * dr; d->bias = 0.2f; d->off = px_tanh(d->bias);
     d->wet_n = 1.3f / (1.0f + 0.6f * (d->g - 1.0f));
-    d->blend = f01(q[1]);
+    d->blend_t = f01(q[1]);
+    d->blend_step = 1.0f / (0.010f * sr);
     d->kdc = onepole_k(sr, 0.0057f); d->kl = onepole_k(sr, 0.01f);
     d->lvl_t = db2lin((f01(q[4]) - 0.5f) * 24.0f);
-    if (d->lvl == 0.0f) d->lvl = d->lvl_t;
+    if (d->lvl == 0.0f) {
+        d->lvl = d->lvl_t;
+        d->blend = d->blend_t;
+    }
 }
 static inline float ad_clip(const px_ad *d, float u) { return px_tanh(d->g * u + d->bias) - d->off; }   /* a soft clipper, a little asymmetric (even harmonics) */
 static inline float ad_tick(px_ad *d, float x)
@@ -1093,6 +1115,9 @@ static inline float ad_tick(px_ad *d, float x)
     d->dc += (w - d->dc) * d->kdc; w -= d->dc;
     w = bq_run(&d->tone, w);
     d->lvl += (d->lvl_t - d->lvl) * d->kl;
+    const float delta = d->blend_t - d->blend;
+    d->blend = delta > d->blend_step ? d->blend + d->blend_step
+             : delta < -d->blend_step ? d->blend - d->blend_step : d->blend_t;
     return (dry + (w - dry) * d->blend) * d->lvl;
 }
 #include "px_acsim.h"                                   /* v101 SFX ACOUSTIC SIM */
@@ -1341,7 +1366,10 @@ static void rc_sfx(px_engine *e)
     const int t = e->cur.type[PX_B_SFX] % PX_SFX_COUNT;
     if (t == PX_SFX_CRUSH) {
         int bits = 16 - (int)(f01(q[0]) * 14.0f + 0.5f);
-        e->crush_q = powf(2.0f, (float)(bits - 1));
+        /* The lowest settings need a guitar-scale step. Join the original
+         * quantizer at seven bits and retain a zero band for decaying notes. */
+        const float exponent = bits < 7 ? 5.0f + 0.2f * (float)(bits - 2) : (float)(bits - 1);
+        e->crush_q = powf(2.0f, exponent);
         e->crush_k = 1 + (int)(f01(q[1]) * 39.0f + 0.5f);
         e->sfx.mix = f01(q[2]);
     } else if (t == PX_SFX_ACSIM) as_set(&e->as, e->sr, q);
@@ -1421,7 +1449,8 @@ static void hum_detect(px_engine *e, const float *x, int n)
     /* The input stage crossfades to the newly selected bank. */
 }
 
-static void rc_eq(px_engine *e)
+#define PX_EQ_GLIDE_STRIDE 4
+static int eq_setup(const px_engine *e, px_bq *filters)
 {
     const px_preset_t *p = &e->cur;
     float sr = e->sr;
@@ -1429,26 +1458,46 @@ static void rc_eq(px_engine *e)
     int t = p->type[PX_B_EQ] % PX_EQ_COUNT;
 #define EQDB(k) ((f01(q[k]) - 0.5f) * 24.0f)
     if (t == PX_EQ_5BAND) {
-        bq_lowshelf(&e->eq[0], sr, 100.0f, EQDB(0));
-        bq_peak(&e->eq[1], sr, 400.0f, 1.0f, EQDB(1));
-        bq_peak(&e->eq[2], sr, 1000.0f, 1.0f, EQDB(2));
-        bq_peak(&e->eq[3], sr, 2500.0f, 1.0f, EQDB(3));
-        bq_highshelf(&e->eq[4], sr, 6000.0f, EQDB(4));
-        e->eq_n = 5;
+        bq_lowshelf(&filters[0], sr, 100.0f, EQDB(0));
+        bq_peak(&filters[1], sr, 400.0f, 1.0f, EQDB(1));
+        bq_peak(&filters[2], sr, 1000.0f, 1.0f, EQDB(2));
+        bq_peak(&filters[3], sr, 2500.0f, 1.0f, EQDB(3));
+        bq_highshelf(&filters[4], sr, 6000.0f, EQDB(4));
+        return 5;
     } else if (t == PX_EQ_GEQ) {                       /* the 5-band graphic of the Californian lead amps */
-        bq_peak(&e->eq[0], sr, 80.0f, 1.4f, EQDB(0));
-        bq_peak(&e->eq[1], sr, 240.0f, 1.4f, EQDB(1));
-        bq_peak(&e->eq[2], sr, 750.0f, 1.4f, EQDB(2));
-        bq_peak(&e->eq[3], sr, 2200.0f, 1.4f, EQDB(3));
-        bq_peak(&e->eq[4], sr, 6600.0f, 1.4f, EQDB(4));
-        e->eq_n = 5;
+        bq_peak(&filters[0], sr, 80.0f, 1.4f, EQDB(0));
+        bq_peak(&filters[1], sr, 240.0f, 1.4f, EQDB(1));
+        bq_peak(&filters[2], sr, 750.0f, 1.4f, EQDB(2));
+        bq_peak(&filters[3], sr, 2200.0f, 1.4f, EQDB(3));
+        bq_peak(&filters[4], sr, 6600.0f, 1.4f, EQDB(4));
+        return 5;
     } else {
-        bq_lowshelf(&e->eq[0], sr, 100.0f, EQDB(0));
-        bq_peak(&e->eq[1], sr, 150.0f * powf(33.0f, f01(q[1])), 0.4f + f01(q[3]) * 5.6f, EQDB(2));
-        bq_highshelf(&e->eq[2], sr, 5000.0f, EQDB(4));
-        e->eq_n = 3;
+        bq_lowshelf(&filters[0], sr, 100.0f, EQDB(0));
+        bq_peak(&filters[1], sr, 150.0f * powf(33.0f, f01(q[1])), 0.4f + f01(q[3]) * 5.6f, EQDB(2));
+        bq_highshelf(&filters[2], sr, 5000.0f, EQDB(4));
+        return 3;
     }
 #undef EQDB
+}
+
+static void rc_eq(px_engine *e)
+{
+    e->eq_n = eq_setup(e, e->eq);
+    e->eq_left = e->eq_wait = 0;
+}
+
+static void eq_edit(px_engine *e)
+{
+    eq_setup(e, e->eq_target);
+    e->eq_left = (int)(0.012f * e->sr / PX_EQ_GLIDE_STRIDE + 0.5f);
+    e->eq_wait = 0;
+}
+
+static inline void eq_advance(px_engine *e)
+{
+    const float k = 1.0f / (float)e->eq_left--;
+    for (int i = 0; i < e->eq_n; i++) bq_glide(&e->eq[i], &e->eq_target[i], k);
+    e->eq_wait = PX_EQ_GLIDE_STRIDE;
 }
 
 static void rc_mod(px_engine *e)
@@ -1853,7 +1902,7 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
         case PX_B_PITCH: rc_pitch(e); break;
         case PX_B_SFX: rc_sfx(e); break;
         case PX_B_BST: bst_edit(e); break;
-        case PX_B_EQ: rc_eq(e); break;
+        case PX_B_EQ: if (e->run.on[b]) eq_edit(e); else rc_eq(e); break;
         case PX_B_MOD: rc_mod(e); break;
         case PX_B_DRIVE: if (!ff_enabled) rc_drv(e); break;
         case PX_B_FILTER: rc_flt(e); break;
@@ -2178,6 +2227,20 @@ static void hum_input(px_engine *e, float *x, int n)
  * locals; a block with several voices runs them one after the other over the run (a pass each), which leaves few
  * enough values alive for the registers. The operations on each sample, and their order, are the per-sample code's:
  * the output is the same, bit for bit (the engine's golden output). */
+static inline float noise_gate_gain(float x, float *env, float gain, int *open,
+                                    float threshold, float close, float step, float release)
+{
+    const float a = px_abs(x);
+    *env = a > *env ? a : a + (*env - a) * 0.9995f;
+    *open = *env > (*open ? close : threshold);
+    if (*open) {
+        const float next = gain + step;
+        return next < 1.0f ? next : 1.0f;
+    }
+    gain *= release;
+    return gain < 1e-6f ? 0.0f : gain;
+}
+
 static inline float swell_gain(float sw, int *closing, int attack, float rise)
 {
     /* Finish the fade even if the detector clears early. The delayed pick
@@ -2313,22 +2376,20 @@ static __attribute__((noinline)) void gate_run(px_engine *e, int on, float *xb, 
 {
     float env = e->gate_env, g = e->gate_g;
     const float thr = e->gate_thr, rel = e->gate_rel;
+    const float close = e->gate_close, step = e->gate_open_step;
+    int open = e->gate_open;
     if (on && e->suppressor.active)                   /* v98: the mode chosen once for the block */
         for (int k = 0; k < n; k++) xb[k] = (suppressor_sample(e, xb[k], sg[k], hf[k]) + ((k & 1) ? 1e-15f : -1e-15f)) * strim;
     else if (on)
         for (int k = 0; k < n; k++) {
             float x = xb[k];
-            const float a = px_abs(x);
-            env = (a > env) ? a : a + (env - a) * 0.9995f;
-            const float tg = (env > thr) ? 1.0f : 0.0f;
-            g = (tg > g) ? tg : tg + (g - tg) * rel;
-            if (g < 1e-6f) g = 0.0f;                   /* closed: exact zero, never a denormal */
+            g = noise_gate_gain(x, &env, g, &open, thr, close, step, rel);
             x *= g;
             x += (k & 1) ? 1e-15f : -1e-15f;
             xb[k] = x * strim;
         }
     else for (int k = 0; k < n; k++) xb[k] = (xb[k] + ((k & 1) ? 1e-15f : -1e-15f)) * strim;
-    e->gate_env = env; e->gate_g = g;
+    e->gate_env = env; e->gate_g = g; e->gate_open = open;
     if (n > 0) e->dn = ((n - 1) & 1) ? 1e-15f : -1e-15f;
 }
 static __attribute__((noinline)) void comp_run(px_engine *e, int swell, float *xb, int n, float strim)
@@ -2370,6 +2431,14 @@ static __attribute__((noinline)) void comp_run(px_engine *e, int swell, float *x
 }
 #endif
 
+static inline float env_wah_center(const px_fxs *s)
+{
+    /* More travel on quiet picks, with a gradual approach to the
+     * upper limit for hotter pickups. */
+    const float drive = s->env * s->c;
+    return 250.0f + s->d * (drive / (1.0f + drive));
+}
+
 /* one sample of the SPECIAL FX family's sound t (an SFX type id) on state s (v99: SPECIAL FX, FILTER's wahs, SYNTH's SQUARE SYNTH; not BITCRUSHER) */
 PX_AINL static inline float fx_tick(px_fxs *s, float sr, int ty, float x)
 {
@@ -2379,8 +2448,7 @@ PX_AINL static inline float fx_tick(px_fxs *s, float sr, int ty, float x)
         if (ty == PX_SFX_AUTOWAH) {
             float a = px_abs(x);
             s->env += (a - s->env) * (a > s->env ? s->a : s->b);
-            t = s->env * s->c; if (t > 1.0f) t = 1.0f;
-            t = 250.0f + t * t * s->d;
+            t = env_wah_center(s);
         } else {
             s->ph = wrap1(s->ph + s->inc);
             t = s->d + s->c * 0.5f * lfo_sin(s->ph);
@@ -2405,11 +2473,14 @@ PX_AINL static inline float fx_tick(px_fxs *s, float sr, int ty, float x)
         float tg = ((s->pat >> (15 - step)) & 1) ? 1.0f : 1.0f - s->c;
         s->g += (tg - s->g) * s->a;
         if (s->g < 1e-6f) s->g = 0.0f;
-        x *= s->g;
+        /* Bound the residual attenuation as live DEPTH approaches zero. */
+        const float floor = 1.0f - 2.0f * s->c;
+        x *= s->g > floor ? s->g : floor;
     } break;
     case PX_SFX_LOFI: {
         float y = bq_run(&s->f2, bq_run(&s->f1, x));
-        y = px_tanh(y * s->c) * (1.5f / (1.0f + s->c * 0.2f));
+        /* Tame the wet branch without changing the drive into the clipper. */
+        y = px_tanh(y * s->c) * (0.65f / (1.0f + s->c * 0.2f));
         x = x + (y - x) * s->mix;
     } break;
     default: {                                 /* square synth */
@@ -2464,6 +2535,22 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
             (mod_t == PX_MOD_CHORUS || mod_t == PX_MOD_DIMENSION ||
              mod_t == PX_MOD_FLANGER || mod_t == PX_MOD_UNIVIBE))
             tr[ns] = 1.0f + 2.0f * e->mod_mix * (tr[ns] - 1.0f);
+        /* Parallel compressors reach their calibrated trim at the stock MIX 50. */
+        if (b == PX_B_COMP && (cmp_t == PX_CMP_STUDIO || cmp_t == PX_CMP_OPTO) && e->cmp_mix < 0.5f)
+            tr[ns] = 1.0f + 2.0f * e->cmp_mix * (tr[ns] - 1.0f);
+        if (b == PX_B_PITCH && pit_t == PX_PIT_WHAMMY && e->ps_lvl[0] < 0.5f)
+            tr[ns] = 1.0f + 2.0f * e->ps_lvl[0] * (tr[ns] - 1.0f);
+        if (b == PX_B_PITCH && pit_t == PX_PIT_HARMONY && e->ps_lvl[0] < 0.55f)
+            tr[ns] = 1.0f + (e->ps_lvl[0] / 0.55f) * (tr[ns] - 1.0f);
+        if (b == PX_B_PITCH && pit_t == PX_PIT_DETUNE && e->ps_lvl[0] < 0.30f)
+            tr[ns] = 1.0f + (e->ps_lvl[0] / 0.30f) * (tr[ns] - 1.0f);
+        if (b == PX_B_SFX) {
+            const float wet = sfx_t == PX_SFX_SLICER ? e->sfx.c
+                : (sfx_t == PX_SFX_RING || sfx_t == PX_SFX_CRUSH) ? e->sfx.mix : 1.0f;
+            if (wet < 0.5f) tr[ns] = 1.0f + 2.0f * wet * (tr[ns] - 1.0f);
+        }
+        if (b == PX_B_SYN && syn_t == PX_SYN_SQUARE && e->sqs.mix < 0.5f)
+            tr[ns] = 1.0f + 2.0f * e->sqs.mix * (tr[ns] - 1.0f);
         st[ns++] = (uint8_t)b;
     }
     const float pg = e->patch_g;
@@ -2515,7 +2602,15 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         if (sblk == PX_B_GATE) { gate_run(e, p->on[PX_B_GATE], xb, n, strim, sg, hf); goto faded; }
         if (sblk == PX_B_COMP && p->on[PX_B_COMP]) { comp_run(e, cmp_t == PX_CMP_SWELL, xb, n, strim); goto faded; }
         if (sblk == PX_B_EQ && p->on[PX_B_EQ]) {       /* its filters one after the other over the block, as the cabinet's */
-            bq_chain(e->eq, e->eq_n, xb, n);
+            int at = 0;
+            while (at < n && e->eq_left > 0) {
+                if (!e->eq_wait) eq_advance(e);
+                const int count = e->eq_wait < n - at ? e->eq_wait : n - at;
+                bq_chain(e->eq, e->eq_n, xb + at, count);
+                at += count;
+                e->eq_wait -= count;
+            }
+            if (at < n) bq_chain(e->eq, e->eq_n, xb + at, n - at);
             for (int k = 0; k < n; k++) xb[k] *= strim;
             goto faded;
         }
@@ -2529,11 +2624,8 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
             /* ---- gate ---- */
             if (p->on[PX_B_GATE] && e->suppressor.active) x = suppressor_sample(e, x, sg[k], hf[k]);
             else if (p->on[PX_B_GATE]) {
-                float a = px_abs(x);
-                e->gate_env = (a > e->gate_env) ? a : a + (e->gate_env - a) * 0.9995f;
-                float tg = (e->gate_env > e->gate_thr) ? 1.0f : 0.0f;
-                e->gate_g = (tg > e->gate_g) ? tg : tg + (e->gate_g - tg) * e->gate_rel;
-                if (e->gate_g < 1e-6f) e->gate_g = 0.0f;   /* closed: exact zero, never a denormal */
+                e->gate_g = noise_gate_gain(x, &e->gate_env, e->gate_g, &e->gate_open,
+                    e->gate_thr, e->gate_close, e->gate_open_step, e->gate_rel);
                 x *= e->gate_g;
             }
             x += e->dn;
@@ -2641,7 +2733,13 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         break;
         case PX_B_EQ:
             /* ---- eq ---- */
-            if (p->on[PX_B_EQ]) for (int c = 0; c < e->eq_n; c++) x = bq_run(&e->eq[c], x);
+            if (p->on[PX_B_EQ]) {
+                if (e->eq_left > 0) {
+                    if (!e->eq_wait) eq_advance(e);
+                    e->eq_wait--;
+                }
+                for (int c = 0; c < e->eq_n; c++) x = bq_run(&e->eq[c], x);
+            }
         break;
         case PX_B_MOD:
             /* ---- modulation ---- */

@@ -39,6 +39,38 @@ static double amplitude(const float *samples, double hz)
     return 4.0 * hypot(re, im) / N;
 }
 
+static int dry_mix(px_preset_t *p, int type)
+{
+    p->type[PX_B_PITCH] = type;
+    uint8_t *q = p->p[PX_B_PITCH];
+    for (int shift = 25; shift <= 75; shift += 50) {
+        q[0] = shift;
+        q[1] = 0;
+        px_engine_init(&engine, RATE);
+        px_engine_set(&engine, p);
+        render(output);
+        if (delta(output, dry, 0) != 0.0f) {
+            fprintf(stderr, "%s interval setting %d at MIX 0 differs from bypass\n", px_type_name(PX_B_PITCH, type), shift);
+            return 1;
+        }
+
+        q[1] = 50;
+        px_engine_knobs(&engine, p);
+        render(output);
+        q[1] = 0;
+        px_engine_knobs(&engine, p);
+        render(output);
+        if (first_steps(output) > 0.04f || delta(output, dry, N - 1024) > 2e-6f) {
+            fprintf(stderr, "%s interval setting %d does not return smoothly to dry at MIX 0\n", px_type_name(PX_B_PITCH, type), shift);
+            return 1;
+        }
+    }
+
+    printf("%s MIX 0 matches bypass at nonzero intervals and after a live edit\n",
+           px_type_name(PX_B_PITCH, type));
+    return 0;
+}
+
 int main(void)
 {
     const double hz = 41.0 * RATE / N; /* Low E, periodic across render calls. */
@@ -105,5 +137,7 @@ int main(void)
     }
 
     puts("Whammy unison is dry and live glides settle in both directions");
-    return 0;
+    const int whammy = dry_mix(&p, PX_PIT_WHAMMY);
+    const int harmony = dry_mix(&p, PX_PIT_HARMONY);
+    return whammy || harmony;
 }

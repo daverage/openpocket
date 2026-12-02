@@ -12,7 +12,47 @@ static void patch(px_preset_t *p) {
     p->p[PX_B_GATE][0] = 40; p->p[PX_B_GATE][1] = 20;
     p->p[PX_B_GATE][2] = p->p[PX_B_GATE][3] = 0;
 }
+static void plain_gate(void)
+{
+    px_preset_t p;
+    patch(&p);
+    p.type[PX_B_GATE] = PX_GATE_NORMAL;
+    p.valve_on = 0;
+    p.p[PX_B_GATE][1] = 0;
+    const float rate = 44100.0f;
+    px_engine_init(&e, rate);
+    px_engine_set(&e, &p);
+    const float threshold = e.gate_thr;
+    float in = threshold * 0.95f, out;
+    px_engine_process(&e, &in, &out, 1);
+    CHECK(!e.gate_open && e.gate_g == 0, "gate opens only above THRESH");
+    in = threshold * 1.1f;
+    px_engine_process(&e, &in, &out, 1);
+    CHECK(e.gate_open && e.gate_g > 0.0f && e.gate_g < 0.05f, "gate opens immediately with a bounded first gain step");
+    for (int i = 1; i < 23; ++i) { in = -in; px_engine_process(&e, &in, &out, 1); }
+    CHECK(e.gate_g == 1.0f, "gate reaches unity within 0.5 ms");
+    in = threshold * 0.95f;
+    for (int i = 0; i < 10000; ++i) { in = -in; px_engine_process(&e, &in, &out, 1); }
+    CHECK(e.gate_open && e.gate_g == 1.0f, "gate sustains between opening and closing thresholds");
+    in = 0;
+    for (int i = 0; i < 800 && e.gate_open; ++i) px_engine_process(&e, &in, &out, 1);
+    CHECK(!e.gate_open && fabsf(e.gate_g - e.gate_rel) < 1e-6f, "gate closes with the selected release");
+    for (int i = 0; i < 4000; ++i) px_engine_process(&e, &in, &out, 1);
+    CHECK(e.gate_g == 0.0f, "gate reaches exact silence on a stop");
+
+    float peak_step = 0, previous = 0;
+    for (int i = 0; i < 4410; ++i) {
+        const float amp = threshold * (0.5f + (float)i / 4410.0f);
+        in = amp * sinf(6.2831853f * 123.0f * i / rate);
+        px_engine_process(&e, &in, &out, 1);
+        peak_step = fmaxf(peak_step, fabsf(out - previous));
+        previous = out;
+    }
+    printf("Noise Gate quiet reopening step: %.1f dBFS\n", 20.0f * log10f(peak_step));
+    CHECK(e.gate_open && peak_step < threshold * 0.1f, "quiet notes cross the threshold without an abrupt gain step");
+}
 int main(void) {
+    plain_gate();
     px_preset_t p, q; patch(&p);
     CHECK(px_nparams(PX_B_GATE, PX_GATE_NORMAL) == 2, "plain gate has two controls");
     CHECK(px_nparams(PX_B_GATE, PX_GATE_SUPPRESSOR) == 4, "suppressor has four controls");

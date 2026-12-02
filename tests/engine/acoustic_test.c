@@ -110,6 +110,36 @@ int main(void)
         for (int i = 0; i < N; i++) x[i] = 0.1f * sinf(6.2831853f * 330.0f * (float)i / FS); render(&q, x, y, N);
         float mx = 0; int fin = 1; for (int i = 0; i < N; i++) { if (!isfinite(y[i])) fin = 0; if (fabsf(y[i]) > mx) mx = fabsf(y[i]); }
         CHECK(fin && mx > 0.01f && mx < 2.0f, "preamp and drive stacked: finite, peak %.2f", mx); }
+    {
+        /* Exercise the live knob path, including a reversal before settling. */
+        static px_engine e;
+        const int edit = 4096;
+        drv(&p, 60, 0, 50, 50, 50);
+        px_engine_init(&e, FS);
+        px_engine_set(&e, &p);
+        for (int i = 0; i < 8192; ++i)
+            x[i] = 0.075f * sinf(6.2831853f * 196.0f * i / FS + 0.7f);
+        for (int i = 0; i < edit; i += 64) px_engine_process(&e, x + i, y + i, 64);
+        p.p[PX_B_DRIVE][1] = 100;
+        px_engine_knobs(&e, &p);
+        CHECK(e.ad.blend == 0.0f, "BLEND edit keeps the current value until processing");
+        px_engine_process(&e, x + edit, y + edit, 64);
+        const float halfway = e.ad.blend;
+        CHECK(halfway > 0.0f && halfway < 0.2f, "BLEND starts a sample ramp: %.4f", halfway);
+        p.p[PX_B_DRIVE][1] = 0;
+        px_engine_knobs(&e, &p);
+        CHECK(e.ad.blend == halfway, "BLEND reversal starts at the in-flight value");
+        for (int i = edit + 64; i < edit + 1024; i += 64) px_engine_process(&e, x + i, y + i, 64);
+        CHECK(e.ad.blend == 0.0f, "BLEND reversal settles exactly at dry");
+        p.p[PX_B_DRIVE][1] = 100;
+        px_engine_knobs(&e, &p);
+        for (int i = edit + 1024; i < 8192; i += 64) px_engine_process(&e, x + i, y + i, 64);
+        CHECK(e.ad.blend == 1.0f, "BLEND full sweep settles exactly at wet");
+        float step = 0.0f;
+        for (int i = edit; i < 8192; ++i) step = fmaxf(step, fabsf(y[i] - y[i - 1]));
+        CHECK(step < 0.01f, "BLEND automation edge: %.5f", step);
+        printf("Acoustic Drive live BLEND maximum sample step: %.5f\n", step);
+    }
     printf(bad ? "acoustic_test: %d FAILED\n" : "acoustic_test: ok\n", bad);
     return bad != 0;
 }

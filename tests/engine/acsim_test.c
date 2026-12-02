@@ -190,6 +190,39 @@ int main(void)
         printf("model change: largest step %.4f against %.4f before\n", jmp, ref);
         CHECK(jmp < ref * 3.0f + 0.02f, "no click on a model change: step %.3f against %.3f", jmp, ref);
     }
+    {
+        static px_engine e;
+        float in[64], out[64];
+        sim(&p, 100, 0, 50, 0, 50);
+        px_engine_init(&e, FS);
+        px_engine_set(&e, &p);
+        for (int block = 0; block < 90; ++block) {
+            for (int k = 0; k < 64; ++k)
+                in[k] = 0.075f * sinf(6.2831853f * 196.0f * (block * 64 + k) / FS);
+            if (block == 64 || block == 66 || block == 68) {
+                p.p[PX_B_SFX][1] = block == 64 ? 100 : block == 66 ? 0 : 50;
+                px_engine_knobs(&e, &p);
+                CHECK(e.as.model == 0, "MODEL edits do not switch a running tail immediately");
+            }
+            px_engine_process(&e, in, out, 64);
+            if (block <= 67) CHECK(e.as.model == 0, "MODEL reversal cancels the pending switch");
+        }
+        CHECK(e.as.model == 1 && e.as.model_gain == 1.0f, "MODEL reaches the latest target and returns to full wet");
+        const float shelf = e.as.voice.rs[2].b0;
+        p.p[PX_B_SFX][3] = 100;
+        px_engine_knobs(&e, &p);
+        CHECK(e.as.voice.rs[2].b0 == shelf, "TOP edit leaves the current filter coefficient in place");
+        px_engine_process(&e, in, out, 64);
+        const float mid = e.as.voice.rs[2].b0;
+        CHECK(mid != shelf && mid != e.as.target.rs[2].b0, "TOP glides through intermediate coefficients");
+        p.p[PX_B_SFX][3] = 25;
+        px_engine_knobs(&e, &p);
+        CHECK(e.as.voice.rs[2].b0 == mid, "TOP reversal starts from the current coefficient");
+        for (int block = 0; block < 16; ++block) px_engine_process(&e, in, out, 64);
+        CHECK(e.as.top_left == 0 && e.as.voice.rs[2].b0 == e.as.target.rs[2].b0
+              && e.as.voice.tmax[2] == e.as.target.tmax[2],
+              "TOP settles exactly at the latest filter and attack settings");
+    }
     printf(bad ? "acsim_test: %d FAILED\n" : "acsim_test: ok\n", bad);
     return bad != 0;
 }
