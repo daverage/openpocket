@@ -927,6 +927,19 @@ static void app_main(void)
     fm1_p33_write(FM1_P3_ANA_CON8, 0x96u);
 #endif
 #endif
+#ifdef OP_DCDC_ONLY   /* research (docs/research/io-latency): the regulator mode and nothing else. The 1.3 V supply moves from its linear regulator onto the DC-DC, in the SDK's
+                       * order (regulator on, 1 ms, DC-DC on, 1 ms, regulator off, 1 ms) and with the stock tuning bytes (ANA_CON7/8); VDC14 and SYSVDD stay at the boot loader's
+                       * levels (3 and 11: no fm1_vdc14_raise, no fm1_sysvdd_raise), and VDDIO, WLDO12, ANA_CON1/2/5/KEEP are not touched (fm1_power_stock does those: not used).
+                       * The always-on P33 keeps this across a reset: a later image that does not switch back still runs on the DC-DC until power is removed. */
+    if (!(fm1_p33_read(FM1_P3_ANA_CON0) & 0x08u)) {
+        fm1_p33_or(FM1_P3_ANA_CON0, 0x04u);  fm1_delay_us(1000);
+        fm1_p33_or(FM1_P3_ANA_CON0, 0x08u);  fm1_delay_us(1000);
+        fm1_p33_and(FM1_P3_ANA_CON0, (uint8_t)~0x04u);  fm1_delay_us(1000);
+    }
+    fm1_p33_write(FM1_P3_ANA_CON7, 0xA5u);
+    fm1_p33_write(FM1_P3_ANA_CON8, 0x96u);
+    op_pwr.dcdc = (uint8_t)((fm1_p33_read(FM1_P3_ANA_CON0) >> 2) & 3u);   /* bit 0 regulator on, bit 1 DC-DC on, read back */
+#endif
     op_clock_status = fm1_clock_set_mult(OP_CPU_MULT);
 #endif
 #ifdef OP_REGDUMP
