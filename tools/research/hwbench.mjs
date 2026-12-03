@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Reads a -DOP_HWBENCH image (firmware/hwbench.c) over USB MIDI: PING's extras carry hwb_w[] 12 words a page (21 pages, the page advances per PING).
+// Reads a -DOP_HWBENCH image (firmware/hwbench.c) over USB MIDI: PING's extras carry hwb_w[] 12 words a page (27 pages, the page advances per PING).
 //   node tools/research/hwbench.mjs [--out FILE.json]
 // READ ONLY. Prints cycles per unit (the harness's own call cost removed), the speed-up of each variant over its reference, mismatches, and the
 // random/edge equivalence of madd.f, msub.f, fmin, fmax. The case table below mirrors the enum in firmware/hwbench.c: keep them in step.
@@ -7,7 +7,8 @@ import { writeFileSync } from "node:fs";
 import { Editor, C } from "../../docs/pxedit.js";
 import { parsePing } from "../dsp.mjs";
 import { nodeMidiAccess } from "../midi-node.mjs";
-const REPS = 24, BASE = 44, PAGES = 21, HDR = 8, MAXC = 60;
+const MHZ = Number(process.argv[process.argv.indexOf("--mhz") + 1]) || 372, TK = MHZ / 24;   // core cycles per timer tick (TIMER4 24 MHz)
+const REPS = 24, BASE = 44, PAGES = 27, HDR = 8, MAXC = 60;
 // [name, units per call, unit, reference case name or null]
 const T = [
   ["chain_c", 256, "madd-step", null], ["chain_madd", 256, "madd-step", "chain_c"], ["acc_c", 256, "mac", null], ["acc_madd", 256, "mac", "acc_c"],
@@ -38,16 +39,16 @@ for (let tries = 0; tries < PAGES * 6 && seen.size < PAGES; tries++) {
 ed.close();
 if (seen.size < PAGES) { console.error(`only ${seen.size} of ${PAGES} pages read`); process.exit(3); }
 const f32 = (u) => { const b = new DataView(new ArrayBuffer(4)); b.setUint32(0, u); return b.getFloat32(0); };
-console.log(`magic ${w[0].toString(16)} (expect 48574231)  counter moves ${w[1]}  empty-call ${w[2]} cycles  cases ${w[3]} (table ${T.length})`);
-console.log(`phase B (interrupts live): ${w[4]} runs, ${w[5]} output mismatches, fir_rep cycles min ${w[6]} max ${w[7]}`);
+console.log(`magic ${w[0].toString(16)} (expect 48574231)  counter moves ${w[1]}  empty-call ${w[2]} ticks  cases ${w[3]} (table ${T.length})`);
+console.log(`phase B (interrupts live): ${w[4]} runs, ${w[5]} output mismatches, fir_rep ticks min ${w[6]} max ${w[7]} (${(w[6]*TK).toFixed(0)}..${(w[7]*TK).toFixed(0)} cycles)`);
 if (w[3] !== T.length) console.error("WARNING: the case count differs from this table: names are wrong");
-const base = w[2], res = {};
-const cyc = (i) => w[HDR + 4 * i], per = (i) => ((cyc(i) - REPS * base) / REPS) / T[i][1];
-T.forEach((t, i) => { res[t[0]] = { cyclesPerCall: cyc(i) / REPS - base, perUnit: per(i), mism: w[HDR + 4 * i + 1], maxdiff: f32(w[HDR + 4 * i + 2]), chk: w[HDR + 4 * i + 3] }; });
-console.log("\ncase".padEnd(16) + "cyc/unit".padStart(9) + "  unit".padEnd(18) + "vs ref".padStart(8) + "  mism  maxdiff");
+const base = w[2], res = {};   // all figures are TIMER4 ticks; x TK = core cycles at --mhz
+const cyc = (i) => w[HDR + 4 * i], cmaxT = (i) => w[HDR + 4 * MAXC + i], per = (i) => ((cyc(i) - REPS * base) / REPS) / T[i][1] * TK;
+T.forEach((t, i) => { res[t[0]] = { cyclesPerCall: (cyc(i) / REPS - base) * TK, ticks: cyc(i), slowTicks: cmaxT(i), spreadPct: 100 * (cmaxT(i) - cyc(i)) / cyc(i), perUnit: per(i), mism: w[HDR + 4 * i + 1], maxdiff: f32(w[HDR + 4 * i + 2]), chk: w[HDR + 4 * i + 3] }; });
+console.log("\ncase".padEnd(16) + "cyc/unit".padStart(9) + "  unit".padEnd(18) + "vs ref".padStart(8) + "  mism  maxdiff   spread% (7 trials)");
 T.forEach((t, i) => {
   const ri = t[3] ? T.findIndex((x) => x[0] === t[3]) : -1, r = res[t[0]];
-  console.log(t[0].padEnd(16) + per(i).toFixed(2).padStart(9) + ("  " + t[2]).padEnd(18) + (ri >= 0 ? (per(ri) / per(i)).toFixed(2) + "x" : "").padStart(8) + (ri >= 0 ? `  ${String(r.mism).padStart(4)}  ${r.maxdiff.toExponential(2)}` : ""));
+  console.log(t[0].padEnd(16) + per(i).toFixed(2).padStart(9) + ("  " + t[2]).padEnd(18) + (ri >= 0 ? (per(ri) / per(i)).toFixed(2) + "x" : "").padStart(8) + (ri >= 0 ? `  ${String(r.mism).padStart(4)}  ${r.maxdiff.toExponential(2)}` : "") + `   ${res[t[0]].spreadPct.toFixed(2)}`.padStart(ri >= 0 ? 0 : 38));
 });
 const s = (n) => HDR + 4 * (MAXC - n);
 console.log(`\nmadd.f vs mul+add (edge, ${w[s(3) + 3]} triples): ${w[s(3)]} value mismatches, ${w[s(3) + 2]} NaN-payload differences; msub.f: ${w[s(3) + 1]}`);

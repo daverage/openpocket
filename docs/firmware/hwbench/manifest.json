@@ -6,14 +6,14 @@
       "product": "PocketX_1006",
       "file": "PocketX_1006.fwsc",
       "size": 675971,
-      "sha256": "62a20f5f1f4ce7f6ce41cd7b8e0722d4c35fc8807e23965d8cba070b832c4e05"
+      "sha256": "6ad171e2c0547b163af691cbd3e88e62ae6eddc0ac017cbcf8bef985c10ede5f"
     },
     {
       "model": "BlackBox",
       "product": "BlackBox_1006",
       "file": "BlackBox_1006.fwsc",
       "size": 675971,
-      "sha256": "e2655b01c3f50dbced5559bcf82e971252edc65fe2f59a42af5a360582633fe3"
+      "sha256": "0a2527c7f4c6cc91f16b7a2db40008577beb753ac573f02343ad9d12813add92"
     }
   ]
 }

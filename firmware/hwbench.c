@@ -20,15 +20,16 @@
 #include "px_hwops.h"
 
 #define RAMF __attribute__((section(".ram_text.hwb"), noinline))
-#define CKCNT (*(volatile uint32_t *)0x1EEE218u)
+#define CKCNT (*(volatile uint32_t *)0x10804u)   /* TIMER4, 24 MHz: the clock this firmware trusts. The core cycle counter (0x1EEE218) read as not moving on this chip (first run, 2026-12-03) */
 #define N 128
 #define REPS 24u
 
 /* ---- results ---------------------------------------------------------------------------------------------------- */
 #define HWB_HDR 8
 #define HWB_MAXCASES 60
-#define HWB_NW (HWB_HDR + 4 * HWB_MAXCASES)    /* 248; the reader pages it 12 words at a time (21 pages) */
-uint32_t hwb_w[HWB_NW + 4];
+#define HWB_NW (HWB_HDR + 4 * HWB_MAXCASES + HWB_MAXCASES)    /* 308: the cases, then the slowest of the trials of each case; the reader pages it 12 words at a time (26 pages) */
+#define HWB_TRIALS 7
+uint32_t hwb_w[324];
 static uint32_t ncase;
 
 typedef union { float f; uint32_t u; } fu;
@@ -55,6 +56,7 @@ static int16_t xq0[N + 64] __attribute__((aligned(8))), xq1[N + 64] __attribute_
 static int16_t hq[32] __attribute__((aligned(8)));
 static int32_t qref[N];
 static float qout[N];
+static int32_t qouti[N];
 
 /* biquad: a low-pass, bounded for any input */
 static const float BQ[5] = {0.0046f, 0.0092f, 0.0046f, -1.7990f, 0.8174f};
@@ -231,7 +233,7 @@ RAMF static void k_fir_q15(void)
 }
 RAMF static void k_fir_q15_ref(void)   /* plain C on the same integers */
 {
-    for (int n = 0; n < N; n++) { int64_t acc = 0; for (int k = 0; k < 32; k++) acc += (int32_t)xq0[n + k] * (int32_t)hq[k]; qout[n] = (float)((int32_t)acc); }
+    for (int n = 0; n < N; n++) { int64_t acc = 0; for (int k = 0; k < 32; k++) acc += (int32_t)xq0[n + k] * (int32_t)hq[k]; qouti[n] = (int32_t)acc; qout[n] = (float)qouti[n]; }
 }
 
 /* memory access: loads one at a time and in pairs, strides, two RAM regions */
@@ -326,7 +328,7 @@ RAMF void hwb_run_all(void)
     for (k = 0; k < HWB_NW; k++) hwb_w[k] = 0;
     init_data();
     {   /* the counter must be moving for any of this to mean anything */
-        uint32_t a = CKCNT; for (volatile int i = 0; i < 100; i++) { }
+        uint32_t a = CKCNT; for (volatile int i = 0; i < 2000; i++) { }
         hwb_w[1] = (CKCNT != a) ? 1u : 0u;
     }
     uint32_t base = cycles_of(nothing, REPS) / REPS;       /* one call of an empty function: the harness's own cost */
@@ -341,7 +343,7 @@ RAMF void hwb_run_all(void)
         h->f();
         uint32_t nout = h->nout;
         if (h->integer == 1) { for (uint32_t i = 0; i < nout; i++) chk ^= (uint32_t)qref[i] + i; }
-        else if (h->integer == 2) { for (uint32_t i = 0; i < nout; i++) chk ^= fbits(qout[i]) + i; }
+        else if (h->integer == 2) { for (uint32_t i = 0; i < nout; i++) chk ^= (uint32_t)qouti[i] + i; }
         else for (uint32_t i = 0; i < nout; i++) chk ^= fbits(o[i]) + i;
         if (h->ref >= 0) {
             kfn rf = CASES[h->ref].f;
@@ -350,8 +352,8 @@ RAMF void hwb_run_all(void)
                 rf();
                 float md = 0.0f;
                 for (uint32_t i = 0; i < nout; i++) {
-                    if ((int32_t)ref_all[i] != (int32_t)qout[i]) mism++;
-                    float d = (float)((int32_t)ref_all[i]) - qout[i]; if (d < 0) d = -d; if (d > md) md = d;
+                    if ((int32_t)ref_all[i] != qouti[i]) mism++;
+                    float d = (float)((int32_t)((uint32_t)ref_all[i] - (uint32_t)qouti[i])); if (d < 0) d = -d; if (d > md) md = d;
                 }
                 maxd = fbits(md);
             } else {
@@ -367,7 +369,9 @@ RAMF void hwb_run_all(void)
             }
         }
         /* (2) time */
-        uint32_t cyc = cycles_of(h->f, REPS);
+        uint32_t cyc = 0xFFFFFFFFu, cmx = 0;
+        for (int t = 0; t < HWB_TRIALS; t++) { uint32_t x = cycles_of(h->f, REPS); if (x < cyc) cyc = x; if (x > cmx) cmx = x; }
+        hwb_w[HWB_HDR + 4 * HWB_MAXCASES + c] = cmx;                 /* the slowest trial (the fastest is in word 0) */
         hwb_w[HWB_HDR + 4 * c + 0] = cyc;                  /* REPS calls (the host subtracts REPS * base) */
         hwb_w[HWB_HDR + 4 * c + 1] = mism;
         hwb_w[HWB_HDR + 4 * c + 2] = maxd;

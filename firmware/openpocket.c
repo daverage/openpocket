@@ -642,7 +642,7 @@ static uint32_t ed_prof(uint32_t k) { return k < (uint32_t)PX_NBLK ? a_pf[k] : a
 #define OP_C1S_N 0u
 #endif
 #ifdef OP_HWBENCH
-#define OP_HWB_PAGES 21u         /* firmware/hwbench.c: hwb_w[] (252 words), 12 a PING (3 figures each), with the page number | pages << 8 in front */
+#define OP_HWB_PAGES 27u         /* firmware/hwbench.c: hwb_w[] (324 words; an odd page count: the page advances twice a PING), 12 a PING (3 figures each), with the page number | pages << 8 in front */
 #define OP_HWB_N 37u
 extern uint32_t hwb_w[];
 void hwb_run_all(void);

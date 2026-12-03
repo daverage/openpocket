@@ -1,0 +1,56 @@
+magic 48574231 (expect 48574231)  counter moves 1  empty-call 0 ticks  cases 47 (table 47)
+phase B (interrupts live): 12971 runs, 0 output mismatches, fir_rep ticks min 2241 max 19435 (34736..301243 cycles)
+
+case            cyc/unit  unit              vs ref  mism  maxdiff   spread% (7 trials)
+chain_c              4.96  madd-step                                                 0.05
+chain_madd           5.85  madd-step          0.85x     0  0.00e+0   0.04
+acc_c               12.39  mac                                                       0.04
+acc_madd            13.16  mac                0.94x     0  0.00e+0   0.02
+ind4_c               5.90  madd-step                                                 0.04
+ind4_madd            7.66  madd-step          0.77x     0  0.00e+0   0.03
+clamp_br_wide       18.20  sample                                                    0.03
+clamp_mm_wide       14.18  sample             1.28x     0  0.00e+0   0.00
+clamp_br_in         18.20  sample                                                    0.03
+clamp_mm_in         14.18  sample             1.28x     0  0.00e+0   0.00
+scale_c             13.19  sample                                                    0.04
+scale_rep            6.20  sample             2.13x     0  0.00e+0   0.08
+scale_unr4           7.07  sample             1.87x     0  0.00e+0   0.07
+mix_c               20.24  sample                                                    0.00
+mix_madd            20.24  sample             1.00x     0  0.00e+0   0.00
+mix_rep             12.28  sample             1.65x     0  0.00e+0   0.00
+interp_c            28.24  sample                                                    0.04
+interp_madd         29.23  sample             0.97x     0  0.00e+0   0.02
+env_c               19.25  sample                                                    0.03
+env_madd            19.22  sample             1.00x     0  0.00e+0   0.03
+biquad_c            29.37  sample                                                    0.03
+biquad_madd         30.35  sample             0.97x     0  0.00e+0   0.02
+biquad_madd2        25.38  sample             1.16x     0  0.00e+0   0.02
+ap1_c               19.21  sample                                                    0.03
+ap1_madd            19.22  sample             1.00x     0  0.00e+0   0.03
+ap1_rep             13.31  sample             1.44x     0  0.00e+0   0.04
+ap3_c               33.40  sample                                                    0.02
+ap3_madd            34.38  sample             0.97x     0  0.00e+0   0.01
+ap3_madd2           27.41  sample             1.22x     0  0.00e+0   0.02
+tanh_c              22.94  sample                                                    0.02
+tanh_mm             28.31  sample             0.81x     0  0.00e+0   0.02
+tanh_in_c           31.41  sample                                                    0.02
+tanh_in_mm          29.35  sample             1.07x     0  0.00e+0   0.02
+fir_c               17.23  mac                                                       0.00
+fir_madd            15.26  mac                1.13x     0  0.00e+0   0.00
+fir_madd4           10.61  mac                1.62x   100  3.73e-8   0.00
+fir_rep              8.48  mac                2.03x     0  0.00e+0   0.00
+fir_q15              2.98  mac                7.12x     0  0.00e+0   0.01
+fir_q15_ref         21.20  mac                                                       0.00
+sum1                 7.53  word                                                      0.02
+sum_pair             9.03  word               0.83x     0  0.00e+0   0.01
+stride1             11.15  word                                                      0.00
+stride2             11.15  word                                                      0.05
+stride4             11.15  word                                                      0.00
+sum_lo               7.53  word                                                      0.01
+press_c             62.81  sample (10 accs)                                          0.01
+press_madd          70.82  sample (10 accs)   0.89x     0  0.00e+0   0.01
+
+madd.f vs mul+add (edge, 13824 triples): 0 value mismatches, 0 NaN-payload differences; msub.f: 0
+fmin/fmax vs C ternary (edge, 576 pairs): fmin 0 mismatches, fmax 0; NaN rule flags 15 (1: fmin(NaN,x)=x, 2: fmin(x,NaN)=x, 4/8: fmax)
+random (40000 triples): madd any-bits 0, madd normal-range 0, msub any-bits 0
+
