@@ -614,13 +614,20 @@ static uint32_t ed_prof(uint32_t k) { return k < (uint32_t)PX_NBLK ? a_pf[k] : a
 #if (defined(OP_RSTCLR) || defined(OP_WDTEXC)) && !defined(OP_REGDUMP)
 #error "OP_RSTCLR / OP_WDTEXC report through the register report: build with OP_REGDUMP"
 #endif
+#if defined(OP_WDTV2) && !defined(OP_WDTEXC)
+#error "OP_WDTV2 is the watchdog diagnostic v2: build with OP_WDTEXC and OP_REGDUMP (and OP_C1DIAG)"
+#endif
 #ifdef OP_RSTCLR
 #define OP_RS_N 25u              /* the reset-source record: a count, then 4 boots x (P3_RST_SRC before, after, P3_PMU_CON1 before, after, JL_SYSTEM RST_SRC in 2 figures) */
 #else
 #define OP_RS_N 0u
 #endif
 #ifdef OP_WDTEXC
+#ifdef OP_WDTV2
+#define OP_WX_PAGES 10u          /* v2: pages 0-4 the exception record (op_wx), pages 5-9 the retained boot records (op_wd.prev, op_wd.cur); page figure = page | pages << 8 */
+#else
 #define OP_WX_PAGES 5u           /* the watchdog-exception record: 60 words, 12 a PING (3 figures each), with the page number in front */
+#endif
 #define OP_WX_N 37u
 #else
 #define OP_WX_N 0u
@@ -685,7 +692,39 @@ static void op_wx_capture(const uint32_t *f)
 #ifdef OP_WDTTEST
     w[55] = OP_WDTTEST;
 #endif
+#ifdef OP_WDTV2
+    w[56] = FM1_SYS_WDT_REG;                 /* the undocumented system-side register, as it is now */
+    w[57] = OP_WD_MK;
+    w[58] = op_wd.strikes;
+#endif
 }
+#ifdef OP_WDTV2
+/* The first thing fm1_fault_c does (fm1_irq.h): the vector and the time, as plain stores, before anything that could fail. The vector is the stub's index (fm1_vec.S):
+ * 10 = the watchdog interrupt (IRQ_RTC_WDT_IDX), 1 = the CPU exception. A strike is counted here and cleared again once the main loop has run 30 s;
+ * three in a row make the next boot arm the watchdog in reset mode (fm1_wdt_arm), which cannot enter this handler. */
+static void op_wd_enter(const uint32_t *f)
+{
+    uint32_t v = (f[19] - (uint32_t)(uintptr_t)fm1_fatal_stubs) / 6u - 1u;
+    op_wd.cur[22] = FM1_T4_CNT;
+    op_wd.cur[23] = (op_wd.cur[23] & 3u) | (v << 8) | 4u;
+    OP_WD_MK |= WDM_ENTER | (v == 10u ? WDM_VEC10 : 0u) | (v == 1u ? WDM_VEC1 : 0u);
+    op_wd.strikes++;
+}
+/* after fm1_irq_init: vector 10 enabled at priority 7 with the fatal stub left in VEC[10], so a watchdog interrupt reaches fm1_fault_c with a full register frame.
+ * Skipped in the reset-mode fallback. Only ICFG is written; the vector table, and every other vector, are as they were. */
+static void op_wd_route(void)
+{
+    uint32_t sh = (10u & 7u) * 4u;
+    OP_WD_MK |= WDM_IRQINIT;
+    if (op_wd.strikes < 3u) {
+        FM1_ICFG(10) = (FM1_ICFG(10) & ~(0xFu << sh)) | (0xFu << sh);
+        op_wd.cur[23] |= 1u;
+        OP_WD_MK |= WDM_ROUTE;
+    }
+    op_wd.cur[10] = FM1_ICFG(10); op_wd.cur[11] = FM1_ICFG(1);
+    op_wd.cur[12] = FM1_VEC[10]; op_wd.cur[13] = FM1_VEC[1];
+}
+#endif
 #endif
 static void op_rd_snap(void)
 {
@@ -710,10 +749,18 @@ static void op_rd_snap(void)
     }
 #endif
 #ifdef OP_WDTEXC
-    op_wx_init(); op_wx_pg = (op_wx_pg + 1u) % OP_WX_PAGES;      /* one page of the record per PING: the reader asks five times */
+    op_wx_init(); op_wx_pg = (op_wx_pg + 1u) % OP_WX_PAGES;      /* one page of the record per PING: the reader asks once for each page */
+#ifdef OP_WDTV2
+    op_rd[k++] = (uint16_t)(op_wx_pg | (OP_WX_PAGES << 8));
+#else
     op_rd[k++] = (uint16_t)op_wx_pg;
+#endif
     for (i = 0; i < 12u; i++) {
+#ifdef OP_WDTV2
+        uint32_t v = op_wx_pg < 5u ? op_wx.w[op_wx_pg * 12u + i] : op_wd.prev[(op_wx_pg - 5u) * 12u + i];   /* prev[] and cur[] are one run of 60 words */
+#else
         uint32_t v = op_wx.w[op_wx_pg * 12u + i];
+#endif
         op_rd[k++] = (uint16_t)(v & 0x3FFFu); op_rd[k++] = (uint16_t)((v >> 14) & 0x3FFFu); op_rd[k++] = (uint16_t)(v >> 28);
     }
 #endif
@@ -808,6 +855,9 @@ static void app_main(void)
     op_bs_tick();
 #ifdef OP_WDTEXC
     op_wx_init();
+#endif
+#ifdef OP_WDTV2
+    OP_WD_MK |= WDM_MAIN;
 #endif
 #endif
 #ifdef OP_VRAISE   /* research/io-latency: the supplies up first (VDC14 then SYSVDD, a level per 100 us, as M-VAVE's own firmware does), the regulator mode (LDO / DC-DC) untouched */
@@ -1070,13 +1120,33 @@ static void app_main(void)
             if (now > 20000u && !safe && op_rs.n == 1u) { fm1_irq_off(); *(volatile uint32_t *)0x10000u |= 1u << 4; for (;;) { } }
             if (now > 20000u && !safe && op_rs.n == 2u) { fm1_irq_off(); for (;;) { } }
 #endif
-#ifdef OP_WDTTEST    /* research: one deliberate stall of CPU0 per power-up (interrupts off, no feeding) to see the watchdog exception; w[0] counts the captures */
-            if (now > 20000u && !safe && op_wx.w[0] == 0u) { fm1_irq_off(); for (;;) { } }
+#ifdef OP_WDTV2
+            OP_WD_MK |= WDM_LOOP;
+            if (now > 30000u && op_wd.strikes && !(OP_WD_MK & WDM_STRIKES_CLR)) { op_wd.strikes = 0; OP_WD_MK |= WDM_STRIKES_CLR; }
+#endif
+#ifdef OP_WDTTEST    /* research: one deliberate fault of CPU0 per power-up (w[0] counts the captures). 1: stall with interrupts off, no feeding. 3: stall with interrupts on, no feeding
+                      * (v2). 4: a write to the null page, which the bus guard turns into a CPU exception (v2) */
+            if (now > 20000u && !safe && op_wx.w[0] == 0u) {
+#ifdef OP_WDTV2
+                OP_WD_MK |= WDM_TEST; op_wd.cur[26] = OP_WDTTEST;
+#endif
+#if OP_WDTTEST == 4
+                *(volatile uint32_t *)0u = 0xDEAD0004u;
+#elif OP_WDTTEST == 3
+                for (;;) { }
+#else
+                fm1_irq_off(); for (;;) { }
+#endif
+            }
 #endif
             if (now - t_diag >= 100u) {
                 t_diag = now;
                 op_diag.blocks = a_blocks; op_diag.load = a_load; op_diag.peak = a_peak;
                 op_diag.nans = a_nan_count; op_diag.c1 = a_c1;
+#ifdef OP_WDTV2           /* the progress record: plain stores, every 100 ms */
+                op_wd.cur[16] = op_diag.loops; op_wd.cur[17] = a_blocks; op_wd.cur[18] = op_diag.stage; op_wd.cur[19] = FM1_T4_CNT;
+                op_wd.cur[20] = fm1_cpu1_mb.complete; op_wd.cur[21] = fm1_cpu1_mb.request; op_wd.cur[24] = fm1_icfg(); op_wd.cur[25] = op_wd.strikes;
+#endif
             }
         }
 #endif
@@ -1182,6 +1252,9 @@ void fm1_cstart(void)
     guard.pending = 1;
     if (guard.failed >= 2u) { guard.failed = 0; guard.pending = 0; fm1_enter_uboot(); }
     fm1_irq_init();
+#ifdef OP_WDTV2
+    op_wd_route();
+#endif
     for (d = _bss_start; d < _bss_end; d++) *d = 0;
     for (d = _bss_hi_start; d < _bss_hi_end; d++) *d = 0;
     for (d = _pool_tail_start; d < _pool_tail_end; d++) *d = 0;

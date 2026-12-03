@@ -25,15 +25,17 @@ if (hasRs) {
   off += 25;
 }
 if (hasWx) {
-  const pages = new Map(); let cur = R;
-  for (let t = 0; t < 40 && pages.size < 5; t++) {
-    const base = 44 + (hasRs ? 25 : 0), pg = cur[base];
-    if (pg < 5) pages.set(pg, cur.slice(base + 1, base + 37));
+  // OP_WDTV2 builds put the page count in the page figure's high bits (page | pages << 8); older builds have 5 pages and no count.
+  const pages = new Map(); let cur = R, total = 5;
+  for (let t = 0; t < 120 && pages.size < total; t++) {
+    const base = 44 + (hasRs ? 25 : 0), fig = cur[base], pg = fig & 255, n = fig >> 8;
+    if (n) total = n;
+    if (pg < total) pages.set(pg, cur.slice(base + 1, base + 37));
     cur = await ping();
   }
-  if (pages.size < 5) { console.error(`only got pages ${[...pages.keys()]}`); process.exit(1); }
+  if (pages.size < total) { console.error(`only got pages ${[...pages.keys()]} of ${total}`); process.exit(1); }
   const w = [];
-  for (let p = 0; p < 5; p++) { const f = pages.get(p); for (let i = 0; i < 12; i++) w.push(((f[3 * i] | (f[3 * i + 1] * 16384) | (f[3 * i + 2] * 268435456)) >>> 0)); }
+  for (let p = 0; p < Math.min(total, 5); p++) { const f = pages.get(p); for (let i = 0; i < 12; i++) w.push(((f[3 * i] | (f[3 * i + 1] * 16384) | (f[3 * i + 2] * 268435456)) >>> 0)); }
   const X = (i) => "0x" + h(w[i], 8);
   if (!w[0]) { console.log("exception record: empty (no capture since last power loss)"); }
   else {
@@ -46,6 +48,26 @@ if (hasWx) {
     console.log(`  clock SYS_CON ${X(33)} PLL1_CON1 ${X(34)} HSB ${X(35)}  supplies vdc ${w[36] & 255} sys ${(w[36] >> 8) & 255} rst ${(w[36] >> 16) & 255}`);
     console.log(`  cpu1 on ${w[37] & 255} faults ${w[37] >> 8}`);
     console.log("  r0-r15 " + Array.from({ length: 16 }, (_, i) => X(38 + i)).join(" "));
+    if (total > 5) console.log(`  at capture: 0x13E04 ${X(56)}  markers ${X(57)}  strikes ${w[58]}`);
+  }
+  if (total > 5) {   // the retained boot records: prev = the boot before this one, cur = this boot (fm1_sys.h, OP_WDTV2)
+    const r = [];
+    for (let p = 5; p < total; p++) { const f = pages.get(p); for (let i = 0; i < 12; i++) r.push(((f[3 * i] | (f[3 * i + 1] * 16384) | (f[3 * i + 2] * 268435456)) >>> 0)); }
+    const MK = ["arm", "wdt cleared", "timeout set", "irq bit 0x20", "feed bit 0x40", "EXPT_EN", "enabled", "0x13E04 done", "irq init", "vec10 routed", "main", "loop", "test", "handler entered", "vec10", "vec1", "captured", "fallback", "strikes cleared"];
+    const mk = (v) => MK.filter((_, i) => v & (1 << i)).join(", ") || "none";
+    const rec = (name, o) => {
+      const x = (i) => "0x" + h(r[o + i], 8), b2 = (i) => "0x" + h(r[o + i], 2);
+      console.log(`${name}: boot seq ${r[o]}  strikes ${r[o + 25]}  test ${r[o + 26]}`);
+      console.log(`  markers ${x(1)}: ${mk(r[o + 1])}`);
+      console.log(`  reset cause: P33 RST_SRC ${b2(2)} (${src(r[o + 2])}), system reset reg ${x(3)}`);
+      console.log(`  WDT_CON ${b2(4)} -> ${b2(5)}   VLD_KEEP ${b2(6)} -> ${b2(7)}   0x13E04 ${x(8)} -> ${x(9)}`);
+      console.log(`  vectors: ICFG(10) ${x(10)} ICFG(1) ${x(11)} VEC[10] ${x(12)} VEC[1] ${x(13)}  global icfg at last snapshot ${x(24)}`);
+      console.log(`  progress: loops ${r[o + 16]} blocks ${r[o + 17]} stage ${r[o + 18]} cpu1 done ${r[o + 20]} / submitted ${r[o + 21]}  last snapshot t4 ${r[o + 19]}`);
+      console.log(`  watchdog: feeds ${r[o + 15]}  last feed t4 ${r[o + 14]}  (t4 ticks 24 per us; snapshot - feed = ${((r[o + 19] - r[o + 14]) >>> 0) / 24000} ms)`);
+      const f = r[o + 23];
+      console.log(`  handler: flags ${f & 255} (1 routed, 2 reset-mode fallback, 4 entered)  vector ${f >> 8}  entry t4 ${r[o + 22]}`);
+    };
+    rec("previous boot", 0); rec("this boot", 30);
   }
 }
 process.exit(0);

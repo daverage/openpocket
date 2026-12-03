@@ -73,6 +73,9 @@ static void fm1_fault(const fm1_crash_t *c);   /* application: report, then rese
 #ifdef OP_WDTEXC
 static void op_wx_capture(const uint32_t *f);   /* research: the application's extra state record (no waits, no output) */
 #endif
+#ifdef OP_WDTV2
+static void op_wd_enter(const uint32_t *f);     /* research (watchdog diagnostic v2): the first thing the handler does, plain stores only */
+#endif
 
 static void fm1_irq_init(void)
 {
@@ -124,6 +127,9 @@ void fm1_fault_c(uint32_t *f)
     static volatile uint32_t in_fault;
     uint32_t i, count = fm1_crash.magic == FM1_CRASH_MAGIC ? fm1_crash.count : 0;
     uint32_t early = fm1_crash.magic == FM1_CRASH_MAGIC ? fm1_crash.early : 0;
+#ifdef OP_WDTV2
+    op_wd_enter(f);
+#endif
 #if FM1_CPU1
     if (fm1_cpu1_fault_c(f))
         return;
