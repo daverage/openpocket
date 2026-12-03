@@ -682,6 +682,12 @@ static void rst_names(char *l, uint32_t r)
     if (!any) b_str(l, "NONE");
 }
 
+#ifndef OP_VRAISE_VDC14
+#define OP_VRAISE_VDC14 7u
+#endif
+#ifndef OP_VRAISE_SYSVDD
+#define OP_VRAISE_SYSVDD 15u
+#endif
 #ifndef OP_CPU_MULT
 #define OP_CPU_MULT 297u                /* v106: system clock = 24 MHz / 12 x mult x 2/3: 297 -> 396 MHz; 270 -> the stock 360 MHz */
 #endif
@@ -698,6 +704,10 @@ static void app_main(void)
     int32_t master_raw = -100;
 #if !OP_BLE_TEST                         /* v106: 396 MHz (PLL1 x297; stock 360 = x270). Before the second core, audio and interrupts. The Bluetooth test image
                                           * stays at 360: its controller library takes the system clock as 360 MHz (ble_rf.c sys_clk_get). A failed read-back puts the stock clock back. */
+#ifdef OP_VRAISE   /* research/io-latency: the supplies up first (VDC14 then SYSVDD, a level per 100 us, as M-VAVE's own firmware does), the regulator mode (LDO / DC-DC) untouched */
+    fm1_vdc14_raise(OP_VRAISE_VDC14);
+    fm1_sysvdd_raise(OP_VRAISE_SYSVDD);
+#endif
     op_clock_status = fm1_clock_set_mult(OP_CPU_MULT);
 #endif
 #ifdef OP_REGDUMP
