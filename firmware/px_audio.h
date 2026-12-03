@@ -74,6 +74,14 @@ int gpio_set_pull_down(uint32_t g, int on)   { jl_rmw(g, 0x14, on); return 0; }
 
 /* ===================== engine + interrupt-time processing ===================== */
 #define A_FR     128u                                  /* frames per I2S block */
+#ifndef OP_IO64                                        /* research/io-latency candidate B: the I2S services every 64 frames, the DSP still runs 128 */
+#define OP_IO64 0
+#endif
+#if OP_IO64
+#define A_IO     64u                                   /* frames per I2S service (DMA half) */
+#else
+#define A_IO     A_FR
+#endif
 #define A_BUDGET (A_FR * 1000000u / 44100u * FM1_TICKS_PER_US)   /* ticks available per block (~2.9 ms) */
 #define G_AMP_EN 9u                                    /* PA9: SGM8905 amp enable */
 
@@ -296,6 +304,81 @@ static void a_testsig(void)
     }
 }
 #endif
+#if OP_IO64
+/* Candidate B (research/io-latency, docs/research/io-latency/STAGE1-LATENCY.md). The I2S serves 64-frame halves; the DSP block is
+ * still 128 frames (a_acc, then a_in when the second half is in). Service k: a_enc (input half) then a_dec (output half).
+ *   first half in  -> a_dec: wait for the block CPU1 was given one service ago, copy it whole (a_res2), write its first 64 frames
+ *   second half in -> the block goes to CPU1; a_dec writes the second 64 frames of the block collected one service ago
+ * so a block's sound leaves 2 blocks after it was captured, not 3 (5.80 ms, not 8.71). CPU0 waits in the first-half service for
+ * CPU1 (max(0, P - T/2) a block) where it used to wait in the next block's. a_res2 keeps the block whole: CPU1 writes a_res again as
+ * soon as the next block is dispatched, which is before this service's second chunk is copied. */
+static float a_acc[A_FR];
+static int32_t a_res2[A_FR];
+static uint32_t a_ioff;                                /* frames of the block in a_acc */
+static uint8_t a_role;                                 /* what the output service that follows does: 0 collect + first chunk, 1 second chunk */
+static void a_block(const uint8_t *data, int len)      /* a guitar half-block: stored, and at the second one the block's DSP started, or run */
+{
+    const uint32_t *s = (const uint32_t *)data;
+    uint32_t n = (uint32_t)len / 8u;                   /* 2 32-bit words per frame */
+    if (n > A_IO) n = A_IO;
+    float sl = 0.0f, sr = 0.0f;
+    for (uint32_t i = 0; i < n; i++) {
+        float l = (float)((int32_t)(s[2u * i] << 8) >> 8), r = (float)((int32_t)(s[2u * i + 1u] << 8) >> 8);
+        sl += l * l; sr += r * r;
+        a_acc[a_ioff + i] = l * (0.5f / 8388608.0f);   /* as the 128-frame build: guitar = L channel only, x0.5 */
+    }
+    for (uint32_t i = n; i < A_IO; i++) a_acc[a_ioff + i] = 0.0f;
+    if (n) {
+        a_lvl[0] += (sl / (float)n - a_lvl[0]) * 0.03125f;     /* (half the frames, half the weight: the same time constant) */
+        a_lvl[1] += (sr / (float)n - a_lvl[1]) * 0.03125f;
+    }
+    a_ioff += A_IO;
+    if (a_ioff < A_FR) { a_role = 0; return; }
+    a_ioff = 0; a_role = 1;
+    a_collect();                                       /* a_in must no longer be read by CPU1 */
+    for (uint32_t i = 0; i < A_FR; i++) a_in[i] = a_acc[i];
+#if OP_TESTSIG
+    a_testsig();
+#endif
+#if OP_UAUDIO
+    px_ua_reamp_in(a_in);
+#endif
+    tn_capture(a_in, A_FR);
+#if DSP_CPU1
+    if (a_c1) {                                        /* CPU1 runs the chain */
+        a_commit();
+        if (fm1_cpu1_run(dsp_job, 0)) {
+            a_job = 1;
+            return;
+        }
+        a_c1_off();
+    }
+#endif
+    dsp_block();
+}
+static void px_ua_rec(void);
+static void px_ua_play(int32_t *d, uint32_t n);
+static void a_send(int32_t *d, uint32_t n)             /* an output half to fill */
+{
+    if (n > A_IO) n = A_IO;
+    const uint32_t o = a_role ? A_IO : 0u;
+    if (!a_role) {
+        a_collect();                                   /* the block dispatched one service ago */
+        for (uint32_t i = 0; i < A_FR; i++) a_res2[i] = a_res[i];
+#if OP_UAUDIO
+        if (a_ua) {                                    /* the record ring takes the whole block here, as it did with 128-frame services */
+            const uint32_t t = fm1_ticks();
+            px_ua_rec();
+            a_uat = fm1_ticks() - t;
+        }
+#endif
+    }
+    for (uint32_t i = 0; i < n; i++) d[2u * i] = d[2u * i + 1u] = a_res2[o + i];
+#if OP_UAUDIO
+    if (a_ua) px_ua_play(d, n);
+#endif
+}
+#else
 static void a_block(const uint8_t *data, int len)      /* a guitar block: its DSP started, or run */
 {
     a_collect();                                       /* a_in must no longer be read by CPU1 */
@@ -353,6 +436,7 @@ static void a_send(int32_t *d, uint32_t n)             /* an output block filled
     }
 #endif
 }
+#endif
 #define A_ORDER_TICKS (A_BUDGET / 4u)                  /* an a_enc this soon after an a_dec is the same interrupt's (it comes within microseconds) */
 #include "px_aorder.h"                                /* v42: a_enc and a_dec, in whichever order the driver calls them */
 void fm1_alnk0_irq(void) { iis_irq_handler(0); }
@@ -485,7 +569,7 @@ static void audio_start(void)
     a_pd.port_sel = IIS_PORTA;
     a_pd.data_width = (1u << 1) | (1u << 0);          /* 24-bit on both channels, like the official fw */
     a_pd.mclk_output = 1; a_pd.slave_mode = 0;
-    a_pd.dump_points_num = 0; a_pd.sr_points = 2u * A_FR;   /* LEN in words: 2 per frame in 24-bit */
+    a_pd.dump_points_num = 0; a_pd.sr_points = 2u * A_IO;   /* LEN in words: 2 per frame in 24-bit */
     iis_set_enc_data_handler(0, a_enc, 0);
     iis_set_dec_data_handler(0, a_dec, 0);
     iis_open(&a_pd, 0);

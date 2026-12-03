@@ -224,6 +224,42 @@ static void px_ua_block(int32_t *d, uint32_t n)
     if (a_mute) uo.go = 0;                      /* (a flash write is coming: the output is zeros; primed again after it) */
     else if (uo.alt) uac_play(d, n, (uint32_t)(a_gv * 4096.0f));
 }
+#if OP_IO64
+/* Candidate B (px_audio.h OP_IO64): px_ua_block's two halves, one per block and one per 64-frame output service. */
+static void px_ua_rec(void)
+{
+    const uint32_t n = A_FR;
+    uint32_t i;
+    if (uac.go && ua_w == ua_r) uac.go = 0;
+    uac_render_start();
+    if (!uac.feed) return;
+    const uint32_t w = ua_w;
+    if (UA_N - (w - ua_r) < n) { uac.overruns++; return; }
+    for (i = 0; i < n; i++) {
+        float v = a_out[i], m = v < 0.0f ? -v : v;
+        if (m > 0.8f) {
+            const float t = (m - 0.8f) * 5.0f;
+            m = 0.8f + 0.2f * t / (1.0f + t);
+            v = v < 0.0f ? -m : m;
+        }
+        ua_ring[(w + i) & (UA_N - 1u)] = (uint32_t)(uint16_t)(int16_t)(v * 32767.0f) * 0x10001u;
+        if (ua_reamp) {
+            float d = a_in[i] * 2.0f;
+            d = d > 1.0f ? 1.0f : d < -1.0f ? -1.0f : d;
+            ua_ring[(w + i) & (UA_N - 1u)] = (uint32_t)(uint16_t)(int16_t)(v * 32767.0f) |
+                                             (uint32_t)(uint16_t)(int16_t)(d * 32767.0f) << 16;
+        }
+    }
+    RING_PUBLISH();
+    ua_w = w + n;
+}
+static void px_ua_play(int32_t *d, uint32_t n)
+{
+    if (ua_reamp) return;
+    if (a_mute) uo.go = 0;
+    else if (uo.alt) uac_play(d, n, (uint32_t)(a_gv * 4096.0f));
+}
+#endif
 /* the setting to the USB device (main loop): a change drops the pedal off the bus for a second, and it comes back with
  * or without the audio streams; the computer sees a new device. 150 ms first, so the editor's reply leaves */
 static void px_ua_service(uint32_t now)

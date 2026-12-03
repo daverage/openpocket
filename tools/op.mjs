@@ -102,6 +102,8 @@ const commands = {
     "OP_CHANNEL=rangemaster-perf OP_TEST_VERSION=89 OP_DSP_EXTRA='-DPXP_FF_TABLE_EXP -DPXP_RM_TABLE_EXP' sh firmware/build.sh"]),
   "package-clock-probe": () => inContainer(["sh", "-c",
     "OP_CHANNEL=clock-probe OP_TEST_VERSION=106 OP_DSP_EXTRA=-DOP_CLOCK_PROBE sh firmware/build.sh"]),
+  "package-io64": () => inContainer(["sh", "-c",
+    "OP_CHANNEL=io64 OP_TEST_VERSION=106 OP_DSP_EXTRA=-DOP_IO64=1 sh firmware/build.sh"]),
   "package-test": () => inContainer(["sh", "-c", `OP_CHANNEL=midi-test sh firmware/build.sh && mkdir -p build && sha256sum ${TEST} > build/SHA256SUMS-midi-test && cat build/SHA256SUMS-midi-test`]),
   clean() {
     for (const p of ["build", "firmware/build", "firmware/build-ble", "firmware/openpocket.bin", "firmware/openpocket-ble.bin", "firmware/openpocket-midi-test.bin", "docs/firmware/midi-test", "firmware/openpocket-synth2.bin", "docs/firmware/synth2", "docs/firmware/manifest.json", "engine/px_render"]) {

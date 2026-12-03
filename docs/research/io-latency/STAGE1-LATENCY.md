@@ -73,3 +73,28 @@ Done: baseline fixed, branch `research/io-latency` (worktree `../openpocket-iola
 | 30 | Acoustic | 48 % | 52 % |
 
 By the model: Gig, both Acoustic presets would gain 2.90 ms with 64-frame I/O (peak <= 50 %: 52 % on slot 30 is borderline, so 1.45 to 2.90 ms); Ziggy 1.45 ms. Round-trip measurement still open: the host has no audio interface (only the pedal's USB audio, the Mac's microphone and speakers).
+
+## 7. Round-trip baseline A (analogue, 2026-12-03)
+
+Rig: NUX NMA-3AAP (USB, 48 kHz, Core Audio low latency) output 1 to pedal input, pedal output to NUX inputs 1 and 2. A 1.5 kHz Hann-windowed 96-sample burst at -6 dBFS, 40 bursts at 250 ms with random sub-block offsets per repetition, matched-filter onset with parabolic refinement (`rt2.py` in the session scratchpad; the rig script and `tools/research/iolat/chain.mjs`, which empties the chain in RAM without saving, are the tools). Values are **pedal plus interface**; the interface's own loopback is not yet subtracted (needs the NUX output cabled to its input directly), so only differences are meaningful for now.
+
+| Condition (v106, 396 MHz) | n | mean ms | std | min | max |
+|---|---|---|---|---|---|
+| Empty active chain (all blocks off), load 3 % | 120 | 54.840 | 0.000 | 54.840 | 54.842 |
+| Gig (20 %) | 80 | 54.691 | 0.068 | 54.675 | 54.987 |
+| Ziggy (58 %) | 80 | 54.916 | 0.000 | 54.916 | 54.917 |
+| Acoustic slot 29 (28 %) | 80 | 54.794 | 0.032 | 54.789 | 55.074 |
+| Acoustic slot 30 (48 %, OCTAVE 45 %) | 80 | 64.625 | 0.000 | 64.625 | 64.625 |
+
+Findings: the latency is constant to the sample and independent of load (3 % to 58 %), as the model predicts for A (3T whatever P). Presets with filters differ by <= 0.23 ms (group delay). Slot 30's extra 9.8 ms is the octave effect's own algorithmic delay, not I/O.
+Known loose ends: dry bypass (footswitch action 12) not measured; interface loopback not measured; the PING flag `secondCore` reads false in these runs while `dsp` showed `cores 1`: to be checked before claiming which core runs the chain.
+
+## 8. Revision to the model: blocking collect beats the non-blocking collect
+
+Section 2 assumed the 64-frame candidate writes the first output chunk at the first service after the result is ready, which gave 7.26 ms for loads above 50 %. If instead CPU0 simply waits in the service at 1.5 T until CPU1 finishes (the interrupt already waits in `a_collect` today), the first chunk is always written at 1.5 T and plays from 2 T for any P below about 0.95 T: **5.80 ms digital for every preset, a 2.90 ms saving**. The cost is CPU0 spinning for max(0, P - T/2) per block (at Ziggy's 58 %, 0.08 T, 0.23 ms) and USB/tuner/UI starved for that time; the USB poll (TIMER5) runs above the audio interrupt. This must be checked against USB audio and display stability in Step 3.
+
+## 9. Candidate B built, not flashed
+
+`node tools/op.mjs package-io64` builds `docs/firmware/io64/{PocketX,BlackBox}_1006.fwsc` (test channel IO64, version 106 so the build is identical to v106 except for `-DOP_IO64=1`; the default build is untouched: `OP_IO64` defaults to 0 and every change is inside `#if OP_IO64` except the `A_IO` define, which equals `A_FR`).
+Changes (`firmware/px_audio.h`, `px_uaudio.h`): `sr_points = 2 x 64`; input halves collected in `a_acc` and copied to `a_in` when the second half is in; at that service the block goes to CPU1 as before; the next service (first half of the following block) waits for CPU1, snapshots the block into `a_res2`, writes the record ring (whole block, as before) and the first 64 output frames; the service after writes the other 64. USB playback is added per 64-frame chunk. Reamp's input read and the tuner stay once per 128-frame block. Not yet validated: any behaviour on the pedal (ownership, USB rings' bands, reamp, underruns).
+Rollback: the production image is `docs/firmware/PocketX_1006.fwsc` / `BlackBox_1006.fwsc` (SHA-256 in build/SHA256SUMS).
