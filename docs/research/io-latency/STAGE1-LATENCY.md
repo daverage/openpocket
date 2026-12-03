@@ -1,0 +1,75 @@
+# Stage 1: audio pipeline latency budget and I/O cadence (research/io-latency)
+
+Baseline: v106 (06e87d8): 396 MHz, 44.1 kHz, 128-frame I/O, 128-frame DSP, CPU1 effects. Status: source analysis and timing
+model only. **No hardware measurement yet** (no pedal connected). Nothing flashed, no firmware change.
+
+## 1. Pipeline as built (firmware/px_audio.h, px_aorder.h)
+
+I2S ALNK0 runs ping-pong DMA, `sr_points = 256` words = 128 frames per half (px_audio.h:488). T = 128/44100 = 2.902 ms.
+
+| Step | Where | Owner of the samples |
+|---|---|---|
+| Capture | DMA fills input half N over [0, T] | DMA |
+| IRQ N (end of capture) | `a_enc` -> `a_block`: `a_collect()` (waits for CPU1 if late), L word -> float `a_in`, tuner capture | CPU0 |
+| Dispatch | `fm1_cpu1_run(dsp_job)` at end of `a_block` | `a_in` handed to CPU1 |
+| Process | `dsp_block` on CPU1: engine, safety net, mutes, volume, soft knee -> `a_res` (24-bit) | CPU1 |
+| IRQ N+1 (T later) | `a_dec` -> `a_send`: `a_collect()` (wait if CPU1 not done), `a_res` copied into the output half, USB audio mix `px_ua_block` | CPU0 |
+| Playback | the half written at IRQ N+1 is the one the DMA plays after the half now playing, i.e. starts at 3T | DMA |
+
+`a_enc` normally runs a few microseconds before `a_dec`; when TIMER5 delays entry, `a_dec` is queued and filled by the following `a_enc` (px_aorder.h).
+
+**Digital latency, any input frame: 3T = 8.71 ms** (block complete at T, collected at 2T, played from 3T; a frame keeps its offset inside the block). Converter delay is on top.
+
+### Avoidable wait
+CPU1 needs P = load x T (typically 0.5 to 0.78 T at v106; POLY OCTAVE 2 with VALVE, compression and modulation holds 78 %). The result is ready at T + P, but the output half that would carry it first is written at IRQ N+1 = 2T and plays from 3T, so **between T + P and 2T the result sits idle (T - P, 0.6 to 1.5 ms for typical loads)** and the half that starts at 2T is written before the result exists. The wait is built into the single 128-frame ping-pong, not into CPU1.
+
+## 2. Timing model (docs/research/io-latency/timing_model.py)
+
+Digital latency (ms), converter delay excluded, DSP quantum fixed at 128 frames:
+
+| CPU1 load (P/T) | A: 128 I/O (now) | B: 64 I/O, 128 DSP |
+|---|---|---|
+| <= 50 % | 8.71 | **5.80** (-2.90) |
+| 50 % to 100 % | 8.71 | **7.26** (-1.45) |
+
+Mechanics of B: input halves of 64 frames; the second service of a pair completes the 128-frame block (processing starts at T as now). Output halves are 64 frames; the result is written at the first service after T + P (1.5 T if P <= T/2, else 2T), the first 64 frames play one service later, the second 64 frames one service after that. No extra queue stage. Gain therefore depends on P:
+
+* P <= T/2 (1.45 ms, 50 % load): recovers a full block, 2.90 ms.
+* T/2 < P < T: recovers 1.45 ms.
+* P >= T: no gain, same as today (and already a late block).
+
+Costs to account for in Step 3: IRQ rate doubles (344.5 Hz to 689 Hz), the per-IRQ overhead of `a_enc`/`a_dec`, the L-to-float conversion and the output write halve per call but double in call count; a 128-frame block still needs both halves, so the input half is simply accumulated. `a_collect` must not block the 64-frame IRQ for a whole P (CPU0 spins in `fm1_cpu1_wait`): the collect at the 1.5 T service must be a non-blocking "ready?" check with fallback to the 2T service, otherwise USB poll and display timing suffer. `px_ua_block`'s record ring (512 frames, band 52 to 108) and playback ring (aim 208 frames) are sized around 128-frame writes and 2.9 ms; both need re-derivation for 64-frame services, and USB reamp is the main risk.
+
+**Model conclusion: the architecture can recover 1.45 to 2.90 ms for presets up to 100 % load, depending on P.** Do not stop; proceed to Step 3 after the two unverified assumptions below are closed.
+
+## 3. Unverified assumptions (close before implementation)
+
+1. The driver's output callback hands over the half that plays **after** the one now playing (3T total, not 2T). Evidence: px_aorder.h ("never filled while the output plays it"), the model is internally consistent; not yet proved by an impulse test. If the callback instead filled the half *currently being consumed*, the delay is 2T and B gains differ.
+2. `iis_open` with `sr_points = 128` words-per-channel-half gives 64-frame halves with the 4 KiB heap (`2 x 8 x 256` needed today, less at 128). The stock firmware runs 64-frame services at 44.1 kHz (HARDWARE-HANDBOOK.md:236, UltraRig note); sr_points = 128 is not yet tried.
+3. The measured P distribution per preset at 396 MHz. Existing counters give it: `a_load`, `a_peak`, `a_peak_all`, `a_xrun`, `a_xrun_at` (px_audio.h:212), `USB_AUDIO` counts (docs/EDITOR-PROTOCOL.md).
+
+## 4. Measurement plan (needs the pedal; I have not run any of it)
+
+All with the production v106 image (reference/rollback), identical rig for A and B:
+
+1. Impulse/click loopback: the same analogue recording rig on input and output, one pedal, one interface. Bypass, empty active chain, 3 gig presets, POLY OCTAVE 2 preset. Compute round trip from the cross-correlation peak; subtract the interface's own round trip (measured by cabling its output to its input) to get pedal latency. Expected A: 8.71 ms + converter delay.
+2. Per preset: `a_load` mean/peak, `a_xrun`, `a_peak_all` over 10 minutes (the existing screen/`PING` reply; no new diagnostic subsystem).
+3. USB reamp: `node tools/research/usb_reamp.mjs DI.wav PREFIX` with the existing record-ring fill counters.
+4. Candidate B (Step 3, one isolated change): `sr_points = 128`, accumulate two input services, output written in 64-frame halves, non-blocking collect, rings rederived. Build only; flash after authorisation.
+
+## 5. Status
+
+Done: baseline fixed, branch `research/io-latency` (worktree `../openpocket-iolat`), pipeline timeline, timing model, assumptions listed. Not done: all hardware measurement (needs the pedal and a rig), Step 3 implementation.
+
+## 6. Baseline on the pedal (2026-12-03, BlackBox, production v106 built from 06e87d8, flashed; before it the pedal ran the v107 HWMATH DIAG image)
+
+`node tools/op.mjs dsp --seconds 10`, 396 MHz, 0 late blocks, 0 clips, no bypass or shed, interrupt stack 5,468 B unused:
+
+| Slot | Preset | CPU1 load | Peak |
+|---|---|---|---|
+| 27 | Gig | 20 % | 22 % |
+| 28 | Ziggy | 58 % | 59 % |
+| 29 | Acoustic | 29 % | 29 % |
+| 30 | Acoustic | 48 % | 52 % |
+
+By the model: Gig, both Acoustic presets would gain 2.90 ms with 64-frame I/O (peak <= 50 %: 52 % on slot 30 is borderline, so 1.45 to 2.90 ms); Ziggy 1.45 ms. Round-trip measurement still open: the host has no audio interface (only the pedal's USB audio, the Mac's microphone and speakers).
