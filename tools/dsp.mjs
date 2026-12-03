@@ -24,8 +24,10 @@ function parse(argv) {
   return a;
 }
 
-// the engine's blocks (engine/px_dsp.h PX_B_*, v70)
-const PROF = ["GATE", "COMP", "OCTAVE", "SYNTH", "SFX", "EQ", "MOD", "DELAY", "REVERB"];
+// The profile's figures follow the engine's block ids (px_engine.pf / a_pf, PX_NBLK of them, then a development build's extras).
+// Their names are NOT kept here: they are read from the pedal's own catalogue (CAT_BLOCK labels, CAT_TYPE type names; the same
+// tables the editor shows), so a block that is renamed or moved in the firmware cannot leave this tool with a stale label.
+// (It had one: v99 turned block 7 / 8 from DELAY / REVERB into DRIVE / FILTER, v75 appended BST.)
 
 // PING's reply: load, flags, then (v40.1) peak, peak since boot, late blocks and clips (14 bits each, wrapping)
 export function parsePing(r) {
@@ -37,8 +39,13 @@ export function parsePing(r) {
   if ((base ?? r.length) >= 16) Object.assign(p, { bleHeapFree: (r[12] | r[13] << 7) * 4, bleTaskStackFree: (r[14] | r[15] << 7) * 4 });
   if (base) {
     const f = []; for (let i = base + 1; i + 1 < r.length; i += 2) f.push(r[i] | r[i + 1] << 7);
-    p.prof = f.slice(0, PROF.length);
-    p.extra = f.slice(PROF.length);                    // (a development build's own)
+    p.profAll = f;                                     // every figure, in firmware order: the blocks' (run() splits them by the catalogue's block count), then a development build's own
+    // LEGACY split, kept because the research readers (c1sync, screen, regdump, audiotest, wxdump) index p.extra from here: the first LEGACY_NPROF figures
+    // are p.prof and the rest p.extra. Since v75 there are 10 blocks, so p.extra[0] is the BST block's share; those readers' offsets already allow for it.
+    // New code must use profAll with the catalogue, not these.
+    const LEGACY_NPROF = 9;
+    p.prof = f.slice(0, LEGACY_NPROF);
+    p.extra = f.slice(LEGACY_NPROF);
   }
   return p;
 }
@@ -56,6 +63,8 @@ export function pick(list, wanted) {
 
 export async function run(ed, args, sleep) {
   const list = await ed.list();
+  const cat = await ed.catalog();                        // block labels and type names, as the firmware reports them
+  const nblk = cat.blocks.length;
   const presets = pick(list, args.presets);
   const was = (await ed.state()).slot;
   const out = [];
@@ -63,6 +72,7 @@ export async function run(ed, args, sleep) {
     for (const p of presets) {
       await ed.select(p.slot);
       await sleep(1.5);                                  // the preset's first blocks
+      const pre = (await ed.state()).preset;             // which type each block runs, and whether it is on
       const a = parsePing(await ed.request(C.PING));
       let max = a.load, b = a;
       for (let t = 0; t < args.seconds; t += 0.5) { await sleep(0.5); b = parsePing(await ed.request(C.PING)); max = Math.max(max, b.load); }
@@ -70,7 +80,8 @@ export async function run(ed, args, sleep) {
                  xrun: b.xrun === undefined ? null : wrap14(a.xrun, b.xrun), clip: b.clip === undefined ? null : wrap14(a.clip, b.clip),
                  stackFree: b.stackFree ?? null, irqStackFree: b.irqStackFree ?? null,
                  bleHeapFree: b.bleHeapFree ?? null, bleTaskStackFree: b.bleTaskStackFree ?? null,
-                 prof: b.prof ?? null, extra: b.extra ?? null });
+                 prof: b.profAll ? b.profAll.slice(0, nblk).map((v, i) => ({ block: cat.blocks[i]?.label ?? `#${i}`, type: cat.blocks[i]?.types[pre.type[i]]?.name ?? "?", on: !!pre.on[i], pct: v })) : null,
+                 extra: b.profAll ? b.profAll.slice(nblk) : null });
     }
   } finally { await ed.select(was).catch(() => {}); }
   return out;
@@ -101,8 +112,8 @@ export async function main(argv, { access, say = console.log } = {}) {
       if (rows.some((r) => r.prof)) {
         say("where the time goes (% of a block, last second):");
         for (const r of rows) if (r.prof) {
-          const parts = r.prof.map((v, i) => [PROF[i] ?? `#${i}`, v]).filter(([, v]) => v);
-          say(`${String(r.slot).padStart(4)} ${r.name.padEnd(14)} ${parts.map(([n, v]) => `${n} ${v}`).join("  ")}`);
+          const parts = r.prof.filter((q) => q.pct).map((q) => `${q.block} ${q.pct} (${q.type}${q.on ? "" : ", off"})`);
+          say(`${String(r.slot).padStart(4)} ${r.name.padEnd(14)} ${parts.join("  ")}`);
         }
       }
       const last = rows[rows.length - 1];
