@@ -593,8 +593,13 @@ static uint32_t ed_stat(uint32_t k)                    /* PING, after the flags 
 #endif
 }
 /* PING's profile (14 bits each): each block's share of an audio block's time over the last second (%, a_pf) */
+#if OP_IO64                /* research/io-latency: after the blocks, PING's extras: collect wait max, deadline margin min, interrupt max (us, last second), late chunks */
+#define ED_PROF ((uint32_t)PX_NBLK + 4u)
+static uint32_t ed_prof(uint32_t k) { return k < (uint32_t)PX_NBLK ? a_pf[k] : a_ex[k - (uint32_t)PX_NBLK]; }
+#else
 #define ED_PROF ((uint32_t)PX_NBLK)
 static uint32_t ed_prof(uint32_t k) { return a_pf[k]; }
+#endif
 #if OP_BLE_TEST             /* the log channel (firmware/ble/ble_diag.h): only this image answers DIAG, the normal firmware does not change */
 #define ED_STATS 8u         /* PING also gives the Bluetooth heap's and tasks' lowest free bytes */
 #define ED_DIAG_LINES 5u

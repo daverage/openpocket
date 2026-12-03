@@ -316,6 +316,25 @@ static float a_acc[A_FR];
 static int32_t a_res2[A_FR];
 static uint32_t a_ioff;                                /* frames of the block in a_acc */
 static uint8_t a_role;                                 /* what the output service that follows does: 0 collect + first chunk, 1 second chunk */
+/* The first chunk plays from the next service, so its write must be done T minus a margin after the block was dispatched (a_t_disp).
+ * A CPU1 result later than that is not waited for: the chunk repeats the block before (a_res2 kept), a_xrun counts it, and the job
+ * stays outstanding until the next dispatch's a_collect (which waits, as in the 128-frame build) so a_res and a_in keep their owner. */
+static uint32_t a_t_disp;
+static volatile uint32_t a_cw_max, a_dm_min = 0xFFFFFFFFu, a_irq_max, a_late_c;   /* ticks since the last second; a_late_c since boot */
+static uint16_t a_ex[4];                                /* PING's extras: collect wait max, deadline margin min, interrupt max (us), late chunks */
+static int a_collect_by(uint32_t t_end)                /* 1 = collected (or nothing to collect); 0 = CPU1 still busy at t_end */
+{
+#if DSP_CPU1
+    if (a_job) {
+        while (fm1_cpu1_busy())
+            if ((int32_t)(fm1_ticks() - t_end) >= 0) return 0;
+        a_job = 0;
+        if (fm1_cpu1_wait() < 0) a_c1_off();           /* done or faulted: returns at once */
+    }
+#endif
+    (void)t_end;
+    return 1;
+}
 static void a_block(const uint8_t *data, int len)      /* a guitar half-block: stored, and at the second one the block's DSP started, or run */
 {
     const uint32_t *s = (const uint32_t *)data;
@@ -344,6 +363,7 @@ static void a_block(const uint8_t *data, int len)      /* a guitar half-block: s
     px_ua_reamp_in(a_in);
 #endif
     tn_capture(a_in, A_FR);
+    a_t_disp = fm1_ticks();
 #if DSP_CPU1
     if (a_c1) {                                        /* CPU1 runs the chain */
         a_commit();
@@ -363,15 +383,24 @@ static void a_send(int32_t *d, uint32_t n)             /* an output half to fill
     if (n > A_IO) n = A_IO;
     const uint32_t o = a_role ? A_IO : 0u;
     if (!a_role) {
-        a_collect();                                   /* the block dispatched one service ago */
-        for (uint32_t i = 0; i < A_FR; i++) a_res2[i] = a_res[i];
+        const uint32_t t_in = fm1_ticks(), t_dl = a_t_disp + A_BUDGET - A_BUDGET / 16u;   /* the block dispatched one service ago */
+        const int ok = a_collect_by(t_dl);
+        const uint32_t t_out = fm1_ticks();
+        if (t_out - t_in > a_cw_max) a_cw_max = t_out - t_in;
+        if (ok) {
+            const uint32_t m = (int32_t)(t_dl - t_out) > 0 ? t_dl - t_out : 0u;
+            if (m < a_dm_min) a_dm_min = m;
+            for (uint32_t i = 0; i < A_FR; i++) a_res2[i] = a_res[i];
 #if OP_UAUDIO
-        if (a_ua) {                                    /* the record ring takes the whole block here, as it did with 128-frame services */
-            const uint32_t t = fm1_ticks();
-            px_ua_rec();
-            a_uat = fm1_ticks() - t;
-        }
+            if (a_ua) {                                /* the record ring takes the whole block here, as it did with 128-frame services */
+                const uint32_t t = fm1_ticks();
+                px_ua_rec();
+                a_uat = fm1_ticks() - t;
+            }
 #endif
+        } else {
+            a_dm_min = 0; a_late_c++; a_xrun++; a_xrun_at = a_blocks;
+        }
     }
     for (uint32_t i = 0; i < n; i++) d[2u * i] = d[2u * i + 1u] = a_res2[o + i];
 #if OP_UAUDIO
@@ -439,7 +468,17 @@ static void a_send(int32_t *d, uint32_t n)             /* an output block filled
 #endif
 #define A_ORDER_TICKS (A_BUDGET / 4u)                  /* an a_enc this soon after an a_dec is the same interrupt's (it comes within microseconds) */
 #include "px_aorder.h"                                /* v42: a_enc and a_dec, in whichever order the driver calls them */
+#if OP_IO64
+void fm1_alnk0_irq(void)
+{
+    const uint32_t t = fm1_ticks();
+    iis_irq_handler(0);
+    const uint32_t d = fm1_ticks() - t;
+    if (d > a_irq_max) a_irq_max = d;
+}
+#else
 void fm1_alnk0_irq(void) { iis_irq_handler(0); }
+#endif
 extern void isr_alnk0(void);
 
 /* ===================== UI -> engine: same structure (px_preset_t), plain copy ===================== */
@@ -588,6 +627,16 @@ static void audio_prof(uint32_t now)                    /* (main loop) once a se
     if (now - t_last < 1000u) return;
     const uint32_t nb = a_blocks - b_last;
     t_last = now; b_last = a_blocks;
+#if OP_IO64
+    {
+        const uint32_t k = FM1_TICKS_PER_US;
+        a_ex[0] = (uint16_t)(a_cw_max / k > 16383u ? 16383u : a_cw_max / k);
+        a_ex[1] = (uint16_t)(a_dm_min == 0xFFFFFFFFu ? 16383u : a_dm_min / k > 16383u ? 16383u : a_dm_min / k);
+        a_ex[2] = (uint16_t)(a_irq_max / k > 16383u ? 16383u : a_irq_max / k);
+        a_ex[3] = (uint16_t)(a_late_c > 16383u ? 16383u : a_late_c);
+        a_cw_max = 0; a_dm_min = 0xFFFFFFFFu; a_irq_max = 0;
+    }
+#endif
     for (int i = 0; i < PX_NBLK; i++) {
         uint32_t t = g_eng.pf[i];
         g_eng.pf[i] = 0;
