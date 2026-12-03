@@ -596,6 +596,15 @@ static uint32_t ed_stat(uint32_t k)                    /* PING, after the flags 
 #if OP_IO64                /* research/io-latency: after the blocks, PING's extras: collect wait max, deadline margin min, interrupt max (us, last second), late chunks */
 #define ED_PROF ((uint32_t)PX_NBLK + 4u)
 static uint32_t ed_prof(uint32_t k) { return k < (uint32_t)PX_NBLK ? a_pf[k] : a_ex[k - (uint32_t)PX_NBLK]; }
+#elif defined(OP_C1DIAG)   /* research/io-latency: after the blocks: fault handler branch, calls, count, echoes (fm1_cpu1.h op_c1d) */
+#define ED_PROF ((uint32_t)PX_NBLK + 4u)
+static uint32_t ed_prof(uint32_t k)
+{
+    uint32_t v;
+    if (k < (uint32_t)PX_NBLK) return a_pf[k];
+    v = k == (uint32_t)PX_NBLK ? op_c1d.br : k == (uint32_t)PX_NBLK + 1u ? op_c1d.calls : k == (uint32_t)PX_NBLK + 2u ? op_c1d.count : op_c1d.echoes;
+    return op_c1d.magic == OP_C1D_MAGIC ? (v > 16383u ? 16383u : v) : 0u;
+}
 #else
 #define ED_PROF ((uint32_t)PX_NBLK)
 static uint32_t ed_prof(uint32_t k) { return a_pf[k]; }
@@ -747,8 +756,21 @@ static void app_main(void)
                 ft_box(0, 96, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
                 l[0] = 0; b_str(l, "RETS "); hex8(h, fm1_crash.rets); b_str(l, h); b_str(l, "  VEC "); b_num(l, fm1_crash.vec);
                 ft_box(0, 114, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+#ifdef OP_C1DIAG
+                if (op_c1d.magic == OP_C1D_MAGIC) {
+                    l[0] = 0; b_str(l, "BR "); b_num(l, op_c1d.br); b_str(l, " CALLS "); b_num(l, op_c1d.calls); b_str(l, " CNT "); b_num(l, op_c1d.count);
+                    b_str(l, " ECH "); b_num(l, op_c1d.echoes);
+                    ft_box(0, 132, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+                    l[0] = 0; b_str(l, "EMU0 "); hex8(h, op_c1d.emu0); b_str(l, h); b_str(l, " EMU1 "); hex8(h, op_c1d.emu1); b_str(l, h);
+                    ft_box(0, 204, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+                    l[0] = 0; b_str(l, "RQ "); b_num(l, op_c1d.req); b_str(l, " CP "); b_num(l, op_c1d.comp); b_str(l, " RJ "); b_num(l, op_c1d.rej);
+                    b_str(l, " CPU "); b_num(l, op_c1d.cpu);
+                    ft_box(0, 222, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+                }
+#else
                 l[0] = 0; b_str(l, "DSP CODE AT "); hex8(h, (uint32_t)(uintptr_t)px_block_label); b_str(l, h);
                 ft_box(0, 132, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+#endif
                 l[0] = 0; b_str(l, "UPTIME "); b_num(l, fm1_crash.uptime_ms); b_str(l, " MS  DBG "); hex8(h, fm1_crash.dbg); b_str(l, h);
                 ft_box(0, 150, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
             }
@@ -758,7 +780,9 @@ static void app_main(void)
             l[0] = 0; b_str(l, "NAN "); b_num(l, op_diag.nans); b_str(l, "  CPU1 "); b_num(l, op_diag.c1);
             b_str(l, "  LOOPS "); b_num(l, op_diag.loops);
             ft_box(0, 186, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+#ifndef OP_C1DIAG
             ft_box(0, 212, 240, "PHOTO THIS FOR A BUG REPORT", &FT_SM, UI_ACC, UI_BG, 1);
+#endif
             for (int i = 0; i < 120; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }   /* 12 s */
             lcd_rect(0, 0, 240, 240, UI_BG);
             ft_box(0, 98, 240, "OPENPOCKET", &FT_MD, UI_ACC, UI_BG, 1);

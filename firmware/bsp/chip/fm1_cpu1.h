@@ -326,21 +326,44 @@ static uint32_t fm1_cpu1_stack_used(void)
  * called): it records it and parks until CPU0 holds it (the crash screen and fm1_reboot on CPU1 would hold CPU1
  * itself: a frozen FM-1). Only CPU0 can finish restoring the debug guards after a hold. Without the fallback, CPU0
  * restarts there (fm1_cpu1_failure). With it, CPU0's own crash beside a running CPU1 bars it */
+#ifdef OP_C1DIAG   /* research/io-latency: what the fault handler saw, kept in .noinit (shown at the next boot and in PING) */
+#define OP_C1D_MAGIC 0x43314431u
+struct op_c1d_s { uint32_t magic, calls, br, cpu, dbg, emu0, emu1, count, echoes, req, comp, rej, jobs, ready, pc, rets; };
+struct op_c1d_s op_c1d __attribute__((section(".noinit")));
+#define C1D_BR(b) (op_c1d.br = (b))
+#else
+#define C1D_BR(b) ((void)0)
+#endif
 static int fm1_cpu1_fault_c(const uint32_t *f)
 {
     uint32_t cpu = fm1_cnum(), dbg = FM1_DBG_MSG, was;
-    if (!cpu && (dbg & FM1_DBG_C0))
+#ifdef OP_C1DIAG
+    if (op_c1d.magic != OP_C1D_MAGIC) { uint32_t *z = (uint32_t *)&op_c1d; for (uint32_t i = 0; i < sizeof op_c1d / 4u; i++) z[i] = 0; op_c1d.magic = OP_C1D_MAGIC; }
+    op_c1d.calls++; op_c1d.cpu = cpu; op_c1d.dbg = dbg; op_c1d.emu0 = FM1_EMU_MSG; op_c1d.emu1 = FM1_C1_EMU_MSG;
+    op_c1d.count = fm1_cpu1_fault.count; op_c1d.echoes = fm1_cpu1_fault.echoes;
+    op_c1d.req = fm1_cpu1_mb.request; op_c1d.comp = fm1_cpu1_mb.complete; op_c1d.rej = fm1_cpu1_mb.rejected;
+    op_c1d.jobs = fm1_cpu1_mb.jobs; op_c1d.ready = fm1_cpu1_mb.ready; op_c1d.pc = f[16]; op_c1d.rets = f[25];
+#endif
+    if (!cpu && (dbg & FM1_DBG_C0)) {
+        C1D_BR(1);
         goto own;
+    }
     /* CPU1 took it too and cleared DBG_MSG first. Once per CPU1 fault, so a genuine CPU0 exception with DBG_MSG
      * clear that lands in that window is resumed once; it faults again and is reported then */
     if (!cpu && !(dbg & FM1_DBG_C1)) {
-        if (fm1_cpu1_fault.echoes >= fm1_cpu1_fault.count)
+        if (fm1_cpu1_fault.echoes >= fm1_cpu1_fault.count) {
+            C1D_BR(2);
             goto own;
+        }
         fm1_cpu1_fault.echoes++;
+        C1D_BR(3);
         return 1;
     }
-    if (!cpu && fm1_cpu1_fault.count >= 16u)
-        goto own;                               /* a hold that did not take */
+    if (!cpu && fm1_cpu1_fault.count >= 16u) {
+        C1D_BR(4);
+        goto own;
+    }
+    C1D_BR(cpu ? 6 : 5);                               /* a hold that did not take */
     if (!cpu)
         fm1_cpu1_stop();
     fm1_cpu1_fault.cpu = cpu;

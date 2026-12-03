@@ -130,3 +130,15 @@ Stop criterion met (unsafe deadline behaviour: silence on a preset production pl
 
 ### Not done
 CPU1 deadline path and the collect-wait / margin figures (no CPU1 on this unit); load points of 60 %, 78 % and near overload under B beyond Ziggy; dry bypass; the NUX direct loopback; tuner, display responsiveness, scenes, POLY OCTAVE 2 and POG, sustained heavy processing, USB MIDI beyond the editor's own traffic.
+
+## 11. Why CPU1 is off on this BlackBox (2026-12-03)
+
+- The MIDI page said `CORE 2 OFF: UNTIL POWER-OFF` (reason 3, BARRED): `fm1_cpu1_bar` in `.noinit` is set whenever CPU0 crashes while CPU1 runs
+  (`fm1_cpu1.h`, `own:`), survives resets and reflashes (build id hardcoded 403), and clears only when the RAM loses power.
+- After a real power loss CPU1 starts (`CPU1 1` in the report) and CPU0 crashes 3.7 s, 11.1 s (production v106) and 6.5 s (c1diag) later, vec 1.
+  Crash PCs: v106 `01C5FFFE` = the `csync` at the head of `a_collect`'s wait loop (not a boundary effect); c1diag `020067E4` = a load in `tuner_estimate`.
+  The exception lands on arbitrary CPU0 instructions, so it is not CPU0's own bug.
+- c1diag (`-DOP_C1DIAG=1`, `package-c1diag`): handler called once, branch 2 (no DBG bit, fault count 0, echoes 0), DBG 0, EMU0 0, EMU1 `00000008`,
+  job request = complete = 1871, mailbox `rejected` = 2 (CPU1 refused two jobs). Report line "CPU 1" for the handler's core contradicts branch 2 (needs `!cpu`): unresolved.
+- Reading: CPU1 runs but misreads shared RAM (the known issue, keremimo/melodee#17, fm1-x0x#10) and the fault reaches CPU0 with no DBG cause, so the
+  handler files it as CPU0's own crash. This unit cannot hold two cores. Candidate B's CPU1 path needs another unit.
