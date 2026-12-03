@@ -601,6 +601,11 @@ static uint32_t ed_prof(uint32_t k) { return a_pf[k]; }
 #define ED_DIAG_LEN 224u
 static void ed_diag_line(uint32_t i, char *out);
 #endif
+#if defined(OP_HWMATH_DIAG) && !OP_BLE_TEST   /* the hardware-math results, paged: 12 lines of up to 63 characters a reply (firmware/hwmath_diag.h) */
+#define ED_DIAG_LINES 12u
+#define ED_DIAG_LEN 64u
+static void ed_diag_line(uint32_t i, char *out);
+#endif
 #include "px_editor.h"      /* the web editor (docs/EDITOR-PROTOCOL.md) */
 #include "px_midi_io.h"     /* musical MIDI over USB (docs/MIDI.md) */
 #endif
@@ -610,6 +615,9 @@ static void ed_diag_line(uint32_t i, char *out);
 #error "LED_PROBE needs the normal build: USB (the web installer) is the way back"
 #endif
 #include "led_probe.h"      /* the LED map (issue #8) */
+#endif
+#ifdef OP_HWMATH_DIAG
+#include "hwmath_diag.h"   /* research: FFT / vector block measurements (test channel hwmath-diag) */
 #endif
 #if OP_BLE_TEST             /* the Bluetooth MIDI test image (docs/BLE-TEST.md): make ble */
 #include "ble/ble_os.c"
@@ -713,6 +721,9 @@ static void app_main(void)
         for (int i = 0; i < 300; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }
         lcd_rect(0, 0, 240, 240, UI_BG);
     }
+#endif
+#ifdef OP_HWMATH_DIAG
+    hwmath_diag_boot();
 #endif
     for (int i = 0; i < 6; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }
     /* --- report of the previous boot, if it did not finish (or crashed) --- */

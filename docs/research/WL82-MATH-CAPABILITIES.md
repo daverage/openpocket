@@ -150,3 +150,28 @@ Not checked: that the official Gitee repo (`Jieli-Tech/fw-AC79_AIoT_SDK`) and th
 7. **Safety**: every wait is bounded (counted polls and a TIMER4 limit); on a timeout the diagnostic writes `CON = 0`, checks bit 7 and the busy state, and refuses to reuse the buffers or the block until it reads idle; the product firmware never does this.
 8. Compare 360 and 396 MHz by running the same image with `OP_CPU_MULT=270`.
 No NAM or retired pitch code is restored; nothing here is an effect.
+
+## Measured on the pedal: hwmath-diag build 1007 (BlackBox, 396 MHz, 2026-12-03)
+
+Source: `firmware/hwmath_diag.h` (test channel only, documented job layouts only), raw output `docs/research/hwmath-diag-1007-results.txt`, read over USB with `tools/research/hwd_read.mjs`. One run, one unit.
+
+| Item | Measured |
+|---|---|
+| Dot product 0xAA1 | exact vs C; 256 pairs 2.7 us (about 4 cycles per multiply-add) |
+| Complex FFT 512 / 1024 | 29.9 / 58.3 us out of place; 1024 in place 71.8 us (slower) |
+| Real FFT 512 / 1024 | 15.0 / 36.4 us |
+| Gain and precision | forward and inverse gain exactly 1 (no scaling); error -123..-128 dB vs a float DFT; round trip -126..-128 dB |
+| Headroom (complex 512 forward) | fine to an input peak of 2^22; wraps at 2^26 and above (random full-band input) |
+| Complex multiply (z = y*x >> q, not conjugated) | exact (max error 1 LSB); 36: 0.83 us, 144: 3.0, 288: 5.95, 1152: 23.4 (about 20 ns, 8 cycles, per value) |
+| Complex squared magnitude | exact up to 288 values; 36: 0.50 us, 144: 1.58, 288: 3.04 (about 10 ns per value) |
+| Job length limit | 1152 complex values (2304 ints) gave a wrong magnitude result: only 128 values done, which fits a length field that wraps at 2048. Split jobs below 2048 ints |
+| Batch of two 512 FFTs | 59.75 us, the same as two single starts: no gain from batching |
+| CON = 0 during a job | does not stop it: at 2, 10, 20 and 40 us all 2048 output words were still written, equal to a full run. CON reads 0x10000 straight after the write and 0x10080 later (bit 16 looks like a busy flag, a guess). A timed-out job's buffers must not be reused until it has finished |
+| Done flag | CON = 0 does not clear it; write 0x40 first, or the next job appears to finish in 0.04 us without running |
+| CPU speed while the block works | register loop 100%, RAM-reading loops 97% (the block ran 67 FFTs in 4 ms): little contention |
+| End to end, real 1024 frame (window, float to int, forward, inverse, int to float) | 185.6 us, 6% of a 2.9 ms block; of that 64.7 us input conversion, 36.4 forward, 36.4 inverse, 44.0 output conversion |
+| Same frame, plain C float FFT + IFFT on the CPU (flash code, not tuned) | 2411 us (83% of a block) |
+| Low level signal | amplitude 0.001 (-60 dBFS) at the fixed 2^21 scale: -64 dB error against the signal; 0.5: -118 dB |
+| Safety | no guard-word damage; stack use under 512 B beyond the start frame; longest job 71.8 us |
+
+Reading: the block is fast and clean for FFTs, and cheap beside the CPU, but conversions between float and integer cost more than the transforms in a spectral frame, and the CPU baseline is untuned, so the 13x figure overstates the practical gain. Not measured: an optimised CPU FFT, the vector multiply on small batches inside a real effect, any pitch or effect code.

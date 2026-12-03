@@ -429,8 +429,9 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
 #ifdef ED_DIAG_LINES
     case ED_DIAG: {                                    /* read only: nothing here changes the pedal */
         static char l[ED_DIAG_LEN];
+        const uint32_t base = n ? (uint32_t)a[0] * ED_DIAG_LINES : 0u;   /* an image with more lines than fit one reply: the request names the page */
         ed_b(ED_DIAG_LINES);
-        for (i = 0; i < ED_DIAG_LINES; i++) { ed_diag_line(i, l); ed_str(l, sizeof l - 1u); }
+        for (i = 0; i < ED_DIAG_LINES; i++) { ed_diag_line(base + i, l); ed_str(l, sizeof l - 1u); }
         break;
     }
 #endif
