@@ -18,6 +18,9 @@
 #endif
 #define FELUCCA_ID "FM-1_900"
 #include "fm1_time.h"
+#ifdef OP_IRQSTAT
+#include "px_irqstat.h"   /* research: what TIMER5 (USB, prio 4) costs the audio interrupt (prio 3) */
+#endif
 #include "fm1_sys.h"
 #include "fm1_irq.h"
 #include "fm1_clock.h"     /* v106: the system clock at 396 MHz (OP_CPU_MULT); the clock probe test build shows the registers */
@@ -648,8 +651,13 @@ static uint32_t op_hwb_pg;
 #else
 #define OP_HWB_N 0u
 #endif
+#ifdef OP_IRQSTAT
+#define OP_IRQ_N (OPI_NW * 3u)
+#else
+#define OP_IRQ_N 0u
+#endif
 #define OP_RD_BASE 44u
-#define OP_RD_N (OP_RD_BASE + OP_RS_N + OP_WX_N + OP_C1S_N + OP_HWB_N) /*              /* + the timed loop: 1M iterations in TIMER4 ticks (24 MHz), 2 figures: the measured clock, comparable between builds */
+#define OP_RD_N (OP_RD_BASE + OP_RS_N + OP_WX_N + OP_C1S_N + OP_HWB_N + OP_IRQ_N) /*              /* + the timed loop: 1M iterations in TIMER4 ticks (24 MHz), 2 figures: the measured clock, comparable between builds */
 static uint16_t op_rd[OP_RD_N];
 static uint32_t op_t4loop;
 /* boot counter in .noinit: counts every boot since the RAM last lost power (a power loss clears it). A change mid-run is a reset the poller missed; the P33 reset
@@ -801,6 +809,13 @@ static void op_rd_snap(void)
     for (i = 0; i < 12u; i++) {
         uint32_t v = hwb_w[op_hwb_pg * 12u + i];
         op_rd[k++] = (uint16_t)(v & 0x3FFFu); op_rd[k++] = (uint16_t)((v >> 14) & 0x3FFFu); op_rd[k++] = (uint16_t)(v >> 28);
+    }
+#endif
+#ifdef OP_IRQSTAT
+    {
+        uint32_t w[OPI_NW];
+        opi_words(w);
+        for (i = 0; i < OPI_NW; i++) { op_rd[k++] = (uint16_t)(w[i] & 0x3FFFu); op_rd[k++] = (uint16_t)((w[i] >> 14) & 0x3FFFu); op_rd[k++] = (uint16_t)(w[i] >> 28); }
     }
 #endif
 }

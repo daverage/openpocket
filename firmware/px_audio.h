@@ -476,6 +476,13 @@ void fm1_alnk0_irq(void)
     const uint32_t d = fm1_ticks() - t;
     if (d > a_irq_max) a_irq_max = d;
 }
+#elif defined(OP_IRQSTAT)
+void fm1_alnk0_irq(void)
+{
+    const uint32_t t = opi_a_in();
+    iis_irq_handler(0);
+    opi_a_out(t);
+}
 #else
 void fm1_alnk0_irq(void) { iis_irq_handler(0); }
 #endif

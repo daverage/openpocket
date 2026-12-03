@@ -63,6 +63,10 @@ static void uad_poll(void);                     /* px_uaudio.h: the gaps between
 void fm1_timer5_irq(void)                       /* 10 kHz; USB at 2 kHz */
 {
     fm1_timer5_ack();
+#ifdef OP_IRQSTAT
+    const uint32_t opi_t0 = fm1_ticks();
+    uint32_t opi_poll = 0;
+#endif
 #if OP_BLE_TEST                                 /* a ble_poll that does not return: the crash screen says where (ble_status.h) */
     if (ble_stall_tick())
         FM1_VEC[FM1_IRQ_TIMER5] = (uint32_t)(uintptr_t)(fm1_fatal_stubs + 6u * FM1_IRQ_TIMER5);
@@ -73,7 +77,13 @@ void fm1_timer5_irq(void)                       /* 10 kHz; USB at 2 kHz */
         uad_poll();
 #endif
         usb_poll();
+#ifdef OP_IRQSTAT
+        opi_poll = 1;
+#endif
     }
+#ifdef OP_IRQSTAT
+    opi_t5(opi_t0, opi_poll);
+#endif
 }
 extern void isr_timer5(void);
 
