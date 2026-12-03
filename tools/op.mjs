@@ -147,7 +147,7 @@ const commands = {
   "package-hwbench": () => inContainer(["sh", "-c",
     "OP_CHANNEL=hwbench OP_TEST_VERSION=106 OP_DSP_EXTRA='-DOP_C1DIAG=1 -DOP_REGDUMP=1 -DOP_CPU_MULT=279u -DOP_C1NOJOB=1 -DOP_HWBENCH=1' sh firmware/build.sh"]),
   "package-irqstat": () => inContainer(["sh", "-c",
-    "OP_CHANNEL=irqstat OP_TEST_VERSION=106 OP_DSP_EXTRA='-DOP_C1DIAG=1 -DOP_REGDUMP=1 -DOP_CPU_MULT=279u -DOP_C1STAT=1 -DOP_C1SYNC=0 -DOP_IRQSTAT=1' sh firmware/build.sh"]),
+    "OP_CHANNEL=irqstat OP_TEST_VERSION=106 OP_DSP_EXTRA='-DOP_C1DIAG=1 -DOP_REGDUMP=1 -DOP_CPU_MULT=279u -DOP_IRQSTAT=1' sh firmware/build.sh"]),
   "package-dcdc": () => inContainer(["sh", "-c",
     "OP_CHANNEL=dcdc OP_TEST_VERSION=106 OP_DSP_EXTRA='-DOP_C1DIAG=1 -DOP_REGDUMP=1 -DOP_CPU_MULT=279u -DOP_C1STAT=1 -DOP_C1SYNC=0 -DOP_C1NOJOB=1 -DOP_DCDC_ONLY=1' sh firmware/build.sh"]),
   "package-dcdc-c1base": () => inContainer(["sh", "-c",

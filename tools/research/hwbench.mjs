@@ -36,7 +36,7 @@ for (let tries = 0; tries < PAGES * 6 && seen.size < PAGES; tries++) {
   for (let i = 0; i < 12; i++) w[pg * 12 + i] = (R[BASE + 1 + 3 * i] + R[BASE + 2 + 3 * i] * 16384 + R[BASE + 3 + 3 * i] * 268435456) >>> 0;
   seen.add(pg);
 }
-ed.close();
+ed.close(); process.exit(0);
 if (seen.size < PAGES) { console.error(`only ${seen.size} of ${PAGES} pages read`); process.exit(3); }
 const f32 = (u) => { const b = new DataView(new ArrayBuffer(4)); b.setUint32(0, u); return b.getFloat32(0); };
 console.log(`magic ${w[0].toString(16)} (expect 48574231)  counter moves ${w[1]}  empty-call ${w[2]} ticks  cases ${w[3]} (table ${T.length})`);

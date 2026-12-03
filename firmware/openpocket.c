@@ -652,7 +652,9 @@ static uint32_t op_hwb_pg;
 #define OP_HWB_N 0u
 #endif
 #ifdef OP_IRQSTAT
-#define OP_IRQ_N (OPI_NW * 3u)
+#define OP_IRQ_PAGES 3u          /* the 28 words of px_irqstat.h, 12 a PING (3 figures each) after the page number | pages << 8; a snapshot is taken at page 0. An odd page count (the page advances twice a PING). PING's figure count is one 7-bit byte: at most 127 */
+#define OP_IRQ_N 37u
+static uint32_t op_irq_pg, op_irq_w[36];
 #else
 #define OP_IRQ_N 0u
 #endif
@@ -813,9 +815,10 @@ static void op_rd_snap(void)
 #endif
 #ifdef OP_IRQSTAT
     {
-        uint32_t w[OPI_NW];
-        opi_words(w);
-        for (i = 0; i < OPI_NW; i++) { op_rd[k++] = (uint16_t)(w[i] & 0x3FFFu); op_rd[k++] = (uint16_t)((w[i] >> 14) & 0x3FFFu); op_rd[k++] = (uint16_t)(w[i] >> 28); }
+        op_irq_pg = (op_irq_pg + 1u) % OP_IRQ_PAGES;
+        if (op_irq_pg == 0) opi_words(op_irq_w);
+        op_rd[k++] = (uint16_t)(op_irq_pg | (OP_IRQ_PAGES << 8));
+        for (i = 0; i < 12u; i++) { const uint32_t v = op_irq_w[op_irq_pg * 12u + i]; op_rd[k++] = (uint16_t)(v & 0x3FFFu); op_rd[k++] = (uint16_t)((v >> 14) & 0x3FFFu); op_rd[k++] = (uint16_t)(v >> 28); }
     }
 #endif
 }
