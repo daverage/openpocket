@@ -1,0 +1,19 @@
+{"t":"2026-12-03T15:22:57.452Z","ev":"start","label":"c384-retry","minutes":10,"presets":["18:POLY OCTAVES"],"regs":{"anaCon":[119,96,24,0,0,71,11,0,0,27],"rstSrc":4,"sysClk":6,"mux":449,"pll1con1":122695966,"multField":288,"vdc14Boot":3,"sysvddBoot":11,"vdc14Now":3,"sysvddNow":11,"loop1M_t4":562501},"secondCore":true,"c1d":[0,0,0,0],"load":21}
+{"t":"2026-12-03T15:22:57.456Z","ev":"select","slot":18,"name":"POLY OCTAVES"}
+{"t":"2026-12-03T15:22:58.964Z","ev":"poll","load":70,"peak":74,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:23:01.970Z","ev":"poll","load":70,"peak":74,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:23:04.978Z","ev":"poll","load":70,"peak":74,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:23:07.984Z","ev":"poll","load":70,"peak":74,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:23:10.989Z","ev":"poll","load":70,"peak":74,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:23:13.995Z","ev":"poll","load":70,"peak":74,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:23:17.000Z","ev":"poll","load":70,"peak":74,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:23:20.006Z","ev":"poll","load":70,"peak":74,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:23:23.012Z","ev":"poll","load":70,"peak":74,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:23:26.019Z","ev":"poll","load":70,"peak":74,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:23:29.026Z","ev":"poll","load":70,"peak":74,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:23:32.031Z","ev":"poll","load":70,"peak":74,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:23:35.036Z","ev":"poll","load":70,"peak":74,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:23:38.042Z","ev":"poll","load":70,"peak":74,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:23:44.098Z","ev":"error","msg":"the pedal did not answer","fails":1}
+{"t":"2026-12-03T15:23:50.154Z","ev":"error","msg":"the pedal did not answer","fails":2}
+{"t":"2026-12-03T15:23:50.155Z","ev":"DEVICE LOST","elapsedS":53,"note":"crash suspected: photograph the screen, do not power cycle yet"}
