@@ -1,0 +1,9 @@
+{"t":"2026-12-03T15:58:13.788Z","ev":"start","label":"qv384-warm45","minutes":45,"presets":["27:Gig","29:Acoustic","28:Ziggy","18:POLY OCTAVES"],"regs":{"anaCon":[119,96,24,0,0,71,15,0,0,31],"rstSrc":4,"sysClk":6,"mux":449,"pll1con1":122695966,"multField":288,"vdc14Boot":3,"sysvddBoot":11,"vdc14Now":7,"sysvddNow":15,"loop1M_t4":562501,"bootSeq":1,"rstAtBoot":4},"secondCore":true,"c1d":[0,0,0,0],"load":21}
+{"t":"2026-12-03T15:58:13.790Z","ev":"select","slot":27,"name":"Gig"}
+{"t":"2026-12-03T15:58:15.295Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":7,"sysvdd":15}
+{"t":"2026-12-03T15:58:18.301Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":7,"sysvdd":15}
+{"t":"2026-12-03T15:58:21.305Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":7,"sysvdd":15}
+{"t":"2026-12-03T15:58:24.309Z","ev":"poll","load":20,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":7,"sysvdd":15}
+{"t":"2026-12-03T15:58:27.313Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":7,"sysvdd":15}
+{"t":"2026-12-03T15:58:30.316Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":7,"sysvdd":15}
+{"t":"2026-12-03T15:58:33.320Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":7,"sysvdd":15}
