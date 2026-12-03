@@ -601,8 +601,9 @@ static uint32_t ed_prof(uint32_t k) { return k < (uint32_t)PX_NBLK ? a_pf[k] : a
 /* READ ONLY. Layout after the blocks (14-bit figures): [0..3] c1d, then P33 regs 0..9, P33 0x94, P33 RST_SRC, then 3 figures (bits 0-13, 14-27, 28-31) of each of
  * 0x10014 SYS_CLK_CON, 0x1000C CLK_MUX, 0x10008 C1_SYS_DIV, 0x119A8 PLL1_CON0, 0x119AC PLL1_CON1, 0x119A0 PLL0_CON0, 0x40204 FLASH_DIV, 0x1EEE004 C1_CON,
  * then op_pwr vdc0, sys0 (levels read at boot), vdc1, sys1. 4 + 12 + 24 + 4 = 44 figures. */
-#define OP_RD_N 40u
+#define OP_RD_N 42u              /* + the timed loop: 1M iterations in TIMER4 ticks (24 MHz), 2 figures: the measured clock, comparable between builds */
 static uint16_t op_rd[OP_RD_N];
+static uint32_t op_t4loop;
 static void op_rd_snap(void)
 {
     static const uint32_t ra[8] = {0x10014u, 0x1000Cu, 0x10008u, 0x119A8u, 0x119ACu, 0x119A0u, 0x40204u, 0x1EEE004u};
@@ -615,6 +616,7 @@ static void op_rd_snap(void)
         op_rd[k++] = (uint16_t)(v & 0x3FFFu); op_rd[k++] = (uint16_t)((v >> 14) & 0x3FFFu); op_rd[k++] = (uint16_t)(v >> 28);
     }
     op_rd[k++] = op_pwr.vdc0; op_rd[k++] = op_pwr.sys0; op_rd[k++] = (uint16_t)fm1_vdc14(); op_rd[k++] = (uint16_t)fm1_sysvdd();
+    op_rd[k++] = (uint16_t)(op_t4loop & 0x3FFFu); op_rd[k++] = (uint16_t)(op_t4loop >> 14);
 }
 #define ED_PROF ((uint32_t)PX_NBLK + 4u + OP_RD_N)
 #else
@@ -697,6 +699,16 @@ static void app_main(void)
 #if !OP_BLE_TEST                         /* v106: 396 MHz (PLL1 x297; stock 360 = x270). Before the second core, audio and interrupts. The Bluetooth test image
                                           * stays at 360: its controller library takes the system clock as 360 MHz (ble_rf.c sys_clk_get). A failed read-back puts the stock clock back. */
     op_clock_status = fm1_clock_set_mult(OP_CPU_MULT);
+#endif
+#ifdef OP_REGDUMP
+    {   /* read-only: a timed loop after the clock is set (pass 0 warms the cache), shown in the register report */
+        uint32_t t0, n, acc = 0;
+        for (int pass = 0; pass < 2; pass++) {
+            t0 = CLK_T4_CNT;
+            for (n = 0; n < 1000000u; n++) { __asm__ volatile("" : "+r"(acc)); acc += n; }
+            op_t4loop = (uint32_t)(CLK_T4_CNT - t0);
+        }
+    }
 #endif
 #if !AUDIO_PROBE
     {   /* before the second core starts: the data-cache ways as RAM (through a pointer: it is RAM code) */
