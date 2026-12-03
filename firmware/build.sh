@@ -57,6 +57,10 @@ $CC $FP ${OP_FW_OPT:--Os} -ffunction-sections -fno-builtin -Wall -Wno-unused-fun
     -I"$BSP/chip" -I"$BSP/boards/fm1" -include "$O/channel.h" -c "$HERE/openpocket.c" -o "$O/openpocket.o"
 $CC $FP ${OP_DSP_OPT:--O2} -ffunction-sections -fno-builtin $DSPDEF $INC -c "$HERE/../engine/px_dsp.c" -o "$O/px_dsp.o"
 $CC $FP -O2 -fno-builtin -c "$HERE/px_math.c" -o "$O/px_math.o"
+HWBOBJ=""
+case "$OP_DSP_EXTRA" in *OP_HWBENCH*)   # research: hardware-arithmetic benchmark (firmware/hwbench.c, RAM code); needs the SDK's instruction set rev 3 for the Q15 SIMD case
+  $CC $FP -minstrev3 -O2 -ffunction-sections -fno-builtin -I"$HERE/../engine" -c "$HERE/hwbench.c" -o "$O/hwbench.o"; HWBOBJ="$O/hwbench.o";;
+esac
 BLEOBJ=""; MAPOPT=""
 MAPOPT="-Map $O/openpocket.map"   # every build keeps its linker map (resource reports)
 if [ -n "$OP_BLE" ]; then
@@ -88,8 +92,8 @@ python3 "$HERE/../tools/ramcode.py" "$O/px_dsp.o" --plain $RAM_DSP
 python3 "$HERE/../tools/ramcode.py" "$O/openpocket.o" $RAM_FW
 # a direct call between the flash code and the RAM code is out of the CPU's call range: refuse it with its name
 # (v40: the audio path's RAM code, .ram_text.dsp.*, is within range by its place, firmware/app.ld)
-python3 "$HERE/../tools/check_calls.py" "$O/crt0.o" "$O/vec.o" "$O/isr.o" $CPU1OBJ "$O/openpocket.o" "$O/px_dsp.o" "$O/px_math.o"
-"$TC/pi32v2/bin/ld" --defsym "op_guard_stack=$GUARD_STACK" -T "$HERE/app.ld" "$O/crt0.o" "$O/vec.o" "$O/isr.o" $CPU1OBJ "$O/openpocket.o" "$O/px_dsp.o" "$O/px_math.o" "$O/iis.o" $BLEOBJ $MAPOPT -o "$O/openpocket.elf"
+python3 "$HERE/../tools/check_calls.py" "$O/crt0.o" "$O/vec.o" "$O/isr.o" $CPU1OBJ "$O/openpocket.o" "$O/px_dsp.o" "$O/px_math.o" $HWBOBJ
+"$TC/pi32v2/bin/ld" --defsym "op_guard_stack=$GUARD_STACK" -T "$HERE/app.ld" "$O/crt0.o" "$O/vec.o" "$O/isr.o" $CPU1OBJ "$O/openpocket.o" "$O/px_dsp.o" "$O/px_math.o" $HWBOBJ "$O/iis.o" $BLEOBJ $MAPOPT -o "$O/openpocket.elf"
 # symbol map: used to translate a crash address (PC) into a function name
 "$TC/common/bin/objdump" -t "$O/openpocket.elf" 2>/dev/null | sort > "$O/symbols.txt" || true
 "$TC/common/bin/objcopy" -O binary -j .text     "$O/openpocket.elf" "$O/text.bin"

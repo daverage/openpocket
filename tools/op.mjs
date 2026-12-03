@@ -144,6 +144,8 @@ const commands = {
     "OP_CHANNEL=c1event OP_TEST_VERSION=106 OP_DSP_EXTRA='-DOP_C1DIAG=1 -DOP_REGDUMP=1 -DOP_CPU_MULT=279u -DOP_C1STAT=1 -DOP_C1SYNC=4' sh firmware/build.sh"]),
   "package-c1nojob": () => inContainer(["sh", "-c",
     "OP_CHANNEL=c1nojob OP_TEST_VERSION=106 OP_DSP_EXTRA='-DOP_C1DIAG=1 -DOP_REGDUMP=1 -DOP_CPU_MULT=279u -DOP_C1STAT=1 -DOP_C1SYNC=0 -DOP_C1NOJOB=1' sh firmware/build.sh"]),
+  "package-hwbench": () => inContainer(["sh", "-c",
+    "OP_CHANNEL=hwbench OP_TEST_VERSION=106 OP_DSP_EXTRA='-DOP_C1DIAG=1 -DOP_REGDUMP=1 -DOP_CPU_MULT=279u -DOP_C1NOJOB=1 -DOP_HWBENCH=1' sh firmware/build.sh"]),
   "package-c1base360": () => inContainer(["sh", "-c",
     "OP_CHANNEL=c1base360 OP_TEST_VERSION=106 OP_DSP_EXTRA='-DOP_C1DIAG=1 -DOP_REGDUMP=1 -DOP_CPU_MULT=270u -DOP_C1STAT=1 -DOP_C1SYNC=0' sh firmware/build.sh"]),
   "package-c1both": () => inContainer(["sh", "-c",

@@ -638,8 +638,18 @@ static uint32_t ed_prof(uint32_t k) { return k < (uint32_t)PX_NBLK ? a_pf[k] : a
 #else
 #define OP_C1S_N 0u
 #endif
+#ifdef OP_HWBENCH
+#define OP_HWB_PAGES 21u         /* firmware/hwbench.c: hwb_w[] (252 words), 12 a PING (3 figures each), with the page number | pages << 8 in front */
+#define OP_HWB_N 37u
+extern uint32_t hwb_w[];
+void hwb_run_all(void);
+void hwb_bg(void);
+static uint32_t op_hwb_pg;
+#else
+#define OP_HWB_N 0u
+#endif
 #define OP_RD_BASE 44u
-#define OP_RD_N (OP_RD_BASE + OP_RS_N + OP_WX_N + OP_C1S_N) /*              /* + the timed loop: 1M iterations in TIMER4 ticks (24 MHz), 2 figures: the measured clock, comparable between builds */
+#define OP_RD_N (OP_RD_BASE + OP_RS_N + OP_WX_N + OP_C1S_N + OP_HWB_N) /*              /* + the timed loop: 1M iterations in TIMER4 ticks (24 MHz), 2 figures: the measured clock, comparable between builds */
 static uint16_t op_rd[OP_RD_N];
 static uint32_t op_t4loop;
 /* boot counter in .noinit: counts every boot since the RAM last lost power (a power loss clears it). A change mid-run is a reset the poller missed; the P33 reset
@@ -785,6 +795,14 @@ static void op_rd_snap(void)
         }
     }
 #endif
+#ifdef OP_HWBENCH
+    op_hwb_pg = (op_hwb_pg + 1u) % OP_HWB_PAGES;
+    op_rd[k++] = (uint16_t)(op_hwb_pg | (OP_HWB_PAGES << 8));
+    for (i = 0; i < 12u; i++) {
+        uint32_t v = hwb_w[op_hwb_pg * 12u + i];
+        op_rd[k++] = (uint16_t)(v & 0x3FFFu); op_rd[k++] = (uint16_t)((v >> 14) & 0x3FFFu); op_rd[k++] = (uint16_t)(v >> 28);
+    }
+#endif
 }
 #define ED_PROF ((uint32_t)PX_NBLK + 4u + OP_RD_N)
 #else
@@ -911,6 +929,9 @@ static void app_main(void)
         void (*volatile f)(void) = pxc_init;
         f();
     }
+#endif
+#ifdef OP_HWBENCH   /* research: the hardware-arithmetic benchmark, phase A: alone on the chip (second core not started), interrupts still off (RAM code: through a pointer) */
+    { void (*volatile f)(void) = hwb_run_all; f(); }
 #endif
 #if DSP_CPU1
 #ifdef OP_C1STAT
@@ -1075,6 +1096,9 @@ static void app_main(void)
     for (;;) {
         uint32_t now = ms_now();
         fm1_wdt_feed();
+#ifdef OP_HWBENCH
+        { void (*volatile f)(void) = hwb_bg; f(); }   /* phase B: a subset with the audio, USB and MIDI interrupts live */
+#endif
 #if OP_BLE_TEST
         ble_test_poll();
 #endif
