@@ -98,3 +98,35 @@ Section 2 assumed the 64-frame candidate writes the first output chunk at the fi
 `node tools/op.mjs package-io64` builds `docs/firmware/io64/{PocketX,BlackBox}_1006.fwsc` (test channel IO64, version 106 so the build is identical to v106 except for `-DOP_IO64=1`; the default build is untouched: `OP_IO64` defaults to 0 and every change is inside `#if OP_IO64` except the `A_IO` define, which equals `A_FR`).
 Changes (`firmware/px_audio.h`, `px_uaudio.h`): `sr_points = 2 x 64`; input halves collected in `a_acc` and copied to `a_in` when the second half is in; at that service the block goes to CPU1 as before; the next service (first half of the following block) waits for CPU1, snapshots the block into `a_res2`, writes the record ring (whole block, as before) and the first 64 output frames; the service after writes the other 64. USB playback is added per 64-frame chunk. Reamp's input read and the tuner stay once per 128-frame block. Not yet validated: any behaviour on the pedal (ownership, USB rings' bands, reamp, underruns).
 Rollback: the production image is `docs/firmware/PocketX_1006.fwsc` / `BlackBox_1006.fwsc` (SHA-256 in build/SHA256SUMS).
+
+## 10. Hardware test of candidate B (2026-12-03, BlackBox)
+
+### Pre-flash findings
+* **This BlackBox runs the effects on CPU0 only.** `secondCore:false` (PING flag 2 = `a_c1`) and the `dsp` table's `cores 1` are the same fact. It stayed false after a cold power cycle on production v106, so this unit never runs CPU1 (docs/WHATS-NEW-v89.md already tests "one BlackBox running on one core"; the fallback is FM1_CPU1_FALLBACK 1). Everything below is therefore **single core**: the DSP runs inline in the I2S interrupt. The CPU1 deadline path of candidate B (bounded `a_collect_by`) was **not exercised**. A unit whose CPU1 runs (a Pocket X?) is needed for the main test.
+* Hashes (SHA-256 of BlackBox_1006.fwsc): production v106 `1f7bf5ae8592b4bc98fc84ec26ecafb48ac6123d5721ed6aee0dd1776f2ea800` (identical before and after the candidate edits: the default build is unchanged); candidate IO64 `22561613e5459b9b6a25c2bab2f3cd27c724fd93a277362a6f292fde66d725e3` (`--manifest docs/firmware/io64/manifest.json`; the production manifest refuses it).
+* Bounded wait: the first chunk must be written within T minus T/16 of the dispatch (it plays from the next service); a later CPU1 result is not waited for (the chunk repeats the block before, `a_xrun` and the late count rise, the job stays outstanding until the next dispatch's blocking `a_collect`). `fm1_cpu1_wait`'s own timeout is 8 ms, retire and fall back to one core.
+
+### Results (single core)
+| Test | A (production v106) | B (IO64) |
+|---|---|---|
+| Boot, 64-frame DMA halves accepted (`sr_points = 128`), PING, editor, MIDI | yes | yes: the driver took `sr_points = 128` and the engine ran |
+| 997 / 440 Hz sine, empty chain: residual, phase deviation | -50.4 dBc, 3.39 mrad, 0 outliers | -50.5 dBc, 3.35 mrad, 0 outliers (no missing, repeated or reversed halves) |
+| Round trip, empty chain | 54.840 ms (std 0.000), repeated 54.840 | 54.840 ms (std 0.000) |
+| Gig 20 % | 54.691 / 54.774 (A2) / 54.857 (A3) | 54.691 |
+| Acoustic 29 (28 %) | 54.794 | 54.794 |
+| Acoustic 30 (48 %, OCTAVE) | 64.625 | 64.625 |
+| **Ziggy 58 %** | **54.916 (std 0.000), repeated 3 times** | **no output: silence (peak 1e-4) for clicks and sines, in two flashes** |
+| USB reamp, Gig, 6 s DI: record ring empty / full, play empty / full | 0 / 0 / 0 / 0, fill 44 to 113 | 0 / 0 / 0 / 0, fill 47 to 115 |
+| Reamp capture against the host engine render (compare_render.py) | -45.2 dB | -46.4 dB (the same bands; the DSP is unchanged) |
+| Preset-switch storm (80 selects), idempotent save (187 ms), PING after | n/a | 0 late blocks, 0 clips, stacks unchanged |
+
+B single-core produced the same latency as A to the sample (no gain: the model's prediction for inline processing, where A is already 2T), and **B fails on Ziggy**.
+
+### Why Ziggy fails (diagnosis, not yet proved by a second test)
+The inline DSP of one 128-frame block takes up to 1.74 ms (peak interrupt 1,739 us on Ziggy, 1,782 us in the preset storm) inside the second-half service. With 64-frame services the next interrupt is due after T/2 = 1.45 ms, so a block costing over 50 % lands the next service on top of the running one; the driver then serves the two half-services together or out of order, `a_role` stops tracking the half-block parity (it is set by `a_block`, consumed by `a_send`), and the output stays on the zeroed `a_res2`. PING's collect-margin extra stays at its "never recorded" value (16383) on Ziggy, which says the role-0 path (the one that snapshots the block) did not run in the last second. Gig, Acoustic 29 and 30 (loads up to 52 % peak, interrupt up to 1.45 ms) work.
+
+### Verdict
+Stop criterion met (unsafe deadline behaviour: silence on a preset production plays). **Production v106 was restored** (`op.mjs flash` of the default package, boot and `dsp` reading identical to baseline: Gig 20 %, Ziggy 57 %, 54.857 / 54.916 ms after restore: A/B/A holds). Candidate B is not recommended in this form for a single-core unit; on a single-core unit a 64-frame service rate can only help when the block's DSP fits in T/2, and then a different structure (process at the second-half service and write the first chunk in the same service: 1.5 T instead of 2 T) would recover 1.45 ms, which needs a separate design.
+
+### Not done
+CPU1 deadline path and the collect-wait / margin figures (no CPU1 on this unit); load points of 60 %, 78 % and near overload under B beyond Ziggy; dry bypass; the NUX direct loopback; tuner, display responsiveness, scenes, POLY OCTAVE 2 and POG, sustained heavy processing, USB MIDI beyond the editor's own traffic.
