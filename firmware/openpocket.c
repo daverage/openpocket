@@ -596,12 +596,38 @@ static uint32_t ed_stat(uint32_t k)                    /* PING, after the flags 
 #if OP_IO64                /* research/io-latency: after the blocks, PING's extras: collect wait max, deadline margin min, interrupt max (us, last second), late chunks */
 #define ED_PROF ((uint32_t)PX_NBLK + 4u)
 static uint32_t ed_prof(uint32_t k) { return k < (uint32_t)PX_NBLK ? a_pf[k] : a_ex[k - (uint32_t)PX_NBLK]; }
-#elif defined(OP_C1DIAG)   /* research/io-latency: after the blocks: fault handler branch, calls, count, echoes (fm1_cpu1.h op_c1d) */
+#elif defined(OP_C1DIAG)   /* research/io-latency: after the blocks: fault handler branch, calls, count, echoes (fm1_cpu1.h op_c1d); with OP_REGDUMP, a read-only register report */
+#ifdef OP_REGDUMP
+/* READ ONLY. Layout after the blocks (14-bit figures): [0..3] c1d, then P33 regs 0..9, P33 0x94, P33 RST_SRC, then 3 figures (bits 0-13, 14-27, 28-31) of each of
+ * 0x10014 SYS_CLK_CON, 0x1000C CLK_MUX, 0x10008 C1_SYS_DIV, 0x119A8 PLL1_CON0, 0x119AC PLL1_CON1, 0x119A0 PLL0_CON0, 0x40204 FLASH_DIV, 0x1EEE004 C1_CON,
+ * then op_pwr vdc0, sys0 (levels read at boot), vdc1, sys1. 4 + 12 + 24 + 4 = 44 figures. */
+#define OP_RD_N 40u
+static uint16_t op_rd[OP_RD_N];
+static void op_rd_snap(void)
+{
+    static const uint32_t ra[8] = {0x10014u, 0x1000Cu, 0x10008u, 0x119A8u, 0x119ACu, 0x119A0u, 0x40204u, 0x1EEE004u};
+    uint32_t i, k = 0;
+    for (i = 0; i < 10u; i++) op_rd[k++] = (uint16_t)fm1_p33_read((uint8_t)i);
+    op_rd[k++] = (uint16_t)fm1_p33_read(0x94u);
+    op_rd[k++] = (uint16_t)fm1_p33_read(FM1_P3_RST_SRC);
+    for (i = 0; i < 8u; i++) {
+        uint32_t v = *(volatile uint32_t *)(uintptr_t)ra[i];
+        op_rd[k++] = (uint16_t)(v & 0x3FFFu); op_rd[k++] = (uint16_t)((v >> 14) & 0x3FFFu); op_rd[k++] = (uint16_t)(v >> 28);
+    }
+    op_rd[k++] = op_pwr.vdc0; op_rd[k++] = op_pwr.sys0; op_rd[k++] = (uint16_t)fm1_vdc14(); op_rd[k++] = (uint16_t)fm1_sysvdd();
+}
+#define ED_PROF ((uint32_t)PX_NBLK + 4u + OP_RD_N)
+#else
 #define ED_PROF ((uint32_t)PX_NBLK + 4u)
+#endif
 static uint32_t ed_prof(uint32_t k)
 {
     uint32_t v;
     if (k < (uint32_t)PX_NBLK) return a_pf[k];
+#ifdef OP_REGDUMP
+    if (k == (uint32_t)PX_NBLK) op_rd_snap();
+    if (k >= (uint32_t)PX_NBLK + 4u) return op_rd[k - (uint32_t)PX_NBLK - 4u];
+#endif
     v = k == (uint32_t)PX_NBLK ? op_c1d.br : k == (uint32_t)PX_NBLK + 1u ? op_c1d.calls : k == (uint32_t)PX_NBLK + 2u ? op_c1d.count : op_c1d.echoes;
     return op_c1d.magic == OP_C1D_MAGIC ? (v > 16383u ? 16383u : v) : 0u;
 }
