@@ -66,3 +66,24 @@ Prefer boot-time selection; a live PLL change adds the CPU1 park, flash pause an
 ## 6. What is still open
 
 The CPU0 side of UltraRig's test and its pass rule per step, the meaning of its step state values, its storage format, and the caller at 0x18A20 (see `Ultrarig/research-private/clock-stability.md`). None of those change this plan.
+
+## 7. Measured on this BlackBox (regdump build, 360 MHz, 2026-12-03)
+
+Read twice: after a flash (warm) and after a cold start (switched off, USB unplugged, about 30 s). The values are identical.
+
+| Register | Value | Reading |
+|---|---|---|
+| P33 ANA_CON0 / 1 / 2 | 0x77 / 0x60 / 0x18 | 1.3 V supply on the LDO (bit 2 on, DC-DC bit 3 off) |
+| ANA_CON5 / 7 / 8 | 0x47 / 0x00 / 0x00 | none of v30's DC-DC settings (0x74 / 0xA5 / 0x96) |
+| ANA_CON6 [2:0] | 3 (0x0B) | VDC14 level 3, about 1.40 V |
+| ANA_CON9 [3:0] | 11 (0x1B, bit 4 set) | SYSVDD level 11, strong-drive bit already set |
+| PINR_CON, RST_SRC | 0x00, 0x01 | long-press reset off (written at boot), reset source power-on |
+| SYS_CLK_CON | 6 | system clock from PLL1 x 2/3 |
+| PLL1 CON0 / CON1 | 0x0940022B / 0x0750310C | multiplier 270, 360 MHz (the stock values) |
+| HSB/LSB divider (0x10008) | 0x00010200 | HSB /2, LSB /3; no per-core divider found |
+| Flash divider, CLK_MUX | 1, 0x1C1 | as the stock clock |
+| C1_CON | 0x01000000 | CPU1 control as left after start |
+
+Both cores share one system clock and one divider set. The supplies are the boot loader's levels (VDC14 3, SYSVDD 11, LDO), confirming v106 raises neither.
+With this build (v106 at 360 MHz, boot-loader supplies) CPU1 has run from a cold start for more than 3 minutes at 22 % load with `secondCore` true, no late block and no fault record (the c1diag record reads 0/0/0/0).
+That is a baseline, not a qualification: the 10-minute and multi-start criteria in section 4 are not yet met.
