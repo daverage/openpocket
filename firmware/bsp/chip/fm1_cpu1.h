@@ -85,6 +85,7 @@ static struct {
     volatile uint32_t ready __attribute__((aligned(32)));   /* CPU1: it started */
     volatile uint32_t complete, rejected;       /* the last job it finished; the jobs it would not run */
     volatile uint32_t misread, jobs;            /* the last refused, as it read it; how many it ran */
+    volatile uint32_t taken;                    /* the job's number when CPU1 has picked it up (E4: CPU0 repeats the wake until then) */
 } fm1_cpu1_mb __attribute__((aligned(32)));
 #define FM1_CPU1_CHECK(fn, arg, request) ((uint32_t)(uintptr_t)(fn) ^ (arg) ^ (request) * 0x9E3779B1u)
 
@@ -97,6 +98,9 @@ static struct {
  *    call, no loop, no wait for the other core, nothing from the flash); sections never nest; no lock is held while a
  *    core waits for the other or while a job runs. CPU1 looks at `request` without the lock only as a hint and takes the
  *    lock to read the job's words together and to publish its completion.
+ *  OP_C1SYNC bit 2 (E4, event-driven): CPU1 sleeps in the `idle` instruction between jobs; CPU0 wakes it by pending soft interrupt 0 (vector 120) in
+ *    CPU1's own interrupt bank (0x1EEF300, latch 0x1EEF3A0), which UltraRig's kernel does for its second core (its idle task is the `idle` instruction).
+ *    CPU0 repeats the wake while CPU1 has not yet taken the job, so a wake that arrives before CPU1 sleeps cannot be lost.
  *  OP_C1STAT: the counters below (words in .noinit: a crash and its restart keep them).
  * The lock has no timeout in hardware: a core that stopped between lockset and lockclr would hold the other at lockset. */
 #ifndef OP_C1SYNC
@@ -109,7 +113,7 @@ static struct {
 #define OP_C1S_MAGIC 0x43315335u
 /* CPU0's words, then CPU1's on a cache line of their own. Ticks are TIMER4's (24 per us) */
 static struct { uint32_t magic, pubs, lk_n, lk_sum, lk_max, hold_max, polls, pad; } op_c1s0 __attribute__((section(".noinit"), aligned(32)));
-static struct { uint32_t lk_n, lk_sum, lk_max, hold_max, pick_sum, pick_max, turn_sum, turn_max, run_sum, run_max, hint_dis, rejects; } op_c1s1 __attribute__((section(".noinit"), aligned(32)));
+static struct { uint32_t lk_n, lk_sum, lk_max, hold_max, pick_sum, pick_max, turn_sum, turn_max, run_sum, run_max, hint_dis, rejects, idles; } op_c1s1 __attribute__((section(".noinit"), aligned(32)));
 #define C1S_ADD(f, v) ((f) += (v))
 #define C1S_MAX(f, v) do { uint32_t c1s_v = (v); if (c1s_v > (f)) (f) = c1s_v; } while (0)
 #else
@@ -148,6 +152,13 @@ static inline __attribute__((always_inline)) void c1l_drop1(c1l_t *l)
     C1S_ADD(op_c1s1.lk_n, 1u); C1S_ADD(op_c1s1.lk_sum, l->t_got - l->t_req);
     C1S_MAX(op_c1s1.lk_max, l->t_got - l->t_req); C1S_MAX(op_c1s1.hold_max, t - l->t_got);
 }
+#endif
+#if OP_C1SYNC & 4
+extern void fm1_cpu1_wake_isr(void);            /* fm1_cpu1.S (RAM code) */
+#define FM1_C1_IRQ_SOFT0 120u                   /* soft interrupt 0 (hwi.h IRQ_SOFT0_IDX); ILAT bit 0 */
+#define FM1_C1_ILAT_SET (*(volatile uint32_t *)0x1EEF3A0u)
+#define FM1_C1_ILAT_CLR (*(volatile uint32_t *)0x1EEF3A4u)
+#define FM1_C1_WAKE() do { FM1_C1_ILAT_SET = 1u; FM1_CPU1_SYNC(); } while (0)
 #endif
 static inline __attribute__((always_inline)) void fm1_c1_pause(uint32_t n)     /* a short, bounded pause that touches no memory */
 {
@@ -201,11 +212,25 @@ void __attribute__((section(".c1_text"), noreturn, used)) fm1_cpu1_main(void)
     FM1_CPU1_SYNC();
     fm1_cpu1_mb.ready = 1;
     FM1_CPU1_SYNC();
+#if OP_C1SYNC & 4
+    {   /* its own bank: soft interrupt 0 on at priority 1 (the 4-bit field: priority << 1 | enable), the global enable, then interrupts on */
+        uint32_t ic;
+        FM1_C1_ILAT_CLR = 0xFFu;
+        *(volatile uint32_t *)(0x1EEF300u + 4u * (FM1_C1_IRQ_SOFT0 >> 3)) = (((1u << 1) | 1u) << ((FM1_C1_IRQ_SOFT0 & 7u) * 4u));
+        __asm__ volatile("%0 = icfg" : "=r"(ic));
+        ic |= 0x100u;
+        __asm__ volatile("icfg = %0" ::"r"(ic) : "memory");
+        __asm__ volatile("csync\n\tsti" ::: "memory");
+    }
+#endif
     for (;;) {
         uint32_t request = fm1_cpu1_mb.request;
         FM1_CPU1_SYNC();
         if (request == done) {
-#if OP_C1SYNC & 1
+#if OP_C1SYNC & 4
+            C1S_ADD(op_c1s1.idles, 1u);
+            __asm__ volatile("idle" ::: "memory");   /* E4: asleep until the wake interrupt (or any other); then the mailbox is looked at again */
+#elif OP_C1SYNC & 1
             fm1_c1_pause(OP_C1BACKOFF);         /* E1: not another read at once */
 #endif
             continue;
@@ -240,6 +265,7 @@ void __attribute__((section(".c1_text"), noreturn, used)) fm1_cpu1_main(void)
                 tp = fm1_cpu1_mb.tpub;
 #endif
 #endif
+                fm1_cpu1_mb.taken = request;
                 if (chk == FM1_CPU1_CHECK(fn, arg, request)) {
 #ifdef OP_C1STAT
                     uint32_t t0 = FM1_T4_CNT, t1;
@@ -341,6 +367,10 @@ static int fm1_cpu1_start(void)
     fm1_cpu1_mb.complete = 0;
     fm1_cpu1_mb.rejected = 0;
     fm1_cpu1_mb.fn = 0;
+    fm1_cpu1_mb.taken = 0;
+#if OP_C1SYNC & 4
+    FM1_VEC[FM1_C1_IRQ_SOFT0] = (uint32_t)(uintptr_t)fm1_cpu1_wake_isr;   /* the shared vector table; only CPU1's bank enables it */
+#endif
 #ifdef OP_C1STAT
     {   /* a start with CPU1 on: new counters. (A barred start returned above and leaves the last run's: a crash's record) */
         uint32_t *z = (uint32_t *)(void *)&op_c1s0;
@@ -450,6 +480,9 @@ static inline int fm1_cpu1_run(fm1_cpu1_fn fn, uint32_t arg)
         fm1_cpu1_mb.request = request;
         c1l_drop0(&l);
     }
+#if OP_C1SYNC & 4
+    FM1_C1_WAKE();
+#endif
 #else
     if ((request = fm1_cpu1_mb.request) != fm1_cpu1_mb.complete)
         return 0;
@@ -463,6 +496,9 @@ static inline int fm1_cpu1_run(fm1_cpu1_fn fn, uint32_t arg)
     FM1_CPU1_SYNC();
     fm1_cpu1_mb.request = request;
     FM1_CPU1_SYNC();
+#if OP_C1SYNC & 4
+    FM1_C1_WAKE();
+#endif
 #endif
     C1S_ADD(op_c1s0.pubs, 1u);
     return 1;
@@ -479,7 +515,7 @@ static inline int fm1_cpu1_busy(void)            /* (a misread or a fault: not b
 
 static int fm1_cpu1_wait(void)
 {
-    uint32_t t0 = fm1_ticks(), req, comp, rej;
+    uint32_t t0 = fm1_ticks(), req, comp, rej, wpoll = 0;
     for (;;) {
         FM1_CPU1_SYNC();
         if (!fm1_cpu1_on)
@@ -496,6 +532,10 @@ static int fm1_cpu1_wait(void)
         }
         if (comp == req)
             return 0;
+#if OP_C1SYNC & 4
+        if (fm1_cpu1_mb.taken != req && !(++wpoll & 63u))   /* not picked up yet: wake it again (a wake before it slept cannot be lost) */
+            FM1_C1_WAKE();
+#endif
         if ((uint32_t)(fm1_ticks() - t0) >= FM1_CPU1_TIMEOUT_US * FM1_TICKS_PER_US) {
             fm1_cpu1_retire(FM1_CPU1_LATE);
             return -1;

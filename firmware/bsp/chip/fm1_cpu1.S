@@ -18,6 +18,20 @@ fm1_cpu1_entry:
 	reti = fm1_cpu1_main
 	rti
 
+	.section .c1_text,"ax",@progbits
+	.balign 4
+	.globl fm1_cpu1_wake_isr
+fm1_cpu1_wake_isr:	/* research (OP_C1SYNC bit 2): CPU1's wake-up interrupt, soft interrupt 0 of its own bank: clears its latch and returns; the work is
+			 * found by the loop, which checks the mailbox after every wake. RAM code: CPU1 must not fetch from the flash here. Touches r0, r1 only. */
+	[--sp] = {r1-r0}
+	r0 = 0x1EEF3A4
+	r1 = 1
+	[r0+0] = r1
+	csync
+	{r1-r0} = [sp++]
+	csync
+	rti
+
 	.section .bss.fm1_cpu1_stack,"aw",@nobits
 	.balign 8
 	.globl fm1_cpu1_ustack

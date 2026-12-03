@@ -633,7 +633,7 @@ static uint32_t ed_prof(uint32_t k) { return k < (uint32_t)PX_NBLK ? a_pf[k] : a
 #define OP_WX_N 0u
 #endif
 #ifdef OP_C1STAT
-#define OP_C1S_NW 24u            /* research: the second core's counters (fm1_cpu1.h), 3 figures each, after everything else */
+#define OP_C1S_NW 25u            /* research: the second core's counters (fm1_cpu1.h), 3 figures each, after everything else */
 #define OP_C1S_N (OP_C1S_NW * 3u)
 #else
 #define OP_C1S_N 0u
@@ -779,7 +779,7 @@ static void op_rd_snap(void)
         w[10] = op_c1s1.lk_n; w[11] = op_c1s1.lk_sum; w[12] = op_c1s1.lk_max; w[13] = op_c1s1.hold_max;
         w[14] = op_c1s1.pick_sum; w[15] = op_c1s1.pick_max; w[16] = op_c1s1.turn_sum; w[17] = op_c1s1.turn_max;
         w[18] = op_c1s1.run_sum; w[19] = op_c1s1.run_max; w[20] = op_c1s1.hint_dis; w[21] = op_c1s1.rejects;
-        w[22] = op_c1s0.polls; w[23] = a_blocks;
+        w[22] = op_c1s0.polls; w[23] = a_blocks; w[24] = op_c1s1.idles;
         for (i = 0; i < OP_C1S_NW; i++) {
             op_rd[k++] = (uint16_t)(w[i] & 0x3FFFu); op_rd[k++] = (uint16_t)((w[i] >> 14) & 0x3FFFu); op_rd[k++] = (uint16_t)(w[i] >> 28);
         }

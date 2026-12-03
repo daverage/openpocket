@@ -598,7 +598,11 @@ static void audio_start(void)
     px_clock = b_ticks;                                /* v38: each block's time (the tuner page shows it) */
     op_stage(ST_ENG_SET, "ENGINE SET...");
 #if DSP_CPU1
+#ifdef OP_C1NOJOB    /* research/io-latency: the second core is started and idles (polls, or sleeps with OP_C1SYNC 4) but is given no job: CPU0 does all the DSP */
+    a_c1 = 0;
+#else
     a_c1 = fm1_cpu1_on;                                /* started by app_main at the very start (fm1_cpu1_start) */
+#endif
 #endif
     audio_volume(master_vol);
     audio_apply();

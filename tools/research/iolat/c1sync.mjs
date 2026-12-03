@@ -18,7 +18,7 @@ const midi = (await import("@julusian/midi")).default;
 const ed = new Editor(nodeMidiAccess(midi));
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 if (!(await ed.connect())) { console.error("no pedal"); process.exit(2); }
-const BASE = 44, NW = 24, TICKS_US = 24, BLOCK_US = (128 / 44100) * 1e6;
+const BASE = 44, NW = 25, TICKS_US = 24, BLOCK_US = (128 / 44100) * 1e6;
 const file = a.includes("--read") ? null : (() => {
   const dir = "docs/research/io-latency"; mkdirSync(dir, { recursive: true });
   const f = `${dir}/c1sync-${label}-${new Date().toISOString().replace(/[:.]/g, "").slice(0, 15)}Z.log`; writeFileSync(f, ""); return f;
@@ -29,10 +29,10 @@ function words(p) {
   const R = p.extra?.slice(5); if (!R || R.length < BASE + NW * 3) return null;
   const w = []; for (let i = 0; i < NW; i++) w.push((R[BASE + 3 * i] + R[BASE + 3 * i + 1] * 16384 + R[BASE + 3 * i + 2] * 268435456) >>> 0);
   const f = w[0];
-  return { valid: !!(f & 1), on: !!(f & 2), why: (f >> 4) & 15, faults: (f >> 8) & 255, sync: (f >> 16) & 3,
+  return { valid: !!(f & 1), on: !!(f & 2), why: (f >> 4) & 15, faults: (f >> 8) & 255, sync: (f >> 16) & 7,
            pubs: w[1], req: w[2], comp: w[3], rej: w[4], jobs: w[5],
            c0: { n: w[6], sum: w[7], max: w[8], hold: w[9] }, c1: { n: w[10], sum: w[11], max: w[12], hold: w[13] },
-           pickSum: w[14], pickMax: w[15], turnSum: w[16], turnMax: w[17], runSum: w[18], runMax: w[19], hintDis: w[20], rejects: w[21], polls: w[22], blocks: w[23] };
+           pickSum: w[14], pickMax: w[15], turnSum: w[16], turnMax: w[17], runSum: w[18], runMax: w[19], hintDis: w[20], rejects: w[21], polls: w[22], blocks: w[23], idles: w[24] };
 }
 const us = (t) => Math.round((t / TICKS_US) * 10) / 10;
 const d32 = (x, y) => (x - y) >>> 0;
@@ -70,7 +70,7 @@ while ((Date.now() - t0) / 1000 < seconds) {
       agg.hold0MaxUs = Math.max(agg.hold0MaxUs, us(w.c0.hold)); agg.hold1MaxUs = Math.max(agg.hold1MaxUs, us(w.c1.hold)); }
     if (!p.secondCore || (w && (!w.on || w.rej || w.faults))) left = true;
     console.log(log({ ev: "poll", s: Math.round((Date.now() - t0) / 100) / 10, load: p.load, peak: p.peak, late: (p.xrun - late0 + 16384) % 16384, clip: p.clip, secondCore: p.secondCore,
-      on: w?.on, why: w?.why, req: w?.req, comp: w?.comp, rej: w?.rej, faults: w?.faults, hintDis: w?.hintDis, d: dv,
+      on: w?.on, why: w?.why, req: w?.req, comp: w?.comp, rej: w?.rej, faults: w?.faults, hintDis: w?.hintDis, idles: w?.idles, d: dv,
       lockMaxUs: w && { c0: us(w.c0.max), c1: us(w.c1.max) }, holdMaxUs: w && { c0: us(w.c0.hold), c1: us(w.c1.hold) }, turnMaxUs: w && us(w.turnMax) }));
     if (left) { console.log(log({ ev: "CPU1 LEFT", note: "retired or faulted: read --read after the restart for the record" })); break; }
   } catch (e) {
