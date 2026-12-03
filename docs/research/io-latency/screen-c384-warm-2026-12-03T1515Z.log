@@ -1,0 +1,60 @@
+{"t":"2026-12-03T15:15:03.475Z","ev":"start","label":"c384-warm","minutes":10,"presets":["27:Gig","28:Ziggy","18:POLY OCTAVES"],"regs":{"anaCon":[119,96,24,0,0,71,11,0,0,27],"rstSrc":1,"sysClk":6,"mux":449,"pll1con1":122695966,"multField":288,"vdc14Boot":3,"sysvddBoot":11,"vdc14Now":3,"sysvddNow":11,"loop1M_t4":562501},"secondCore":true,"c1d":[0,0,0,0],"load":21}
+{"t":"2026-12-03T15:15:03.477Z","ev":"select","slot":27,"name":"Gig"}
+{"t":"2026-12-03T15:15:04.983Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:07.988Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:10.994Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:13.999Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:17.005Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:20.010Z","ev":"poll","load":20,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:23.019Z","ev":"poll","load":20,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:26.024Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:29.030Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:32.036Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:35.041Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:38.045Z","ev":"poll","load":20,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:41.051Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:44.059Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:47.064Z","ev":"poll","load":20,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:50.069Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:53.074Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:56.080Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:15:59.086Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:02.091Z","ev":"poll","load":21,"peak":22,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:05.094Z","ev":"select","slot":28,"name":"Ziggy"}
+{"t":"2026-12-03T15:16:06.600Z","ev":"poll","load":59,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:09.606Z","ev":"poll","load":59,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:12.611Z","ev":"poll","load":60,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:15.620Z","ev":"poll","load":60,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:18.628Z","ev":"poll","load":60,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:21.634Z","ev":"poll","load":60,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:24.639Z","ev":"poll","load":60,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:27.645Z","ev":"poll","load":59,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:30.651Z","ev":"poll","load":60,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:33.659Z","ev":"poll","load":60,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:36.665Z","ev":"poll","load":60,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:39.673Z","ev":"poll","load":60,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:42.679Z","ev":"poll","load":59,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:45.684Z","ev":"poll","load":60,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:48.689Z","ev":"poll","load":60,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:51.698Z","ev":"poll","load":60,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:54.707Z","ev":"poll","load":59,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:16:57.712Z","ev":"poll","load":60,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:17:00.718Z","ev":"poll","load":59,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:17:03.723Z","ev":"poll","load":60,"peak":61,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:17:06.730Z","ev":"select","slot":18,"name":"POLY OCTAVES"}
+{"t":"2026-12-03T15:17:08.238Z","ev":"poll","load":70,"peak":73,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:17:11.243Z","ev":"poll","load":70,"peak":73,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:17:14.249Z","ev":"poll","load":70,"peak":73,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:17:17.254Z","ev":"poll","load":70,"peak":73,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:17:20.263Z","ev":"poll","load":70,"peak":73,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:17:23.268Z","ev":"poll","load":70,"peak":73,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:17:26.276Z","ev":"poll","load":70,"peak":73,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:17:29.282Z","ev":"poll","load":70,"peak":73,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:17:32.288Z","ev":"poll","load":70,"peak":73,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:17:35.296Z","ev":"poll","load":70,"peak":73,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:17:38.302Z","ev":"poll","load":70,"peak":73,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:17:41.307Z","ev":"poll","load":70,"peak":73,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:17:44.313Z","ev":"poll","load":70,"peak":73,"late":0,"clip":0,"secondCore":true,"c1d":[0,0,0,0],"vdc14":3,"sysvdd":11}
+{"t":"2026-12-03T15:17:50.368Z","ev":"error","msg":"the pedal did not answer","fails":1}
+{"t":"2026-12-03T15:17:56.424Z","ev":"error","msg":"the pedal did not answer","fails":2}
+{"t":"2026-12-03T15:17:56.424Z","ev":"DEVICE LOST","elapsedS":173,"note":"crash suspected: photograph the screen, do not power cycle yet"}
