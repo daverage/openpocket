@@ -282,6 +282,15 @@ static void hex8(char *b, uint32_t v){ static const char H[]="0123456789ABCDEF";
     for (int i=0;i<8;i++) b[i]=H[(v>>(28-4*i))&15u]; b[8]=0; }
 static void fm1_fault(const fm1_crash_t *c)
 {
+#ifdef OP_WDTEXC   /* research: no screen, no waits. OP_WDTTEST 2: stall here on purpose, to see whether the hardware watchdog still resets */
+    (void)c;
+#if defined(OP_WDTTEST) && OP_WDTTEST == 2
+    for (;;) { }
+#else
+    *(volatile uint32_t *)0x10000u |= 1u << 4;           /* the CPU reset, as the double-fault path */
+    for (;;) { }
+#endif
+#else
     char h[9];
     lcd_rect(0,0,240,240,RED);
     lcd_text(8,8,"CRASH",WHT,RED,2);
@@ -293,6 +302,7 @@ static void fm1_fault(const fm1_crash_t *c)
     lcd_text(8,136,"Take a photo :)",WHT,RED,1);
     for (int i=0;i<6;i++){ fm1_wdt_feed(); fm1_delay_ms(1000); }
     fm1_reboot();
+#endif
 }
 
 /* ---- Inputs: rotary encoder (PC0/PC1) + push button (PA2) ----
@@ -601,7 +611,22 @@ static uint32_t ed_prof(uint32_t k) { return k < (uint32_t)PX_NBLK ? a_pf[k] : a
 /* READ ONLY. Layout after the blocks (14-bit figures): [0..3] c1d, then P33 regs 0..9, P33 0x94, P33 RST_SRC, then 3 figures (bits 0-13, 14-27, 28-31) of each of
  * 0x10014 SYS_CLK_CON, 0x1000C CLK_MUX, 0x10008 C1_SYS_DIV, 0x119A8 PLL1_CON0, 0x119AC PLL1_CON1, 0x119A0 PLL0_CON0, 0x40204 FLASH_DIV, 0x1EEE004 C1_CON,
  * then op_pwr vdc0, sys0 (levels read at boot), vdc1, sys1. 4 + 12 + 24 + 4 = 44 figures. */
-#define OP_RD_N 44u              /* + the timed loop: 1M iterations in TIMER4 ticks (24 MHz), 2 figures: the measured clock, comparable between builds */
+#if (defined(OP_RSTCLR) || defined(OP_WDTEXC)) && !defined(OP_REGDUMP)
+#error "OP_RSTCLR / OP_WDTEXC report through the register report: build with OP_REGDUMP"
+#endif
+#ifdef OP_RSTCLR
+#define OP_RS_N 25u              /* the reset-source record: a count, then 4 boots x (P3_RST_SRC before, after, P3_PMU_CON1 before, after, JL_SYSTEM RST_SRC in 2 figures) */
+#else
+#define OP_RS_N 0u
+#endif
+#ifdef OP_WDTEXC
+#define OP_WX_PAGES 5u           /* the watchdog-exception record: 60 words, 12 a PING (3 figures each), with the page number in front */
+#define OP_WX_N 37u
+#else
+#define OP_WX_N 0u
+#endif
+#define OP_RD_BASE 44u
+#define OP_RD_N (OP_RD_BASE + OP_RS_N + OP_WX_N) /*              /* + the timed loop: 1M iterations in TIMER4 ticks (24 MHz), 2 figures: the measured clock, comparable between builds */
 static uint16_t op_rd[OP_RD_N];
 static uint32_t op_t4loop;
 /* boot counter in .noinit: counts every boot since the RAM last lost power (a power loss clears it). A change mid-run is a reset the poller missed; the P33 reset
@@ -612,6 +637,56 @@ static void op_bs_tick(void)
     if (op_bs.magic != 0x42535131u) { op_bs.magic = 0x42535131u; op_bs.seq = 0; }
     op_bs.seq++;
 }
+#ifdef OP_RSTCLR
+/* READ the reset source first (kept whole), then clear it as the SDK does after decoding it (system_reset_reason.c: p33_or_1byte(P3_PMU_CON1, BIT(6)), "clear the
+ * power-on mark"), then read it again. 4 boots are kept in .noinit (a power loss clears them). */
+#define OP_RS_MAGIC 0x52534331u
+#define FM1_P3_PMU_CON1 0x31u
+static struct { uint32_t magic, n; struct { uint32_t sysrst; uint8_t p3_before, p3_after, pmu_before, pmu_after; } e[4]; } op_rs __attribute__((section(".noinit")));
+static void op_rs_boot(uint32_t p3_before)    /* from fm1_cstart, right after its own read of P3_RST_SRC */
+{
+    uint32_t n, sysrst = *(volatile uint32_t *)0x100C0u;
+    uint8_t pm0 = (uint8_t)fm1_p33_read(FM1_P3_PMU_CON1);
+    if (op_rs.magic != OP_RS_MAGIC || op_rs.n > 1000u) { op_rs.magic = OP_RS_MAGIC; op_rs.n = 0; }
+    n = op_rs.n;
+    fm1_p33_or(FM1_P3_PMU_CON1, 0x40u);
+    if (n < 4u) {
+        op_rs.e[n].sysrst = sysrst; op_rs.e[n].p3_before = (uint8_t)p3_before; op_rs.e[n].pmu_before = pm0;
+        op_rs.e[n].p3_after = (uint8_t)fm1_p33_read(FM1_P3_RST_SRC); op_rs.e[n].pmu_after = (uint8_t)fm1_p33_read(FM1_P3_PMU_CON1);
+    }
+    op_rs.n = n + 1u;
+}
+#endif
+#ifdef OP_WDTEXC
+/* State at a CPU exception, written by op_wx_capture from fm1_fault_c (fm1_irq.h) with plain loads and stores only: no waits, no output, no allocation, no flash. */
+#define OP_WX_MAGIC 0x57584331u
+static struct { uint32_t magic; uint32_t w[60]; } op_wx __attribute__((section(".noinit")));
+static uint32_t op_wx_pg;
+static void op_wx_init(void) { uint32_t i; if (op_wx.magic != OP_WX_MAGIC) { op_wx.magic = OP_WX_MAGIC; for (i = 0; i < 60u; i++) op_wx.w[i] = 0; } }
+static void op_wx_capture(const uint32_t *f)
+{
+    uint32_t i, *w;
+    op_wx_init(); w = op_wx.w;
+    w[0]++;                                  /* captures since the last power loss */
+    w[1] = fm1_cnum(); w[2] = fm1_crash.vec;
+    w[3] = f[16]; w[4] = f[17]; w[5] = f[18]; w[6] = f[25];                /* reti (the pc), rete, retx, the interrupted rets */
+    w[7] = f[24]; w[8] = f[22]; w[9] = f[23]; w[10] = f[20]; w[11] = f[21]; /* sp, usp, ssp, psr, icfg */
+    w[12] = FM1_EMU_MSG; w[13] = FM1_C1_EMU_MSG; w[14] = FM1_DBG_MSG;
+    for (i = 0; i < 4u; i++) w[15 + i] = FM1_ETM_PC(i);
+    w[19] = fm1_cpu1_mb.request; w[20] = fm1_cpu1_mb.complete; w[21] = fm1_cpu1_mb.rejected; w[22] = fm1_cpu1_mb.misread;
+    w[23] = fm1_cpu1_mb.jobs; w[24] = fm1_cpu1_mb.ready; w[25] = (uint32_t)(uintptr_t)fm1_cpu1_mb.fn; w[26] = fm1_cpu1_mb.arg;
+    w[27] = a_blocks; w[28] = op_diag.loops; w[29] = op_diag.stage; w[30] = a_load;
+    w[31] = *(volatile uint32_t *)0x10804u / 24000u; w[32] = *(volatile uint32_t *)0x10804u;
+    w[33] = CLK_SYS_CON; w[34] = CLK_PLL1_CON1; w[35] = CLK_HSB_CON;
+    w[36] = (uint32_t)op_pwr.vdc1 | ((uint32_t)op_pwr.sys1 << 8) | ((uint32_t)op_pwr.rst << 16);
+    w[37] = (uint32_t)fm1_cpu1_on | (fm1_cpu1_fault.count << 8);
+    for (i = 0; i < 16u; i++) w[38 + i] = f[i];
+    w[54] = op_bs.seq;
+#ifdef OP_WDTTEST
+    w[55] = OP_WDTTEST;
+#endif
+}
+#endif
 static void op_rd_snap(void)
 {
     static const uint32_t ra[8] = {0x10014u, 0x1000Cu, 0x10008u, 0x119A8u, 0x119ACu, 0x119A0u, 0x40204u, 0x1EEE004u};
@@ -626,6 +701,22 @@ static void op_rd_snap(void)
     op_rd[k++] = op_pwr.vdc0; op_rd[k++] = op_pwr.sys0; op_rd[k++] = (uint16_t)fm1_vdc14(); op_rd[k++] = (uint16_t)fm1_sysvdd();
     op_rd[k++] = (uint16_t)(op_t4loop & 0x3FFFu); op_rd[k++] = (uint16_t)(op_t4loop >> 14);
     op_rd[k++] = (uint16_t)(op_bs.seq & 0x3FFFu); op_rd[k++] = op_pwr.rst;
+#ifdef OP_RSTCLR
+    op_rd[k++] = (uint16_t)(op_rs.magic == OP_RS_MAGIC ? op_rs.n : 0u);
+    for (i = 0; i < 4u; i++) {
+        uint32_t v = op_rs.magic == OP_RS_MAGIC ? op_rs.e[i].sysrst : 0u;
+        op_rd[k++] = op_rs.e[i].p3_before; op_rd[k++] = op_rs.e[i].p3_after; op_rd[k++] = op_rs.e[i].pmu_before; op_rd[k++] = op_rs.e[i].pmu_after;
+        op_rd[k++] = (uint16_t)(v & 0x3FFFu); op_rd[k++] = (uint16_t)(v >> 14);
+    }
+#endif
+#ifdef OP_WDTEXC
+    op_wx_init(); op_wx_pg = (op_wx_pg + 1u) % OP_WX_PAGES;      /* one page of the record per PING: the reader asks five times */
+    op_rd[k++] = (uint16_t)op_wx_pg;
+    for (i = 0; i < 12u; i++) {
+        uint32_t v = op_wx.w[op_wx_pg * 12u + i];
+        op_rd[k++] = (uint16_t)(v & 0x3FFFu); op_rd[k++] = (uint16_t)((v >> 14) & 0x3FFFu); op_rd[k++] = (uint16_t)(v >> 28);
+    }
+#endif
 }
 #define ED_PROF ((uint32_t)PX_NBLK + 4u + OP_RD_N)
 #else
@@ -715,6 +806,9 @@ static void app_main(void)
                                           * stays at 360: its controller library takes the system clock as 360 MHz (ble_rf.c sys_clk_get). A failed read-back puts the stock clock back. */
 #ifdef OP_REGDUMP
     op_bs_tick();
+#ifdef OP_WDTEXC
+    op_wx_init();
+#endif
 #endif
 #ifdef OP_VRAISE   /* research/io-latency: the supplies up first (VDC14 then SYSVDD, a level per 100 us, as M-VAVE's own firmware does), the regulator mode (LDO / DC-DC) untouched */
     fm1_vdc14_raise(OP_VRAISE_VDC14);
@@ -972,6 +1066,13 @@ static void app_main(void)
         {
             static uint32_t t_diag;
             op_diag.loops++;
+#if defined(OP_RSTTEST) && defined(OP_RSTCLR)   /* research: the reset-source test, once per power-up: boot 1 -> CPU soft reset, boot 2 -> a hard stall until the watchdog (8 s), boot 3 and on: nothing */
+            if (now > 20000u && !safe && op_rs.n == 1u) { fm1_irq_off(); *(volatile uint32_t *)0x10000u |= 1u << 4; for (;;) { } }
+            if (now > 20000u && !safe && op_rs.n == 2u) { fm1_irq_off(); for (;;) { } }
+#endif
+#ifdef OP_WDTTEST    /* research: one deliberate stall of CPU0 per power-up (interrupts off, no feeding) to see the watchdog exception; w[0] counts the captures */
+            if (now > 20000u && !safe && op_wx.w[0] == 0u) { fm1_irq_off(); for (;;) { } }
+#endif
             if (now - t_diag >= 100u) {
                 t_diag = now;
                 op_diag.blocks = a_blocks; op_diag.load = a_load; op_diag.peak = a_peak;
@@ -1060,6 +1161,9 @@ void fm1_cstart(void)
      * Megal's BlackBox reset every 4.3 s after a power cycle, never after an install (the always-on P33 kept the
      * stock firmware's 0 across the warm reset). Read first, so the boot screen can show it. */
     rst0 = fm1_p33_read(FM1_P3_RST_SRC);
+#ifdef OP_RSTCLR
+    op_rs_boot(rst0);
+#endif
     pinr0 = fm1_p33_read(0x94u);
     fm1_p33_write(0x94u, 0);
     fm1_wdt_arm(0x0D);

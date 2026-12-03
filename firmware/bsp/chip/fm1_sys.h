@@ -162,7 +162,11 @@ static int fm1_power_stock(void)
 static void fm1_wdt_arm(uint8_t t)
 {
     fm1_p33_write(FM1_P3_WDT_CON, 0);
+#ifdef OP_WDTEXC   /* research/io-latency: WDT_EXPT_EN = 1, a watchdog overflow raises the CPU exception (AC79 doc 7.24) so the handler can record the state */
+    fm1_p33_or(FM1_P3_VLD_KEEP, 0x40u);
+#else
     fm1_p33_and(FM1_P3_VLD_KEEP, (uint8_t)~0x40u);           /* WDT_EXPT_EN = 0: plain reset */
+#endif
     fm1_p33_write(FM1_P3_WDT_CON, (uint8_t)((t & 0x0Fu) | 0x40u));   /* timeout, reset mode, clear */
     fm1_p33_or(FM1_P3_WDT_CON, 0x10);                        /* enable */
 }

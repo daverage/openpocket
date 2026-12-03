@@ -70,6 +70,9 @@ fm1_crash_ctx_t fm1_crash_ctx[FM1_CRASH_CTX_N] __attribute__((section(".noinit")
 
 extern const char fm1_fatal_stubs[];
 static void fm1_fault(const fm1_crash_t *c);   /* application: report, then reset */
+#ifdef OP_WDTEXC
+static void op_wx_capture(const uint32_t *f);   /* research: the application's extra state record (no waits, no output) */
+#endif
 
 static void fm1_irq_init(void)
 {
@@ -151,6 +154,9 @@ void fm1_fault_c(uint32_t *f)
         x->usp = f[22];
         x->ssp = f[23];
     }
+#ifdef OP_WDTEXC
+    op_wx_capture(f);
+#endif
     fm1_fault(&fm1_crash);
     for (;;)
         ;
