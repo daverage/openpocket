@@ -53,9 +53,9 @@ DSPDEF="-DPX_SR=44100.0f -DPX_OVERSAMPLE=4 $OP_DSP_EXTRA"   # OP_DSP_EXTRA: extr
 # OpenPocket Synth (v70): one engine recipe. The v66 poly-test flags are part of the engine source now (engine/).
 [ -n "$OP_BLE" ] && DSPDEF="$DSPDEF -DPX_RUNS=0"   # the test image: no RAM-resident runs (v40.4: px_dsp.c PX_RUNS); PX_LEAN went with the acoustic voices (Synth2)
 INC="-I$HERE/inc -I$HERE/../engine"
-$CC $FP -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function $DSPDEF $BLEDEF -DOP_GUARD_STACK=$GUARD_STACK $INC \
+$CC $FP ${OP_FW_OPT:--Os} -ffunction-sections -fno-builtin -Wall -Wno-unused-function $DSPDEF $BLEDEF -DOP_GUARD_STACK=$GUARD_STACK $INC \
     -I"$BSP/chip" -I"$BSP/boards/fm1" -include "$O/channel.h" -c "$HERE/openpocket.c" -o "$O/openpocket.o"
-$CC $FP -O2 -ffunction-sections -fno-builtin $DSPDEF $INC -c "$HERE/../engine/px_dsp.c" -o "$O/px_dsp.o"
+$CC $FP ${OP_DSP_OPT:--O2} -ffunction-sections -fno-builtin $DSPDEF $INC -c "$HERE/../engine/px_dsp.c" -o "$O/px_dsp.o"
 $CC $FP -O2 -fno-builtin -c "$HERE/px_math.c" -o "$O/px_math.o"
 BLEOBJ=""; MAPOPT=""
 MAPOPT="-Map $O/openpocket.map"   # every build keeps its linker map (resource reports)

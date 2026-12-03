@@ -81,11 +81,79 @@ static struct {
     volatile uint32_t request;                  /* CPU0: the job's number (request + 1 hands fn(arg) over) */
     fm1_cpu1_fn volatile fn;
     volatile uint32_t arg, check;
+    volatile uint32_t tpub;                     /* research (OP_C1STAT): CPU0's timer reading when it published the job */
     volatile uint32_t ready __attribute__((aligned(32)));   /* CPU1: it started */
     volatile uint32_t complete, rejected;       /* the last job it finished; the jobs it would not run */
     volatile uint32_t misread, jobs;            /* the last refused, as it read it; how many it ran */
 } fm1_cpu1_mb __attribute__((aligned(32)));
 #define FM1_CPU1_CHECK(fn, arg, request) ((uint32_t)(uintptr_t)(fn) ^ (arg) ^ (request) * 0x9E3779B1u)
+
+/* ---- research/io-latency: CPU1 synchronisation experiments (default build: none of this is compiled) ----
+ *  OP_C1SYNC bit 0 (E1): CPU1 waits a short, bounded while between two looks at the mailbox (no continuous reads).
+ *  OP_C1SYNC bit 1 (E2): the mailbox's multi-word reads and writes run between lockset and lockclr, the chip's shared core
+ *    lock (the ISA project's hardware test: while one core holds it the other waits at lockset; two cores' 1,000 locked
+ *    increments each gave 2,000). Rules, as the SDK's critical sections follow them: CPU0 masks its interrupts first and
+ *    restores them after lockclr; csync after lockset and before lockclr; a section is straight-line loads and stores (no
+ *    call, no loop, no wait for the other core, nothing from the flash); sections never nest; no lock is held while a
+ *    core waits for the other or while a job runs. CPU1 looks at `request` without the lock only as a hint and takes the
+ *    lock to read the job's words together and to publish its completion.
+ *  OP_C1STAT: the counters below (words in .noinit: a crash and its restart keep them).
+ * The lock has no timeout in hardware: a core that stopped between lockset and lockclr would hold the other at lockset. */
+#ifndef OP_C1SYNC
+#define OP_C1SYNC 0
+#endif
+#ifndef OP_C1BACKOFF
+#define OP_C1BACKOFF 128u                       /* E1: loop passes between two looks (about 1 us at 372 MHz) */
+#endif
+#ifdef OP_C1STAT
+#define OP_C1S_MAGIC 0x43315335u
+/* CPU0's words, then CPU1's on a cache line of their own. Ticks are TIMER4's (24 per us) */
+static struct { uint32_t magic, pubs, lk_n, lk_sum, lk_max, hold_max, polls, pad; } op_c1s0 __attribute__((section(".noinit"), aligned(32)));
+static struct { uint32_t lk_n, lk_sum, lk_max, hold_max, pick_sum, pick_max, turn_sum, turn_max, run_sum, run_max, hint_dis, rejects; } op_c1s1 __attribute__((section(".noinit"), aligned(32)));
+#define C1S_ADD(f, v) ((f) += (v))
+#define C1S_MAX(f, v) do { uint32_t c1s_v = (v); if (c1s_v > (f)) (f) = c1s_v; } while (0)
+#else
+#define C1S_ADD(f, v) ((void)0)
+#define C1S_MAX(f, v) ((void)0)
+#endif
+#if OP_C1SYNC & 2
+typedef struct { uint32_t ic, t_req, t_got; } c1l_t;
+static inline __attribute__((always_inline)) void c1l_take0(c1l_t *l)          /* CPU0: interrupts off, then the lock, then the fence */
+{
+    l->ic = fm1_icfg();
+    __asm__ volatile("cli" ::: "memory");
+    l->t_req = FM1_T4_CNT;
+    __asm__ volatile("lockset\n\tcsync" ::: "memory");
+    l->t_got = FM1_T4_CNT;
+}
+static inline __attribute__((always_inline)) void c1l_drop0(c1l_t *l)          /* the fence, the lock off, then the interrupts as they were */
+{
+    uint32_t t = FM1_T4_CNT;
+    __asm__ volatile("csync\n\tlockclr" ::: "memory");
+    C1S_ADD(op_c1s0.lk_n, 1u); C1S_ADD(op_c1s0.lk_sum, l->t_got - l->t_req);
+    C1S_MAX(op_c1s0.lk_max, l->t_got - l->t_req); C1S_MAX(op_c1s0.hold_max, t - l->t_got);
+    if ((l->ic & 0x300u) == 0x300u)
+        __asm__ volatile("sti" ::: "memory");
+}
+static inline __attribute__((always_inline)) void c1l_take1(c1l_t *l)          /* CPU1 (no interrupts on it) */
+{
+    l->t_req = FM1_T4_CNT;
+    __asm__ volatile("lockset\n\tcsync" ::: "memory");
+    l->t_got = FM1_T4_CNT;
+}
+static inline __attribute__((always_inline)) void c1l_drop1(c1l_t *l)
+{
+    uint32_t t = FM1_T4_CNT;
+    __asm__ volatile("csync\n\tlockclr" ::: "memory");
+    C1S_ADD(op_c1s1.lk_n, 1u); C1S_ADD(op_c1s1.lk_sum, l->t_got - l->t_req);
+    C1S_MAX(op_c1s1.lk_max, l->t_got - l->t_req); C1S_MAX(op_c1s1.hold_max, t - l->t_got);
+}
+#endif
+static inline __attribute__((always_inline)) void fm1_c1_pause(uint32_t n)     /* a short, bounded pause that touches no memory */
+{
+    while (n--)
+        __asm__ volatile("nop");
+}
 
 static uint8_t fm1_cpu1_on;                     /* started and answering: CPU0 may hand it work */
 static inline void fm1_cpu1_sync(void) { FM1_CPU1_SYNC(); }   /* a barrier between the cores (a job's own sharing) */
@@ -136,25 +204,88 @@ void __attribute__((section(".c1_text"), noreturn, used)) fm1_cpu1_main(void)
     for (;;) {
         uint32_t request = fm1_cpu1_mb.request;
         FM1_CPU1_SYNC();
-        if (request == done)
+        if (request == done) {
+#if OP_C1SYNC & 1
+            fm1_c1_pause(OP_C1BACKOFF);         /* E1: not another read at once */
+#endif
             continue;
-        if (request == done + 1u) {
-            fm1_cpu1_fn fn = fm1_cpu1_mb.fn;
-            uint32_t arg = fm1_cpu1_mb.arg;
-            if (fm1_cpu1_mb.check == FM1_CPU1_CHECK(fn, arg, request)) {
-                fn(arg);                        /* the work itself runs from the flash */
-                fm1_cpu1_mb.jobs++;
-                done = request;
-                FM1_CPU1_SYNC();
-                fm1_cpu1_mb.complete = request;
-                FM1_CPU1_SYNC();
-                continue;
+        }
+        {
+            fm1_cpu1_fn fn = 0;
+            uint32_t arg = 0, chk = 0, tp = 0;
+#if OP_C1SYNC & 2
+            {   /* E2: the hint says there is something: the job's words are read together, under the lock */
+                c1l_t l;
+                c1l_take1(&l);
+                request = fm1_cpu1_mb.request;
+                fn = fm1_cpu1_mb.fn;
+                arg = fm1_cpu1_mb.arg;
+                chk = fm1_cpu1_mb.check;
+#ifdef OP_C1STAT
+                tp = fm1_cpu1_mb.tpub;
+#endif
+                c1l_drop1(&l);
+                if (request == done) {          /* the hint was a misread: nothing is there (counted) */
+                    C1S_ADD(op_c1s1.hint_dis, 1u);
+                    continue;
+                }
+            }
+            if (request == done + 1u) {
+#else
+            if (request == done + 1u) {
+                fn = fm1_cpu1_mb.fn;
+                arg = fm1_cpu1_mb.arg;
+                chk = fm1_cpu1_mb.check;
+#ifdef OP_C1STAT
+                tp = fm1_cpu1_mb.tpub;
+#endif
+#endif
+                if (chk == FM1_CPU1_CHECK(fn, arg, request)) {
+#ifdef OP_C1STAT
+                    uint32_t t0 = FM1_T4_CNT, t1;
+                    C1S_ADD(op_c1s1.pick_sum, t0 - tp); C1S_MAX(op_c1s1.pick_max, t0 - tp);
+#endif
+                    fn(arg);                    /* the work itself runs from the flash */
+#ifdef OP_C1STAT
+                    t1 = FM1_T4_CNT;
+                    C1S_ADD(op_c1s1.run_sum, t1 - t0); C1S_MAX(op_c1s1.run_max, t1 - t0);
+                    C1S_ADD(op_c1s1.turn_sum, t1 - tp); C1S_MAX(op_c1s1.turn_max, t1 - tp);
+#endif
+#if OP_C1SYNC & 2
+                    {
+                        c1l_t l;
+                        c1l_take1(&l);
+                        fm1_cpu1_mb.jobs++;
+                        fm1_cpu1_mb.complete = request;
+                        c1l_drop1(&l);
+                    }
+                    done = request;
+#else
+                    fm1_cpu1_mb.jobs++;
+                    done = request;
+                    FM1_CPU1_SYNC();
+                    fm1_cpu1_mb.complete = request;
+                    FM1_CPU1_SYNC();
+#endif
+                    continue;
+                }
             }
         }
+#if OP_C1SYNC & 2
+        {
+            c1l_t l;
+            c1l_take1(&l);
+            fm1_cpu1_mb.misread = request;
+            fm1_cpu1_mb.rejected++;
+            c1l_drop1(&l);
+        }
+#else
         fm1_cpu1_mb.misread = request;
         FM1_CPU1_SYNC();
         fm1_cpu1_mb.rejected++;
         FM1_CPU1_SYNC();
+#endif
+        C1S_ADD(op_c1s1.rejects, 1u);
     }
 }
 
@@ -210,6 +341,15 @@ static int fm1_cpu1_start(void)
     fm1_cpu1_mb.complete = 0;
     fm1_cpu1_mb.rejected = 0;
     fm1_cpu1_mb.fn = 0;
+#ifdef OP_C1STAT
+    {   /* a start with CPU1 on: new counters. (A barred start returned above and leaves the last run's: a crash's record) */
+        uint32_t *z = (uint32_t *)(void *)&op_c1s0;
+        for (i = 0; i < sizeof op_c1s0 / 4u; i++) z[i] = 0;
+        z = (uint32_t *)(void *)&op_c1s1;
+        for (i = 0; i < sizeof op_c1s1 / 4u; i++) z[i] = 0;
+        op_c1s0.magic = OP_C1S_MAGIC;
+    }
+#endif
     fm1_cpu1_fault.count = fm1_cpu1_fault.echoes = 0;
     FM1_CPU1_SYNC();
     for (i = 0; i < 32u; i++)                   /* its interrupt bank: all off (it runs polled) */
@@ -253,14 +393,34 @@ static int fm1_cpu1_start(void)
     return 0;
 }
 
+/* CPU0: the words CPU1 writes, read together (E2: under the lock; otherwise as they come) */
+static inline void fm1_c1_snap(uint32_t *req, uint32_t *comp, uint32_t *rej)
+{
+#if OP_C1SYNC & 2
+    c1l_t l;
+    c1l_take0(&l);
+    *req = fm1_cpu1_mb.request;
+    *comp = fm1_cpu1_mb.complete;
+    *rej = fm1_cpu1_mb.rejected;
+    c1l_drop0(&l);
+#else
+    FM1_CPU1_SYNC();
+    *req = fm1_cpu1_mb.request;
+    *comp = fm1_cpu1_mb.complete;
+    *rej = fm1_cpu1_mb.rejected;
+#endif
+}
+
 static void fm1_cpu1_check(void)
 {
+    uint32_t req, comp, rej;
     FM1_CPU1_SYNC();
     if (!fm1_cpu1_on)
         return;
+    fm1_c1_snap(&req, &comp, &rej);
     if (fm1_cpu1_fault.count)
         fm1_cpu1_retire(FM1_CPU1_FAULT);
-    else if (fm1_cpu1_mb.rejected)
+    else if (rej)
         fm1_cpu1_retire(FM1_CPU1_MISREAD);
 }
 
@@ -268,45 +428,81 @@ static inline int fm1_cpu1_run(fm1_cpu1_fn fn, uint32_t arg)
 {
     uint32_t request;
     fm1_cpu1_check();
-    if (!fm1_cpu1_on || (request = fm1_cpu1_mb.request) != fm1_cpu1_mb.complete)
+    if (!fm1_cpu1_on)
+        return 0;
+#if OP_C1SYNC & 2
+    {
+        c1l_t l;
+        c1l_take0(&l);
+        request = fm1_cpu1_mb.request;
+        if (request != fm1_cpu1_mb.complete) {
+            c1l_drop0(&l);
+            return 0;
+        }
+        request++;
+        fm1_cpu1_mb.fn = fn;
+        fm1_cpu1_mb.arg = arg;
+        fm1_cpu1_mb.check = FM1_CPU1_CHECK(fn, arg, request);
+#ifdef OP_C1STAT
+        fm1_cpu1_mb.tpub = FM1_T4_CNT;
+#endif
+        FM1_CPU1_SYNC();
+        fm1_cpu1_mb.request = request;
+        c1l_drop0(&l);
+    }
+#else
+    if ((request = fm1_cpu1_mb.request) != fm1_cpu1_mb.complete)
         return 0;
     request++;
     fm1_cpu1_mb.fn = fn;
     fm1_cpu1_mb.arg = arg;
     fm1_cpu1_mb.check = FM1_CPU1_CHECK(fn, arg, request);
+#ifdef OP_C1STAT
+    fm1_cpu1_mb.tpub = FM1_T4_CNT;
+#endif
     FM1_CPU1_SYNC();
     fm1_cpu1_mb.request = request;
     FM1_CPU1_SYNC();
+#endif
+    C1S_ADD(op_c1s0.pubs, 1u);
     return 1;
 }
 
 static inline int fm1_cpu1_busy(void)            /* (a misread or a fault: not busy; fm1_cpu1_wait retires it) */
 {
-    FM1_CPU1_SYNC();
-    return fm1_cpu1_on && fm1_cpu1_mb.complete != fm1_cpu1_mb.request && !fm1_cpu1_mb.rejected && !fm1_cpu1_fault.count;
+    uint32_t req, comp, rej;
+    if (!fm1_cpu1_on)
+        return 0;
+    fm1_c1_snap(&req, &comp, &rej);
+    return comp != req && !rej && !fm1_cpu1_fault.count;
 }
 
 static int fm1_cpu1_wait(void)
 {
-    uint32_t t0 = fm1_ticks();
+    uint32_t t0 = fm1_ticks(), req, comp, rej;
     for (;;) {
         FM1_CPU1_SYNC();
         if (!fm1_cpu1_on)
             return -1;
+        fm1_c1_snap(&req, &comp, &rej);
+        C1S_ADD(op_c1s0.polls, 1u);
         if (fm1_cpu1_fault.count) {
             fm1_cpu1_retire(FM1_CPU1_FAULT);
             return -1;
         }
-        if (fm1_cpu1_mb.rejected) {
+        if (rej) {
             fm1_cpu1_retire(FM1_CPU1_MISREAD);
             return -1;
         }
-        if (fm1_cpu1_mb.complete == fm1_cpu1_mb.request)
+        if (comp == req)
             return 0;
         if ((uint32_t)(fm1_ticks() - t0) >= FM1_CPU1_TIMEOUT_US * FM1_TICKS_PER_US) {
             fm1_cpu1_retire(FM1_CPU1_LATE);
             return -1;
         }
+#if OP_C1SYNC & 2
+        fm1_c1_pause(24);                       /* a pause between two takings of the lock, so that CPU1's own can come in */
+#endif
     }
 }
 

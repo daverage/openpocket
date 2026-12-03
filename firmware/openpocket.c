@@ -632,8 +632,14 @@ static uint32_t ed_prof(uint32_t k) { return k < (uint32_t)PX_NBLK ? a_pf[k] : a
 #else
 #define OP_WX_N 0u
 #endif
+#ifdef OP_C1STAT
+#define OP_C1S_NW 24u            /* research: the second core's counters (fm1_cpu1.h), 3 figures each, after everything else */
+#define OP_C1S_N (OP_C1S_NW * 3u)
+#else
+#define OP_C1S_N 0u
+#endif
 #define OP_RD_BASE 44u
-#define OP_RD_N (OP_RD_BASE + OP_RS_N + OP_WX_N) /*              /* + the timed loop: 1M iterations in TIMER4 ticks (24 MHz), 2 figures: the measured clock, comparable between builds */
+#define OP_RD_N (OP_RD_BASE + OP_RS_N + OP_WX_N + OP_C1S_N) /*              /* + the timed loop: 1M iterations in TIMER4 ticks (24 MHz), 2 figures: the measured clock, comparable between builds */
 static uint16_t op_rd[OP_RD_N];
 static uint32_t op_t4loop;
 /* boot counter in .noinit: counts every boot since the RAM last lost power (a power loss clears it). A change mid-run is a reset the poller missed; the P33 reset
@@ -764,6 +770,21 @@ static void op_rd_snap(void)
         op_rd[k++] = (uint16_t)(v & 0x3FFFu); op_rd[k++] = (uint16_t)((v >> 14) & 0x3FFFu); op_rd[k++] = (uint16_t)(v >> 28);
     }
 #endif
+#ifdef OP_C1STAT
+    {   /* words 0: bit 0 counters valid, 1 CPU1 on, 4-7 why it is off, 8-15 faults, 16-17 OP_C1SYNC; 1..5 the mailbox; 6-9 CPU0's lock, 10-13 CPU1's; 14-21 CPU1's timing; 22 polls; 23 blocks */
+        uint32_t w[OP_C1S_NW];
+        w[0] = (op_c1s0.magic == OP_C1S_MAGIC ? 1u : 0u) | ((uint32_t)fm1_cpu1_on << 1) | ((uint32_t)fm1_cpu1_gave_up << 4) | ((fm1_cpu1_fault.count & 0xFFu) << 8) | ((uint32_t)OP_C1SYNC << 16);
+        w[1] = op_c1s0.pubs; w[2] = fm1_cpu1_mb.request; w[3] = fm1_cpu1_mb.complete; w[4] = fm1_cpu1_mb.rejected; w[5] = fm1_cpu1_mb.jobs;
+        w[6] = op_c1s0.lk_n; w[7] = op_c1s0.lk_sum; w[8] = op_c1s0.lk_max; w[9] = op_c1s0.hold_max;
+        w[10] = op_c1s1.lk_n; w[11] = op_c1s1.lk_sum; w[12] = op_c1s1.lk_max; w[13] = op_c1s1.hold_max;
+        w[14] = op_c1s1.pick_sum; w[15] = op_c1s1.pick_max; w[16] = op_c1s1.turn_sum; w[17] = op_c1s1.turn_max;
+        w[18] = op_c1s1.run_sum; w[19] = op_c1s1.run_max; w[20] = op_c1s1.hint_dis; w[21] = op_c1s1.rejects;
+        w[22] = op_c1s0.polls; w[23] = a_blocks;
+        for (i = 0; i < OP_C1S_NW; i++) {
+            op_rd[k++] = (uint16_t)(w[i] & 0x3FFFu); op_rd[k++] = (uint16_t)((w[i] >> 14) & 0x3FFFu); op_rd[k++] = (uint16_t)(w[i] >> 28);
+        }
+    }
+#endif
 }
 #define ED_PROF ((uint32_t)PX_NBLK + 4u + OP_RD_N)
 #else
@@ -892,7 +913,11 @@ static void app_main(void)
     }
 #endif
 #if DSP_CPU1
+#ifdef OP_C1STAT
+    fm1_cpu1_bar_build(410u + OP_C1SYNC);   /* research: each synchronisation variant is its own build: the bar of another is lifted */
+#else
     fm1_cpu1_bar_build(403u);            /* a new build gives the 2nd core another chance (v40.4: its job and the blocks' loops changed) */
+#endif
     fm1_cpu1_start();                    /* at boot, before audio and interrupts (Felucca) */
 #endif
     lcd_init();

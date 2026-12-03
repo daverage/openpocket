@@ -1,0 +1,19 @@
+{
+  "version": 106,
+  "packages": [
+    {
+      "model": "PocketX",
+      "product": "PocketX_1006",
+      "file": "PocketX_1006.fwsc",
+      "size": 675971,
+      "sha256": "119e632c56cde57cad5a077b97813c0b6a41a0d8b293129b324c435b09a8a59d"
+    },
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_1006",
+      "file": "BlackBox_1006.fwsc",
+      "size": 675971,
+      "sha256": "4bf9a204dc9fb36e0bcf128921629241cd0f6cc8a1a6fac3fcf37ae5e90397df"
+    }
+  ]
+}
