@@ -601,9 +601,17 @@ static uint32_t ed_prof(uint32_t k) { return k < (uint32_t)PX_NBLK ? a_pf[k] : a
 /* READ ONLY. Layout after the blocks (14-bit figures): [0..3] c1d, then P33 regs 0..9, P33 0x94, P33 RST_SRC, then 3 figures (bits 0-13, 14-27, 28-31) of each of
  * 0x10014 SYS_CLK_CON, 0x1000C CLK_MUX, 0x10008 C1_SYS_DIV, 0x119A8 PLL1_CON0, 0x119AC PLL1_CON1, 0x119A0 PLL0_CON0, 0x40204 FLASH_DIV, 0x1EEE004 C1_CON,
  * then op_pwr vdc0, sys0 (levels read at boot), vdc1, sys1. 4 + 12 + 24 + 4 = 44 figures. */
-#define OP_RD_N 42u              /* + the timed loop: 1M iterations in TIMER4 ticks (24 MHz), 2 figures: the measured clock, comparable between builds */
+#define OP_RD_N 44u              /* + the timed loop: 1M iterations in TIMER4 ticks (24 MHz), 2 figures: the measured clock, comparable between builds */
 static uint16_t op_rd[OP_RD_N];
 static uint32_t op_t4loop;
+/* boot counter in .noinit: counts every boot since the RAM last lost power (a power loss clears it). A change mid-run is a reset the poller missed; the P33 reset
+ * source is sticky (it read 0x04 on warm boots after a watchdog, and 0x01 again only after power loss), so it cannot tell a new reset from an old one. */
+static volatile struct { uint32_t magic, seq; } op_bs __attribute__((section(".noinit")));
+static void op_bs_tick(void)
+{
+    if (op_bs.magic != 0x42535131u) { op_bs.magic = 0x42535131u; op_bs.seq = 0; }
+    op_bs.seq++;
+}
 static void op_rd_snap(void)
 {
     static const uint32_t ra[8] = {0x10014u, 0x1000Cu, 0x10008u, 0x119A8u, 0x119ACu, 0x119A0u, 0x40204u, 0x1EEE004u};
@@ -617,6 +625,7 @@ static void op_rd_snap(void)
     }
     op_rd[k++] = op_pwr.vdc0; op_rd[k++] = op_pwr.sys0; op_rd[k++] = (uint16_t)fm1_vdc14(); op_rd[k++] = (uint16_t)fm1_sysvdd();
     op_rd[k++] = (uint16_t)(op_t4loop & 0x3FFFu); op_rd[k++] = (uint16_t)(op_t4loop >> 14);
+    op_rd[k++] = (uint16_t)(op_bs.seq & 0x3FFFu); op_rd[k++] = op_pwr.rst;
 }
 #define ED_PROF ((uint32_t)PX_NBLK + 4u + OP_RD_N)
 #else
@@ -704,9 +713,21 @@ static void app_main(void)
     int32_t master_raw = -100;
 #if !OP_BLE_TEST                         /* v106: 396 MHz (PLL1 x297; stock 360 = x270). Before the second core, audio and interrupts. The Bluetooth test image
                                           * stays at 360: its controller library takes the system clock as 360 MHz (ble_rf.c sys_clk_get). A failed read-back puts the stock clock back. */
+#ifdef OP_REGDUMP
+    op_bs_tick();
+#endif
 #ifdef OP_VRAISE   /* research/io-latency: the supplies up first (VDC14 then SYSVDD, a level per 100 us, as M-VAVE's own firmware does), the regulator mode (LDO / DC-DC) untouched */
     fm1_vdc14_raise(OP_VRAISE_VDC14);
     fm1_sysvdd_raise(OP_VRAISE_SYSVDD);
+#ifdef OP_DCDC     /* the 1.3 V supply from its linear regulator onto the DC-DC, the SDK's order (1 ms apart) and the stock tuning; nothing else of v30's power setup (not VDDIO, WLDO12, CON1/2/KEEP) */
+    if (!(fm1_p33_read(FM1_P3_ANA_CON0) & 0x08u)) {
+        fm1_p33_or(FM1_P3_ANA_CON0, 0x04u);  fm1_delay_us(1000);
+        fm1_p33_or(FM1_P3_ANA_CON0, 0x08u);  fm1_delay_us(1000);
+        fm1_p33_and(FM1_P3_ANA_CON0, (uint8_t)~0x04u);  fm1_delay_us(1000);
+    }
+    fm1_p33_write(FM1_P3_ANA_CON7, 0xA5u);
+    fm1_p33_write(FM1_P3_ANA_CON8, 0x96u);
+#endif
 #endif
     op_clock_status = fm1_clock_set_mult(OP_CPU_MULT);
 #endif

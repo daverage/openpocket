@@ -87,3 +87,24 @@ Read twice: after a flash (warm) and after a cold start (switched off, USB unplu
 Both cores share one system clock and one divider set. The supplies are the boot loader's levels (VDC14 3, SYSVDD 11, LDO), confirming v106 raises neither.
 With this build (v106 at 360 MHz, boot-loader supplies) CPU1 has run from a cold start for more than 3 minutes at 22 % load with `secondCore` true, no late block and no fault record (the c1diag record reads 0/0/0/0).
 That is a baseline, not a qualification: the 10-minute and multi-start criteria in section 4 are not yet met.
+
+## 8. Screening results, 2026-12-03 (this BlackBox, boot-loader supplies unless stated)
+
+Images: `regdump360/372/384` (v106 + OP_C1DIAG + OP_REGDUMP, only OP_CPU_MULT differs: 270, 279, 288), `regdumpv384/v396` (the same plus OP_VRAISE: VDC14 7, SYSVDD 15 raised before the clock is set, regulator mode untouched). Harness: `tools/research/iolat/screen.mjs` (PING every 3 s, presets Gig 20 %, Ziggy 57 %, POLY OCTAVES 70-75 %, 60 s each; the USB reamp is not covered). Logs: `screen-*.log` in this folder.
+
+| Step | Supplies | Measured clock (1M-loop, T4 ticks) | Cold starts | Soak | Verdict |
+|---|---|---|---|---|---|
+| 360 MHz | VDC14 3, SYSVDD 11, LDO | 600000 (ref) | 5 / 5 power-on, identical registers | 2 x 10 min (warm, cold), 195 polls each, 0 late blocks, max load 74-75 % | pass |
+| 372 MHz | same | 580646 (1.0333 x) | 5 / 5 identical | 2 x 10 min, 0 late, max load 72 % | pass |
+| 384 MHz | same | 562501 (1.0667 x) | not run | stall at 173 s, then at 53 s on a retry, both in POLY OCTAVES (load 70 %, no late blocks, no c1diag, CPU1 on) | **fail** |
+| 384 MHz | VDC14 7, SYSVDD 15 | 562501 | not run | 10 min warm, 0 late, max load 70 %, peak 74 % | pass (one run) |
+| 396 MHz | VDC14 7, SYSVDD 15 | 545455 (1.1 x) | not run | stall at 513 s, in Gig (20 % load, 20 s after the preset switch), POLY OCTAVES and Ziggy had run 3 times each | **fail** |
+
+Failure signature, all three: the pedal stops answering PING, no exception screen, no "LAST START FAILED", no c1diag record, CPU1 still on in the last good poll, then the pedal is back by itself (watchdog). It is a silent stall of CPU0 (or both cores), not the vec-1 exception seen at 396 MHz on the boot-loader supplies. It did not follow DSP load: the 396 MHz stall was in the lightest preset.
+
+Findings:
+- The DSP time is constant across the clocks: load x clock = 26640 (360), 26784 (372), 26880 (384, supplies up). The raised supplies on the LDO cost nothing in DSP time on this BlackBox (the v30 slowdown, see section 9, is not reproduced by VDC14 7 + SYSVDD 15 alone).
+- The raised supplies moved the 384 MHz stall from under a minute to a pass; 396 MHz with them lasted 8.5 minutes. Supply headroom is one factor, not the whole answer. The levels are at their maximum (7 and 15): there is nothing left to raise.
+- **The reset source is sticky.** P33 RST_SRC read 0x01 after every power-up, 0x04 (watchdog) after the first watchdog reset, and stayed 0x04 across later warm boots and a reflash (the updater's reboot). It is not cleared by a read or by the soft reset. Only a power loss restored 0x01. So a "0x04 now" does not show a new watchdog reset. The research images therefore carry a `.noinit` boot counter (reported in the register report, and watched by the harness: a change mid-run logs "RESET SEEN"); the clearing semantics of RST_SRC itself are not documented in anything available here (no JieLi SDK headers in the toolchain) and are not tested yet.
+- The supplies P33 keeps across a warm reset were the boot loader's again after a reflash: the updater's reboot restores them (read at boot: VDC14 3, SYSVDD 11 after flashing the raised image).
+- Reaching 396 MHz on this unit is not shown. The best verified clock at the boot-loader supplies is 372 MHz (+3.3 % over stock).
