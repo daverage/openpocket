@@ -176,6 +176,8 @@ const commands = {
     "OP_CHANNEL=wdtback OP_TEST_VERSION=106 OP_DSP_EXTRA='-DOP_C1DIAG=1 -DOP_REGDUMP=1 -DOP_CPU_MULT=279u -DOP_WDTEXC=1 -DOP_WDTTEST=2' sh firmware/build.sh"]),
   "package-c1diag": () => inContainer(["sh", "-c",
     "OP_CHANNEL=c1diag OP_TEST_VERSION=106 OP_DSP_EXTRA=-DOP_C1DIAG=1 sh firmware/build.sh"]),
+  "package-hwmath-diag": () => inContainer(["sh", "-c",
+    "OP_CHANNEL=hwmath-diag OP_TEST_VERSION=107 OP_DSP_EXTRA=-DOP_HWMATH_DIAG sh firmware/build.sh"]),
   "package-test": () => inContainer(["sh", "-c", `OP_CHANNEL=midi-test sh firmware/build.sh && mkdir -p build && sha256sum ${TEST} > build/SHA256SUMS-midi-test && cat build/SHA256SUMS-midi-test`]),
   clean() {
     for (const p of ["build", "firmware/build", "firmware/build-ble", "firmware/openpocket.bin", "firmware/openpocket-ble.bin", "firmware/openpocket-midi-test.bin", "docs/firmware/midi-test", "firmware/openpocket-synth2.bin", "docs/firmware/synth2", "docs/firmware/manifest.json", "engine/px_render"]) {
