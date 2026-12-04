@@ -90,7 +90,18 @@ static void hb_br3(float *xs, float *ys, float c0, float c1, float c2, const flo
 static void hb_br1(float *xs, float *ys, float c0, const float *in, float *out, int n)
 {
     float x0 = xs[0], y0 = ys[0];
-#if defined(__PI32V2__) && defined(PX_HB_BR1_REP)
+#if defined(PX_HB_BR1_UNROLL)
+    for (; n >= 2; n -= 2) {
+        const float a = in[0];
+        const float t = (a - y0) * c0 + x0;
+        out[0] = t;
+        x0 = in[2];
+        y0 = (x0 - t) * c0 + a;
+        out[2] = y0;
+        in += 4;
+        out += 4;
+    }
+#elif defined(__PI32V2__) && defined(PX_HB_BR1_REP)
     /* The one-section recurrence from hwbench, with the oversampler's interleaved stride. */
     for (; n >= 32; n -= 32) {
         float a, d, t;
