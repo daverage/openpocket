@@ -1,0 +1,340 @@
+{
+  "app_sha256": "599d9537225a36f94a121f8d42e4b1309eb3da642fe0a0f91c47779bdaa56bd5",
+  "sites": [
+    {
+      "offset": 0,
+      "address": 33554720,
+      "instruction": "goto.s",
+      "width": 2,
+      "bytes": "1494",
+      "exact_example_match": false,
+      "examples": [
+        {
+          "bytes": "0480",
+          "text": "goto 0",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "f79f",
+          "text": "goto -2",
+          "origin": "oracle:objdump+clang:20260730.1"
+        }
+      ]
+    },
+    {
+      "offset": 152,
+      "address": 33554872,
+      "instruction": "li.u32",
+      "width": 6,
+      "bytes": "c1ffe03b0902",
+      "exact_example_match": false,
+      "examples": [
+        {
+          "bytes": "c0ff00000000",
+          "text": "r0 = 0",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "c0ffffffffff",
+          "text": "r0 = 4294967295",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "cfff00000000",
+          "text": "r15 = 0",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "cfffffffffff",
+          "text": "r15 = 4294967295",
+          "origin": "oracle:objdump+clang:20260730.1"
+        }
+      ]
+    },
+    {
+      "offset": 27174,
+      "address": 33581894,
+      "instruction": "st.h",
+      "width": 2,
+      "bytes": "9867",
+      "exact_example_match": false,
+      "examples": [
+        {
+          "bytes": "8860",
+          "text": "h[r0+0] = r0",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "f860",
+          "text": "h[r7+0] = r0",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "8f60",
+          "text": "h[r0+0] = r7",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "887f",
+          "text": "h[r0+-2] = r0",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "ff7f",
+          "text": "h[r7+-2] = r7",
+          "origin": "oracle:objdump+clang:20260730.1"
+        }
+      ]
+    },
+    {
+      "offset": 621100,
+      "address": 29376364,
+      "instruction": "div.s.rrr",
+      "width": 4,
+      "bytes": "f4e121e0",
+      "exact_example_match": false,
+      "examples": [
+        {
+          "bytes": "f4e10100",
+          "text": "r0 = r0 / r0 (s)",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "f4e101f0",
+          "text": "r15 = r0 / r0 (s)",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "f4e1f100",
+          "text": "r0 = r15 / r0 (s)",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "f4e1010f",
+          "text": "r0 = r0 / r15 (s)",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "f4e1f1ff",
+          "text": "r15 = r15 / r15 (s)",
+          "origin": "oracle:objdump+clang:20260730.1"
+        }
+      ]
+    },
+    {
+      "offset": 164876,
+      "address": 33719596,
+      "instruction": "call.r",
+      "width": 2,
+      "bytes": "c700",
+      "exact_example_match": false,
+      "examples": [
+        {
+          "bytes": "c000",
+          "text": "call r0",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "cf00",
+          "text": "call r15",
+          "origin": "oracle:objdump+clang:20260730.1"
+        }
+      ]
+    },
+    {
+      "offset": 656396,
+      "address": 29411660,
+      "instruction": "call.xl",
+      "width": 6,
+      "bytes": "80ff52050000",
+      "exact_example_match": false,
+      "examples": [
+        {
+          "bytes": "80ff00000000",
+          "text": "call 0",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "80fffeffffff",
+          "text": "call -2",
+          "origin": "oracle:objdump+clang:20260730.1"
+        }
+      ]
+    },
+    {
+      "offset": 657912,
+      "address": 29413176,
+      "instruction": "st.w.l",
+      "width": 4,
+      "bytes": "d0ec8130",
+      "exact_example_match": false,
+      "examples": [
+        {
+          "bytes": "d0ec0100",
+          "text": "[r0+0] = r0",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "d7ec0d0f",
+          "text": "[r0+-4] = r0",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "d0ecf100",
+          "text": "[r15+0] = r0",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "d0ec01f0",
+          "text": "[r0+0] = r15",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "d7ecfdff",
+          "text": "[r15+-4] = r15",
+          "origin": "oracle:objdump+clang:20260730.1"
+        }
+      ]
+    },
+    {
+      "offset": 232722,
+      "address": 33787442,
+      "instruction": "tbh",
+      "width": 2,
+      "bytes": "1301",
+      "exact_example_match": false,
+      "examples": [
+        {
+          "bytes": "1001",
+          "text": "tbh [r0]",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "1f01",
+          "text": "tbh [r15]",
+          "origin": "oracle:objdump+clang:20260730.1"
+        }
+      ]
+    },
+    {
+      "offset": 637820,
+      "address": 29393084,
+      "instruction": "tbh",
+      "width": 2,
+      "bytes": "1101",
+      "exact_example_match": false,
+      "examples": [
+        {
+          "bytes": "1001",
+          "text": "tbh [r0]",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "1f01",
+          "text": "tbh [r15]",
+          "origin": "oracle:objdump+clang:20260730.1"
+        }
+      ]
+    },
+    {
+      "offset": 614190,
+      "address": 29369454,
+      "instruction": "cli",
+      "width": 2,
+      "bytes": "6000",
+      "exact_example_match": true,
+      "examples": [
+        {
+          "bytes": "6000",
+          "text": "cli",
+          "origin": "oracle:objdump+clang:20260730.1"
+        }
+      ]
+    },
+    {
+      "offset": 614308,
+      "address": 29369572,
+      "instruction": "beqz",
+      "width": 2,
+      "bytes": "0347",
+      "exact_example_match": false,
+      "examples": [
+        {
+          "bytes": "0040",
+          "text": "if (r0 == 0) goto 0",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "705f",
+          "text": "if (r0 == 0) goto -2",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "0740",
+          "text": "if (r7 == 0) goto 0",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "775f",
+          "text": "if (r7 == 0) goto -2",
+          "origin": "oracle:objdump+clang:20260730.1"
+        }
+      ]
+    },
+    {
+      "offset": 622178,
+      "address": 29377442,
+      "instruction": "st.b.l",
+      "width": 4,
+      "bytes": "52ee9401",
+      "exact_example_match": false,
+      "examples": [
+        {
+          "bytes": "52ee0000",
+          "text": "b[r0+0] = r0",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "53ee0f0f",
+          "text": "b[r0+-1] = r0",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "52eef000",
+          "text": "b[r15+0] = r0",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "52ee00f0",
+          "text": "b[r0+0] = r15",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "53eeffff",
+          "text": "b[r15+-1] = r15",
+          "origin": "oracle:objdump+clang:20260730.1"
+        }
+      ]
+    },
+    {
+      "offset": 619742,
+      "address": 29375006,
+      "instruction": "call.l",
+      "width": 4,
+      "bytes": "bfea25f5",
+      "exact_example_match": false,
+      "examples": [
+        {
+          "bytes": "80ea0000",
+          "text": "call 0",
+          "origin": "oracle:objdump+clang:20260730.1"
+        },
+        {
+          "bytes": "bfeaffff",
+          "text": "call -2",
+          "origin": "oracle:objdump+clang:20260730.1"
+        }
+      ]
+    }
+  ]
+}

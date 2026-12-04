@@ -1,0 +1,43 @@
+........E............ssss.............................../Users/andrzejmarczewski/Documents/GitHub/pi32v2-isa/pi32v2isa/asm.py:2106: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/wx/tj7mvddn4sj8pbk7rmmd5c200000gn/T/tmpppa1az9c/batch-probe-000.bin'>
+  data = open(p, "rb").read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/andrzejmarczewski/Documents/GitHub/pi32v2-isa/pi32v2isa/asm.py:2106: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/wx/tj7mvddn4sj8pbk7rmmd5c200000gn/T/tmpppa1az9c/worker.bin'>
+  data = open(p, "rb").read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/andrzejmarczewski/Documents/GitHub/pi32v2-isa/pi32v2isa/asm.py:2106: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/wx/tj7mvddn4sj8pbk7rmmd5c200000gn/T/tmpppa1az9c/batch-probe-000.bin'>
+  data = open(p, "rb").read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/andrzejmarczewski/Documents/GitHub/pi32v2-isa/pi32v2isa/asm.py:2106: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/wx/tj7mvddn4sj8pbk7rmmd5c200000gn/T/tmpppa1az9c/worker.bin'>
+  data = open(p, "rb").read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/andrzejmarczewski/Documents/GitHub/pi32v2-isa/pi32v2isa/asm.py:2106: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/wx/tj7mvddn4sj8pbk7rmmd5c200000gn/T/tmpppa1az9c/batch-probe-000.bin'>
+  data = open(p, "rb").read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/andrzejmarczewski/Documents/GitHub/pi32v2-isa/pi32v2isa/asm.py:2106: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/wx/tj7mvddn4sj8pbk7rmmd5c200000gn/T/tmpppa1az9c/worker.bin'>
+  data = open(p, "rb").read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+............................sss........................sss....ssss................................
+======================================================================
+ERROR: test_cpp_for_capital_s (test_asm.Command.test_cpp_for_capital_s)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/andrzejmarczewski/Documents/GitHub/pi32v2-isa/tests/test_asm.py", line 395, in test_cpp_for_capital_s
+    self.assertEqual(cli.main(["as", str(src), "-o", str(out), "-DX"]), 0)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/andrzejmarczewski/Documents/GitHub/pi32v2-isa/pi32v2isa/__main__.py", line 274, in main
+    return args.func(args)
+           ^^^^^^^^^^^^^^^
+  File "/Users/andrzejmarczewski/Documents/GitHub/pi32v2-isa/pi32v2isa/__main__.py", line 51, in cmd_as
+    return asm.main(args)
+           ^^^^^^^^^^^^^^
+  File "/Users/andrzejmarczewski/Documents/GitHub/pi32v2-isa/pi32v2isa/asm.py", line 2156, in main
+    text = preprocess(path, args.include, args.define)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/andrzejmarczewski/Documents/GitHub/pi32v2-isa/pi32v2isa/asm.py", line 2146, in preprocess
+    raise AsmError(f"cpp failed: {r.stderr.strip()}")
+pi32v2isa.asm.AsmError: cpp failed: cc: error: no input files
+
+----------------------------------------------------------------------
+Ran 154 tests in 40.728s
+
+FAILED (errors=1, skipped=14)

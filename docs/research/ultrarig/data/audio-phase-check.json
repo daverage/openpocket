@@ -1,0 +1,300 @@
+{
+  "alpha14_sha256": "599d9537225a36f94a121f8d42e4b1309eb3da642fe0a0f91c47779bdaa56bd5",
+  "alpha13_local_sha256": "0a90062a757e936f96a28b841b588be3658af0e03b5c29900a569877a8385b0d",
+  "alpha13_local_sites": [
+    {
+      "offset": 23300,
+      "instruction": "r0 = 1280",
+      "encoding": "40e00005"
+    },
+    {
+      "offset": 23304,
+      "instruction": "r1 = 2",
+      "encoding": "4122"
+    },
+    {
+      "offset": 23306,
+      "instruction": "[r7+r0<<2] = r1",
+      "encoding": "d8ec7b10"
+    },
+    {
+      "offset": 23526,
+      "instruction": "[r0+8] = r4",
+      "encoding": "8462"
+    },
+    {
+      "offset": 23528,
+      "instruction": "[r0+12] = r4",
+      "encoding": "8463"
+    },
+    {
+      "offset": 23530,
+      "instruction": "[r0+16] = r4",
+      "encoding": "8464"
+    },
+    {
+      "offset": 577124,
+      "instruction": "r4 <= insert(r3, p:1, l:31)",
+      "encoding": "a4e1fc30"
+    },
+    {
+      "offset": 577140,
+      "instruction": "if (r1 != r3) {",
+      "encoding": "91e80043"
+    },
+    {
+      "offset": 577192,
+      "instruction": "r1 = r5 + 64",
+      "encoding": "01e14050"
+    },
+    {
+      "offset": 271234,
+      "instruction": "r0 = 14120",
+      "encoding": "40e02837"
+    },
+    {
+      "offset": 271402,
+      "instruction": "r3 = r2 + 1023",
+      "encoding": "03e1ff23"
+    },
+    {
+      "offset": 271410,
+      "instruction": "[r11+40] = r3",
+      "encoding": "d0ecb932"
+    },
+    {
+      "offset": 271428,
+      "instruction": "[r11+52] = 0x200",
+      "encoding": "4dea00bf"
+    },
+    {
+      "offset": 588372,
+      "instruction": "r0 = 56480",
+      "encoding": "c0ffa0dc0000"
+    },
+    {
+      "offset": 86170,
+      "instruction": "if (r6 != -6) goto 60",
+      "encoding": "f6f81ef4"
+    },
+    {
+      "offset": 26720,
+      "instruction": "r0 = 29449516",
+      "encoding": "c0ff2c5dc101"
+    },
+    {
+      "offset": 26726,
+      "instruction": "r2 = 29462828",
+      "encoding": "c2ff2c91c101"
+    }
+  ],
+  "alpha14_sites": [
+    {
+      "offset": 26692,
+      "instruction": "r0 = 1435",
+      "encoding": "40e09b05"
+    },
+    {
+      "offset": 26696,
+      "instruction": "r1 = 2",
+      "encoding": "4122"
+    },
+    {
+      "offset": 26698,
+      "instruction": "[r7+r0<<2] = r1",
+      "encoding": "d8ec7b10"
+    },
+    {
+      "offset": 26920,
+      "instruction": "[r0+8] = r5",
+      "encoding": "8562"
+    },
+    {
+      "offset": 26922,
+      "instruction": "[r0+12] = r5",
+      "encoding": "8563"
+    },
+    {
+      "offset": 26924,
+      "instruction": "[r0+16] = r5",
+      "encoding": "8564"
+    },
+    {
+      "offset": 621774,
+      "instruction": "r2 = r2 << 1",
+      "encoding": "22a1"
+    },
+    {
+      "offset": 621828,
+      "instruction": "b[r9+20] = r0",
+      "encoding": "52ee9401"
+    },
+    {
+      "offset": 621922,
+      "instruction": "r1 = r14 + 64",
+      "encoding": "01e140e0"
+    },
+    {
+      "offset": 621484,
+      "instruction": "r0 = 1331  #",
+      "encoding": "40f03305"
+    },
+    {
+      "offset": 621544,
+      "instruction": "[r9+0] = r5",
+      "encoding": "d0ec9150"
+    },
+    {
+      "offset": 614250,
+      "instruction": "r1 = r1 * 0x28",
+      "encoding": "e1e12810"
+    },
+    {
+      "offset": 324502,
+      "instruction": "r2 = 827077185",
+      "encoding": "c2ff41324c31"
+    },
+    {
+      "offset": 629542,
+      "instruction": "[r11+32] = r0",
+      "encoding": "d0ecb102"
+    },
+    {
+      "offset": 628268,
+      "instruction": "[r8+36] = r0",
+      "encoding": "d0ec8502"
+    },
+    {
+      "offset": 230754,
+      "instruction": "[r4+48] = r5",
+      "encoding": "c56c"
+    },
+    {
+      "offset": 230756,
+      "instruction": "[r4+52] = r6",
+      "encoding": "c66d"
+    },
+    {
+      "offset": 35876,
+      "instruction": "r0 = 29378158",
+      "encoding": "c0ff6e46c001"
+    },
+    {
+      "offset": 35882,
+      "instruction": "call 194788",
+      "encoding": "80ffe4f80200"
+    },
+    {
+      "offset": 627758,
+      "instruction": "r1 = [r8+48]",
+      "encoding": "d0ec8013"
+    },
+    {
+      "offset": 627762,
+      "instruction": "r0 = [r8+52]",
+      "encoding": "d0ec8403"
+    },
+    {
+      "offset": 627768,
+      "instruction": "call r1",
+      "encoding": "c100"
+    },
+    {
+      "offset": 82204,
+      "instruction": "if (r6 != -6) goto 60",
+      "encoding": "f6f81ef4"
+    },
+    {
+      "offset": 30150,
+      "instruction": "r0 = 29445804",
+      "encoding": "c0ffac4ec101"
+    },
+    {
+      "offset": 30156,
+      "instruction": "r2 = 29459116",
+      "encoding": "c2ffac82c101"
+    },
+    {
+      "offset": 163600,
+      "instruction": "r2 = [r4+24]",
+      "encoding": "4266"
+    },
+    {
+      "offset": 163604,
+      "instruction": "r1 = [r4+20]",
+      "encoding": "4165"
+    },
+    {
+      "offset": 163606,
+      "instruction": "call -133542",
+      "encoding": "beea2dfb"
+    },
+    {
+      "offset": 163310,
+      "instruction": "[r1+r2<<2] = r3",
+      "encoding": "d8ec1b32"
+    },
+    {
+      "offset": 234848,
+      "instruction": "r0 = 36512",
+      "encoding": "c0ffa08e0000"
+    },
+    {
+      "offset": 279322,
+      "instruction": "r0 = 9128",
+      "encoding": "40e0a823"
+    },
+    {
+      "offset": 279432,
+      "instruction": "r3 = r1 + 106",
+      "encoding": "03e16a10"
+    },
+    {
+      "offset": 279440,
+      "instruction": "[r11+40] = r3",
+      "encoding": "d0ecb932"
+    },
+    {
+      "offset": 279458,
+      "instruction": "[r11+52] = 0x200",
+      "encoding": "4dea00bf"
+    },
+    {
+      "offset": 278700,
+      "instruction": "[r4+0] = 0x2000",
+      "encoding": "40ea004d"
+    },
+    {
+      "offset": 279908,
+      "instruction": "call -596",
+      "encoding": "bfead6fe"
+    },
+    {
+      "offset": 265850,
+      "instruction": "r2 = r7 >> 1",
+      "encoding": "f2a1"
+    },
+    {
+      "offset": 262530,
+      "instruction": "r0 += r14",
+      "encoding": "e018"
+    },
+    {
+      "offset": 262540,
+      "instruction": "r3_r2 >>= 16",
+      "encoding": "d0e10029"
+    }
+  ],
+  "service_ms": "4/3",
+  "input_block_ms": "8/3",
+  "priming_services": 4,
+  "queue_capacity_blocks": 4,
+  "startup_bytes_reduced": 27400,
+  "pitch_high": {
+    "fft_size": 1024,
+    "hop_size": 512,
+    "internal_hz": 24000,
+    "alpha13_local_bytes": 56480,
+    "alpha14_bytes": 36512
+  }
+}
