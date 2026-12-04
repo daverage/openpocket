@@ -1,5 +1,8 @@
 # UltraRig Alpha 14 technical assessment
 
+> **Status note 2026-12-05:** the authoritative status, ranking and task register is [MASTER-REGISTER.md](MASTER-REGISTER.md). Where this document disagrees (stale CPU1 statements, rankings, 'nothing validated', SOLA location), the master register governs. Detail below is retained as the historical record.
+
+
 Private. Prepared 2026-12-04 from the existing research record. **This is an investigation deliverable. It makes no implementation decisions.** Nothing was flashed, no OpenPocket production code changed, and no UltraRig code is reproduced. Detailed evidence sits in the linked reports; this document consolidates, grades and compares it.
 
 Subject: UltraRig Alpha 14 Black Box application (decoded SHA-256 `599d9537…6bd5`), M-VAVE BlackBox, AC79/WL82 (PI32v2, two cores). OpenPocket comparison: reviewed main `b5706c5`, v106 clock branch `06e87d8`, hardware measurements from `openpocket-iolat` and `research/wl82-math` (`55f7e8a`).

@@ -1,5 +1,8 @@
 # UltraRig Alpha 14 research: what was achieved and what made a real difference
 
+> **Status note 2026-12-05:** the authoritative status, ranking and task register is [MASTER-REGISTER.md](MASTER-REGISTER.md). Where this document disagrees (stale CPU1 statements, rankings, 'nothing validated', SOLA location), the master register governs. Detail below is retained as the historical record.
+
+
 Prepared 2026-12-04. Companion to [technical-assessment.md](technical-assessment.md) (what UltraRig does) and [optimisation-register.md](optimisation-register.md) (full evidence log). This page answers two questions only: what has the work achieved, and what has measurably improved OpenPocket.
 
 ## 1. Short answer
@@ -38,7 +41,7 @@ Costs: +812 B linked code, +412 B RAM code, no data RAM change. Qualification: 6
 | USB-timer / audio priority rearrangement | **Not worth doing**: USB ≤ ~1% of CPU0, ≤ 27 µs inside one audio run | irqstat |
 | Raised supplies for 384/396 MHz | **Not adopted**: 384 passed on raised supplies, 396 failed at 513 s; levels exceed datasheet maxima. 372 kept | clock soaks |
 | DC-DC regulator at unchanged levels | Built, **never flashed**; still hypothesis | `dcdc` images |
-| CPU1 stability | `c1base` passed 10 min then 60 min + 3 cold starts on the cumulative image. The early 3-of-3 crashes are **unexplained**; `c1backoff` crashed once; `c1event` (idle/wake) faulted at first sleep. Intermittent fault **still open** | c1sync logs, DSP-COST-372 |
+| CPU1 stability | `c1base` passed 10 min then 60 min + 3 cold starts on the cumulative image. The early 3-of-3 crashes were at the 396 MHz production default (see MASTER-REGISTER section 4.1); `c1backoff` crashed once; `c1event` (idle/wake) faulted at first sleep. Intermittent fault **still open** | c1sync logs, DSP-COST-372 |
 | Hardware FFT unit | Measured (real-1024 36.4 µs; 33× over untuned C). **No shipped effect uses an FFT**, so no benefit yet | `55f7e8a` |
 | FFT pitch (UltraRig High) | Assessed only; host model shows resolution against latency. No build | `pitch-feasibility.md` |
 | Latency 27% claim | **Not reproduced or explained** | architecture.md |

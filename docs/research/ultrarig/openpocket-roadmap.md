@@ -1,5 +1,8 @@
 # OpenPocket optimisation roadmap
 
+> **Status note 2026-12-05:** the authoritative status, ranking and task register is [MASTER-REGISTER.md](MASTER-REGISTER.md). Where this document disagrees (stale CPU1 statements, rankings, 'nothing validated', SOLA location), the master register governs. Detail below is retained as the historical record.
+
+
 Reviewed GitHub main is `b5706c51626cde604b9f9aa8b70c99589028de4e`, checked against the live remote ref. v106 is the separate clock branch at `06e87d8805b82dda7df00a07f0b2e2ca38753496`. The engine and `px_audio.h` match between those commits. The v106 clock build moves the core to 396 MHz while keeping the audio clock and block size. Its BLE test build stays at 360 MHz. The WL82 diagnostic is separate at `55f7e8aabd05e0d086a7b5d0c15e657b20cb2ac2`. [Reviewed main](https://github.com/daverage/openpocket/commit/b5706c51626cde604b9f9aa8b70c99589028de4e) · [v106 notes and measurements](https://github.com/daverage/openpocket/blob/06e87d8805b82dda7df00a07f0b2e2ca38753496/docs/WHATS-NEW-v106.md)
 
 ## Ranked work

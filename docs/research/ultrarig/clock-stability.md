@@ -1,5 +1,8 @@
 # UltraRig Alpha 14: clock, power and dual-core stability (interim, string-level evidence)
 
+> **Status note 2026-12-05:** the authoritative status, ranking and task register is [MASTER-REGISTER.md](MASTER-REGISTER.md). Where this document disagrees (stale CPU1 statements, rankings, 'nothing validated', SOLA location), the master register governs. Detail below is retained as the historical record.
+
+
 Scope: read-only. No code copied, no voltages changed, nothing flashed for this part. Input: `ultrarig-a14-app.bin` (686,376 B, the extracted app;
 the brief's offsets match this file, `ultrarig-a14-decoded.bin` is the same content shifted by 0x120). Flash-region address = 0x02000120 + offset.
 

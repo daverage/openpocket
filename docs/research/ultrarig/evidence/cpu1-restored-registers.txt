@@ -1,0 +1,24 @@
+load 21%  secondCore true  c1diag branch/calls/count/echoes 6/1/0/0
+P33 ANA_CON0  0x77
+P33 ANA_CON1  0x60
+P33 ANA_CON2  0x18
+P33 ANA_CON3  0x00
+P33 ANA_CON4  0x00
+P33 ANA_CON5  0x47
+P33 ANA_CON6  0x0B
+P33 ANA_CON7  0x00
+P33 ANA_CON8  0x00
+P33 ANA_CON9  0x1B
+P33 PINR_CON(0x94) 0x00   P33 RST_SRC(0x12) 0x01 (bit0 power-on, 1 VDDIO low, 2 watchdog, 3 VCM, 4 long press, 5 1.2 V, 6 soft)
+SYS_CLK_CON 0x10014    0x00000006
+CLK_MUX 0x1000C        0x000001C1
+HSB/LSB_DIV 0x10008    0x00010200
+PLL1_CON0 0x119A8      0x0940022B
+PLL1_CON1 0x119AC      0x07503115
+PLL0_CON0 0x119A0      0x45400203
+FLASH_DIV 0x40204      0x00000001
+C1_CON 0x1EEE004       0x01000000
+VDC14 level: boot 3 now 3 (1.25 V + 50 mV a level);  SYSVDD level: boot 11 now 11
+timed loop: 1M iterations = 580646 T4 ticks (24 MHz) = 24.194 ms; compare builds: loop time x clock is constant
+boot counter since RAM power loss: 4 (a power loss restarts it at 1); reset source read at boot 0x01
+PLL1 multiplier field 277 -> mult 279 -> 372 MHz if the system clock is PLL1 x 2/3 (cross-check with the timing probe)

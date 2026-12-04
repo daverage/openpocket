@@ -1,5 +1,8 @@
 # OpenPocket optimisation register (from the UltraRig Alpha 14 comparison)
 
+> **Status note 2026-12-05:** the authoritative status, ranking and task register is [MASTER-REGISTER.md](MASTER-REGISTER.md). Where this document disagrees (stale CPU1 statements, rankings, 'nothing validated', SOLA location), the master register governs. Detail below is retained as the historical record.
+
+
 Created 2026-12-03. Private (it paraphrases UltraRig; no UltraRig code is copied). Evidence tiers: **MEASURED** on our pedal, **CONFIRMED** (read in code or SDK, not timed), **HYPOTHESIS** (reasoned, not tested), **OPEN** (unknown). Nothing below has been flashed unless it says so. Rules in force: no speculative voltage changes; no unvalidated flash; one image at a time with approval.
 
 Platform under test: M-VAVE BlackBox "BlackBox_1006", 372 MHz baseline (`regdump372`: PLL1_CON1 `0x07503115`, VDC14 3, SYSVDD 11, LDO, `SYS_CLK_CON 6`, `0x10008 = 0x00010200`). **This unit runs OpenPocket on CPU0 only** (CPU1 barred, section P0-3).

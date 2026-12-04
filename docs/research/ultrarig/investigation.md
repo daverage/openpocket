@@ -1,5 +1,8 @@
 # Investigation plan: what OpenPocket can learn from UltraRig Alpha 14
 
+> **Status note 2026-12-05:** the authoritative status, ranking and task register is [MASTER-REGISTER.md](MASTER-REGISTER.md). Where this document disagrees (stale CPU1 statements, rankings, 'nothing validated', SOLA location), the master register governs. Detail below is retained as the historical record.
+
+
 Written 2026-12-03 to restart from a clear context. Read this whole file first. Git and source are authoritative; check every state claim below before relying on it.
 
 ## 1. Goal

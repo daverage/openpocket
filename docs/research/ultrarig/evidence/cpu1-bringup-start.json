@@ -1,0 +1,48 @@
+{
+ "load": 22,
+ "peak": 23,
+ "late": 0,
+ "secondCore": true,
+ "w": {
+  "valid": true,
+  "on": true,
+  "why": 0,
+  "faults": 0,
+  "sync": 0,
+  "pubs": 4023,
+  "req": 4023,
+  "comp": 4023,
+  "rej": 0,
+  "jobs": 4023,
+  "c0": {
+   "n": 0,
+   "sum": 0,
+   "max": 0,
+   "hold": 0,
+   "maxUs": 0,
+   "holdUs": 0
+  },
+  "c1": {
+   "n": 0,
+   "sum": 0,
+   "max": 0,
+   "hold": 0,
+   "maxUs": 0,
+   "holdUs": 0
+  },
+  "pickSum": 10941,
+  "pickMax": 3,
+  "turnSum": 59918306,
+  "turnMax": 16311,
+  "runSum": 59907365,
+  "runMax": 16309,
+  "hintDis": 0,
+  "rejects": 0,
+  "polls": 19166936,
+  "blocks": 4021,
+  "idles": 0,
+  "pickMaxUs": 0.1,
+  "turnMaxUs": 679.6,
+  "runMaxUs": 679.5
+ }
+}
