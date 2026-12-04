@@ -168,8 +168,8 @@ static void dsp_out(void)                              /* a_out -> a_res: safety
         float v = a_out[i];
         if (v != v || v > 1.0e6f || v < -1.0e6f) { a_nan = 1; break; }
     }
-    /* v98: the mutes, the tuner ramp, the change fade, the volume and the soft knee in one pass (each sample's
-     * operations in the order the separate passes had) */
+    /* A stable block needs no mute or fade transformation. Handle active
+     * transitions before applying the volume glide and output conversion. */
     const int zero = a_nan || a_mute;
     const float mtg = a_tmute ? 0.0f : 1.0f, xtg = a_xft ? 1.0f : 0.0f;
     float mg = a_mg, xf = a_xf;
@@ -179,16 +179,21 @@ static void dsp_out(void)                              /* a_out -> a_res: safety
     const float g = a_gain;                            /* v38: the volume glides there (~3 ms), no zipper */
     float gv = a_gv;
     int clip = 0;
+    if (zero || mramp || mzero || xramp || xzero) {
+        for (uint32_t i = 0; i < A_FR; i++) {
+            float o = zero ? 0.0f : a_out[i];
+            if (mramp) { mg += (mtg - mg) * 0.005f; o *= mg; }       /* tuner mute, with a short ramp both ways (no click) */
+            else if (mzero) o = 0.0f;
+            if (xramp) {                                   /* v38: the change fade, linear, 256 samples (5.8 ms) each way */
+                xf += st;
+                if (st > 0.0f ? xf > 1.0f : xf < 0.0f) xf = xtg;
+                o *= xf;
+            } else if (xzero) o = 0.0f;
+            a_out[i] = o;                                  /* (px_uaudio.h sends this to the computer: after the mutes and the fade, before MASTER) */
+        }
+    }
     for (uint32_t i = 0; i < A_FR; i++) {
-        float o = zero ? 0.0f : a_out[i];
-        if (mramp) { mg += (mtg - mg) * 0.005f; o *= mg; }       /* tuner mute, with a short ramp both ways (no click) */
-        else if (mzero) o = 0.0f;
-        if (xramp) {                                   /* v38: the change fade, linear, 256 samples (5.8 ms) each way */
-            xf += st;
-            if (st > 0.0f ? xf > 1.0f : xf < 0.0f) xf = xtg;
-            o *= xf;
-        } else if (xzero) o = 0.0f;
-        a_out[i] = o;                                  /* (px_uaudio.h sends this to the computer: after the mutes and the fade, before MASTER) */
+        const float o = a_out[i];
         /* the output: a soft knee from 0.8 of full scale (the same slope there, then bending towards full scale, which
          * it never reaches) instead of a hard clip, whose corners crackle on the loudest notes */
         gv += (g - gv) * 0.008f;
