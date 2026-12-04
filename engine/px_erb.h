@@ -140,10 +140,46 @@ static void erb_prepare(px_engine *e)
 static inline float erb_halfband(const float *samples, unsigned pos, const float *coeff)
 {
     float y = 0.5f * samples[(pos - 15) & 31];
+#if defined(__PI32V2__) && defined(PX_ERB_HB_REP)
+    /* Keep both wrapped indices out of the hardware repeat body. Each row lists
+     * the symmetric tap pairs in the scalar accumulation order. */
+#define ERB_HB_PAIR(pos, offset) (((pos) - 15u + (offset)) & 31u), (((pos) - 15u - (offset)) & 31u)
+#define ERB_HB_ROW(pos) { ERB_HB_PAIR(pos, 1u), ERB_HB_PAIR(pos, 3u), ERB_HB_PAIR(pos, 5u), ERB_HB_PAIR(pos, 7u), \
+                          ERB_HB_PAIR(pos, 9u), ERB_HB_PAIR(pos, 11u), ERB_HB_PAIR(pos, 13u), ERB_HB_PAIR(pos, 15u) }
+    static const uint8_t offsets[32][16] = {
+        ERB_HB_ROW(0u),  ERB_HB_ROW(1u),  ERB_HB_ROW(2u),  ERB_HB_ROW(3u),
+        ERB_HB_ROW(4u),  ERB_HB_ROW(5u),  ERB_HB_ROW(6u),  ERB_HB_ROW(7u),
+        ERB_HB_ROW(8u),  ERB_HB_ROW(9u),  ERB_HB_ROW(10u), ERB_HB_ROW(11u),
+        ERB_HB_ROW(12u), ERB_HB_ROW(13u), ERB_HB_ROW(14u), ERB_HB_ROW(15u),
+        ERB_HB_ROW(16u), ERB_HB_ROW(17u), ERB_HB_ROW(18u), ERB_HB_ROW(19u),
+        ERB_HB_ROW(20u), ERB_HB_ROW(21u), ERB_HB_ROW(22u), ERB_HB_ROW(23u),
+        ERB_HB_ROW(24u), ERB_HB_ROW(25u), ERB_HB_ROW(26u), ERB_HB_ROW(27u),
+        ERB_HB_ROW(28u), ERB_HB_ROW(29u), ERB_HB_ROW(30u), ERB_HB_ROW(31u),
+    };
+#undef ERB_HB_ROW
+#undef ERB_HB_PAIR
+    const uint8_t *indices = offsets[pos & 31];
+    float a, b, weight;
+    unsigned forward, reverse;
+    __asm__ volatile(
+        "rep 8 {\n\t"
+        "%0 = b[%5++=1]\n\t"
+        "%1 = b[%5++=1]\n\t"
+        "%2 = [%8+%0<<2]\n\t"
+        "%3 = [%8+%1<<2]\n\t"
+        "%4 = [%6++=4]\n\t"
+        "%2 = %2 + %3 (f)\n\t"
+        "%7 += %4 * %2 (f)\n\t"
+        "}"
+        : "=&r"(forward), "=&r"(reverse), "=&r"(a), "=&r"(b), "=&r"(weight), "+&r"(indices), "+&r"(coeff), "+&r"(y)
+        : "r"(samples)
+        : "memory");
+#else
     for (unsigned i = 0; i < 8; ++i) {
         const unsigned offset = 2 * i + 1;
         y += coeff[i] * (samples[(pos - 15 + offset) & 31] + samples[(pos - 15 - offset) & 31]);
     }
+#endif
     return y;
 }
 
