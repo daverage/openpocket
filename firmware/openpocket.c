@@ -637,7 +637,9 @@ static uint32_t ed_prof(uint32_t k) { return k < (uint32_t)PX_NBLK ? a_pf[k] : a
 #endif
 #ifdef OP_C1STAT
 #define OP_C1S_NW 25u            /* research: the second core's counters (fm1_cpu1.h), 3 figures each, after everything else */
-#define OP_C1S_N (OP_C1S_NW * 3u)
+#define OP_C1S_PAGES 3u          /* PING's figure count is one 7-bit byte (at most 127): the 25 words go 12 a PING after the page number | pages << 8, snapshot at page 0; an odd page count (the page advances twice a PING) */
+#define OP_C1S_N 37u
+static uint32_t op_c1s_pg, op_c1s_w[36];
 #else
 #define OP_C1S_N 0u
 #endif
@@ -800,8 +802,12 @@ static void op_rd_snap(void)
         w[14] = op_c1s1.pick_sum; w[15] = op_c1s1.pick_max; w[16] = op_c1s1.turn_sum; w[17] = op_c1s1.turn_max;
         w[18] = op_c1s1.run_sum; w[19] = op_c1s1.run_max; w[20] = op_c1s1.hint_dis; w[21] = op_c1s1.rejects;
         w[22] = op_c1s0.polls; w[23] = a_blocks; w[24] = op_c1s1.idles;
-        for (i = 0; i < OP_C1S_NW; i++) {
-            op_rd[k++] = (uint16_t)(w[i] & 0x3FFFu); op_rd[k++] = (uint16_t)((w[i] >> 14) & 0x3FFFu); op_rd[k++] = (uint16_t)(w[i] >> 28);
+        op_c1s_pg = (op_c1s_pg + 1u) % OP_C1S_PAGES;
+        if (op_c1s_pg == 0) { for (i = 0; i < OP_C1S_NW; i++) op_c1s_w[i] = w[i]; }
+        op_rd[k++] = (uint16_t)(op_c1s_pg | (OP_C1S_PAGES << 8));
+        for (i = 0; i < 12u; i++) {
+            const uint32_t v = op_c1s_w[op_c1s_pg * 12u + i];
+            op_rd[k++] = (uint16_t)(v & 0x3FFFu); op_rd[k++] = (uint16_t)((v >> 14) & 0x3FFFu); op_rd[k++] = (uint16_t)(v >> 28);
         }
     }
 #endif

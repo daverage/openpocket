@@ -24,10 +24,19 @@ const file = a.includes("--read") ? null : (() => {
   const f = `${dir}/c1sync-${label}-${new Date().toISOString().replace(/[:.]/g, "").slice(0, 15)}Z.log`; writeFileSync(f, ""); return f;
 })();
 const log = (o) => { const l = JSON.stringify({ t: new Date().toISOString(), ...o }); if (file) appendFileSync(file, l + "\n"); return l; };
-const ping = async () => parsePing(await ed.request(C.PING));
+const ping = async () => {   // the counters come 12 words a PING, 3 pages (openpocket.c OP_C1S_PAGES): ping until all three are in
+  const w = new Array(36).fill(0), seen = new Set(); let p;
+  for (let t = 0; t < 30 && seen.size < 3; t++) {
+    p = parsePing(await ed.request(C.PING)); const R = p.extra?.slice(5);
+    if (!R || R.length < BASE + 37) break;
+    const pg = R[BASE] & 255; if ((R[BASE] >> 8) !== 3 || pg > 2) continue;
+    for (let i = 0; i < 12; i++) w[pg * 12 + i] = (R[BASE + 1 + 3 * i] + R[BASE + 2 + 3 * i] * 16384 + R[BASE + 3 + 3 * i] * 268435456) >>> 0;
+    seen.add(pg);
+  }
+  p.c1w = seen.size === 3 ? w : null; return p;
+};
 function words(p) {
-  const R = p.extra?.slice(5); if (!R || R.length < BASE + NW * 3) return null;
-  const w = []; for (let i = 0; i < NW; i++) w.push((R[BASE + 3 * i] + R[BASE + 3 * i + 1] * 16384 + R[BASE + 3 * i + 2] * 268435456) >>> 0);
+  const w = p.c1w; if (!w) return null;
   const f = w[0];
   return { valid: !!(f & 1), on: !!(f & 2), why: (f >> 4) & 15, faults: (f >> 8) & 255, sync: (f >> 16) & 7,
            pubs: w[1], req: w[2], comp: w[3], rej: w[4], jobs: w[5],
