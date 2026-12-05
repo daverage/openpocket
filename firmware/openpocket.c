@@ -20,12 +20,18 @@
 #ifndef OP_E3
 #define OP_E3 0            /* WP2-E3: the per-service timing record (px_e3.h); a research flag, off in the release */
 #endif
+#ifndef OP_E7
+#define OP_E7 0            /* WP2-E7: the read-only diagnostics record (px_e7.h); a research flag, off in the release */
+#endif
 #include "fm1_time.h"
 #include "fm1_sys.h"
 #include "fm1_irq.h"
 #include "fm1_guard.h"
 #if OP_E3
 #include "px_e3.h"
+#endif
+#if OP_E7
+#include "px_e7.h"
 #endif
 #if DSP_CPU1
 #include "fm1_cpu1.h"
@@ -598,13 +604,14 @@ static uint32_t ed_stat(uint32_t k)                    /* PING, after the flags 
 #endif
 }
 /* PING's profile (14 bits each): each block's share of an audio block's time over the last second (%, a_pf) */
-#if OP_E3           /* WP2-E3 (px_e3.h): after the blocks' shares, one page of the timing record (a page id, then 12 words as 3 figures each); one page a PING */
+/* WP2 research records after the blocks' shares (research flags, off in the release): E3's timing record (px_e3.h), then E7's
+ * diagnostics (px_e7.h): each one page a PING (a page id, then 12 words as 3 figures each). The editor asks each figure twice
+ * (low byte, high byte): a page is copied at its first call (e3_ping_start / e7_ping_start). */
+#if OP_E3
 static uint32_t e3_cal, e3_hdr[E3_HDR];   /* e3_cal: the instrumentation's own cost, measured at boot (ticks x16: per timer read << 16 | per e3_add) */
-#define ED_PROF ((uint32_t)PX_NBLK + E3_NFIG)
-static uint32_t ed_prof(uint32_t k)
+#define E3_PROF E3_NFIG
+static uint32_t e3_prof(uint32_t j)
 {
-    if (k < (uint32_t)PX_NBLK) return a_pf[k];
-    const uint32_t j = k - (uint32_t)PX_NBLK;
     if (e3_ping_start(j)) {              /* (asked twice a figure: the page is copied at the first call) */
         e3_hdr[0] = E3_MAGIC; e3_hdr[1] = E3_WIN; e3_hdr[2] = E3_PERIOD; e3_hdr[3] = E3_NMETRIC;
         e3_hdr[4] = a_blocks; e3_hdr[5] = a_xrun;
@@ -615,6 +622,74 @@ static uint32_t ed_prof(uint32_t k)
         e3_snap(e3_hdr);
     }
     return e3_fig(j);
+}
+#else
+#define E3_PROF 0u
+#endif
+#if OP_E7
+#define E7_PROF E7_NFIG
+static uint32_t e7_cost_max, e7_rounds;
+static void e7_collect(void)             /* every word is a read: of RAM, of the clock and control registers, of the P33's analog registers */
+{
+    static const uint32_t clk[8] = {0x10014u, 0x1000Cu, 0x10008u, 0x119A8u, 0x119ACu, 0x119A0u, 0x40204u, 0x1EEE004u};
+    uint32_t i, *w = e7_w;
+    const uint32_t t0 = fm1_ticks();
+    for (i = 0; i < E7_NW; i++) w[i] = 0u;
+    w[0] = E7_MAGIC; w[1] = ms_now(); w[2] = a_blocks; w[3] = e7_cost_max; w[4] = e7_rounds;
+#if DSP_CPU1
+    w[5] = (uint32_t)fm1_cpu1_on | ((uint32_t)fm1_cpu1_gave_up << 4) | ((fm1_cpu1_fault.count & 0xFFu) << 8);
+    w[6] = fm1_cpu1_mb.request; w[7] = fm1_cpu1_mb.complete; w[8] = fm1_cpu1_mb.rejected; w[9] = fm1_cpu1_mb.misread; w[10] = fm1_cpu1_mb.jobs;
+#endif
+    if (fm1_crash.magic == FM1_CRASH_MAGIC) {
+        w[11] = fm1_crash.count; w[12] = fm1_crash.pc; w[13] = fm1_crash.rets; w[14] = fm1_crash.vec; w[15] = fm1_crash.emu;
+        w[16] = fm1_crash.dbg; w[17] = fm1_crash.sp; w[18] = fm1_crash.psr; w[19] = fm1_crash.icfg; w[20] = fm1_crash.uptime_ms; w[21] = fm1_crash.early;
+        for (i = 0; i < 4u; i++) w[22 + i] = fm1_crash.etm[i];
+        for (i = 0; i < FM1_CRASH_CTX_N; i++)             /* the register frame of the last crash, when it is still kept */
+            if (fm1_crash_ctx[i].count == fm1_crash.count && fm1_crash.count) {
+                w[50] = fm1_crash_ctx[i].count; w[51] = fm1_crash_ctx[i].pc;
+                for (uint32_t r = 0; r < 16u; r++) w[52 + r] = fm1_crash_ctx[i].r[r];
+                w[68] = fm1_crash_ctx[i].usp; w[69] = fm1_crash_ctx[i].ssp;
+            }
+    }
+    w[26] = op_diag.stage; w[27] = op_diag.blocks; w[28] = op_diag.load; w[29] = op_diag.peak; w[30] = op_diag.nans;
+    w[31] = op_diag.c1; w[32] = op_diag.loops; w[33] = op_diag.crash_seen; w[34] = op_diag.safe;
+    w[35] = (uint32_t)op_pwr.vdc0 | ((uint32_t)op_pwr.vdc1 << 8) | ((uint32_t)op_pwr.sys0 << 16) | ((uint32_t)op_pwr.sys1 << 24);
+    w[36] = (uint32_t)op_pwr.dcdc | ((uint32_t)op_pwr.rst << 8) | ((uint32_t)op_pwr.pinr << 16);
+    w[37] = fm1_vdc14() | (fm1_sysvdd() << 8) | ((uint32_t)fm1_p33_read(FM1_P3_RST_SRC) << 16);
+    for (i = 0; i < 4u; i++) { w[38] |= (uint32_t)fm1_p33_read(i) << (8u * i); w[39] |= (uint32_t)fm1_p33_read(4u + i) << (8u * i); }
+    w[40] = (uint32_t)fm1_p33_read(8u) | ((uint32_t)fm1_p33_read(9u) << 8) | ((uint32_t)fm1_p33_read(0x94u) << 16);
+    for (i = 0; i < 8u; i++) w[41 + i] = *(volatile uint32_t *)(uintptr_t)clk[i];
+    w[49] = FM1_RST_SRC;
+    const uint32_t d = fm1_ticks() - t0;
+    if (d > e7_cost_max) e7_cost_max = d;
+    e7_rounds++;
+}
+static uint32_t e7_prof(uint32_t j)
+{
+    if (e7_ping_start(j)) {
+        if (e7_round_start()) e7_collect();
+        e7_snap();
+    }
+    return e7_fig(j);
+}
+#else
+#define E7_PROF 0u
+#endif
+#if OP_E3 || OP_E7
+#define ED_PROF ((uint32_t)PX_NBLK + E3_PROF + E7_PROF)
+static uint32_t ed_prof(uint32_t k)
+{
+    if (k < (uint32_t)PX_NBLK) return a_pf[k];
+    uint32_t j = k - (uint32_t)PX_NBLK;
+#if OP_E3
+    if (j < E3_PROF) return e3_prof(j);
+    j -= E3_PROF;
+#endif
+#if OP_E7
+    return e7_prof(j);
+#else
+    return 0u;
+#endif
 }
 #else
 #define ED_PROF ((uint32_t)PX_NBLK)

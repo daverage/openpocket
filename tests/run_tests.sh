@@ -164,6 +164,9 @@ run_summary 1 build/test_aorder
 echo "== E3 per-service timing record (firmware/px_e3.h)"
 $CC -O1 -Wall -Wno-unused-function -Ifirmware tests/test_e3.c -o build/test_e3
 run_summary 1 build/test_e3
+echo "== E7 read-only diagnostics record (firmware/px_e7.h)"
+$CC -O1 -Wall -Wno-unused-function -Ifirmware tests/test_e7.c -o build/test_e7
+run_summary 1 build/test_e7
 echo "== USB audio (the device code and the audio glue against a model of the controller and a computer)"
 UAF="-O1 -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Iengine -Ifirmware -Ifirmware/bsp/chip"
 $CC $UAF tests/test_usb_audio.c -lm -o build/test_usb_audio
