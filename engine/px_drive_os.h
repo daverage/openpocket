@@ -87,9 +87,25 @@ static void hb_br3(float *xs, float *ys, float c0, float c1, float c2, const flo
     }
     xs[0] = x0; xs[1] = x1; xs[2] = x2; ys[0] = y0; ys[1] = y1; ys[2] = y2;
 }
+#ifndef PX_HB_BR1_UNROLL
+#define PX_HB_BR1_UNROLL 1                             /* O1: two samples per pass (the same operations in the same order, so the same bits: tests/equiv.c, protected.sh, pitch_qa
+                                                          --bit-exact); 0 = the one-sample loop alone, the reference path the tests also build */
+#endif
 static void hb_br1(float *xs, float *ys, float c0, const float *in, float *out, int n)
 {
     float x0 = xs[0], y0 = ys[0];
+#if PX_HB_BR1_UNROLL
+    for (; n >= 2; n -= 2) {
+        const float a = in[0];
+        const float t = (a - y0) * c0 + x0;
+        out[0] = t;
+        x0 = in[2];
+        y0 = (x0 - t) * c0 + a;
+        out[2] = y0;
+        in += 4;
+        out += 4;
+    }
+#endif
     for (int i = 0; i < n; i++) {
         float a = in[2 * i], t = (a - y0) * c0 + x0;
         x0 = a; y0 = t;
