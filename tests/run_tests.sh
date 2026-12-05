@@ -146,6 +146,8 @@ raise SystemExit(0 if ok else 1)"
 # Synth2: the protected effects against the v73 baseline (needs that commit in the clone's history)
 # (the reference is the stored hashes since 2026-11-27: tests/protected.sh --update after a deliberate change)
 CC="$CC" tests/protected.sh --golden
+# O1: the reference paths (the loop optimisations off) must give the same hashes as the default (on): the host runs the C unroll, the pedal's repeat assembly is target only
+CC="$CC -DPX_HB_BR1_UNROLL=0 -DPX_ERB_HB_REP=0" tests/protected.sh --golden
 echo "== output stage (O2: dsp_out() with the steady-block bypass against the pre-O2 function, bit for bit)"
 tests/dsp_out_extract.sh > build/dsp_out_new.inc
 $CC -O2 -w -fno-builtin -ffp-contract=off -Ibuild tests/test_dsp_out.c -o build/test_dsp_out
