@@ -30,5 +30,22 @@ PING extras (after the 9 block shares): one page per PING = figure `0x400|page`,
 - Window is in calls, not time: at 44.1 kHz/128 samples one window = 2.97 s of audio blocks.
 
 ## Cost of the instrumentation
-- Static: image +1,608 B flash+RAM image (242,172 -> 243,780 B), RAM code +860 B (44,316 -> 45,176), RAM data +336 B (record 7x40 B + ids).
-- Dynamic: measured on the target at boot (header word 7), see `WP2-FINDINGS.md`.
+Static (BlackBox build, same tree, flag on vs off): image 242,172 -> 243,864 B (+1,692), RAM code 44,316 -> 45,184 (+868), RAM 56,740 -> 57,172 (+432: the record, 7 x 40 B, the page buffer, the self-measurement). The flag-off build is byte-identical to main (`openpocket.bin` 27ac21d2..., `BlackBox_1005.fwsc` 7247ec2a...), checked after every change.
+
+Dynamic, measured on the pedal at boot (interrupts not yet on, least of 16 runs of 256, header word 7): one `e3_add` 2.4-3.1 ticks = 0.10-0.13 us (about 37-46 cycles at 360 MHz), one timer read 1.56 ticks = 0.065 us. Hooks per audio block: CPU0 four `e3_add` and four timer reads (about 0.7 us, 0.024 % of the 2,902 us block); CPU1 three `e3_add` and two reads per job (about 0.4 us, 0.014 %). C1_RUN is stamped before its own `e3_add`s, so the CPU1 cost sits in C1_TURN (by 0.1 us), not in RUN.
+
+On-pedal A/B, PING load and peak (1 % steps), E3 image against plain main `BlackBox_1005`, 40 s per preset, same method, stock 360 MHz:
+
+| preset | E3 load mean / max, peak | plain main load mean / max, peak | late |
+|---|---|---|---|
+| Ziggy (28) | 58.81 / 59, 62 | 59 / 59, 62 | 0 / 0 |
+| Poly Fuzz (8) | 43 / 43, 46 | 43 / 43, 46 | 0 / 0 |
+| Poly Octaves (18) | 71.04 / 72, 74 | 71 / 71, 74 | 0 / 0 |
+| Studio Clean (2) | 5 / 5, 5 | 5 / 5, 5 | 0 / 0 |
+
+The difference is below PING's resolution on every preset; the true cost is the 0.02 % (CPU0) and 0.014 % (CPU1) above.
+
+## Hardware qualification (BlackBox, stock 360 MHz, 2026-12-05)
+- 600 s soak (USB reamp of a DI loop, presets 8, 18, 28, 2 in RAM, 150 s each): 289 snapshots, 0 late blocks, 0 errors, CPU1 on throughout, PING load max 72 %, peak max 74 %. Raw log kept with the evidence (`e3-wp2-e3-600s-*.log`).
+- Results per preset: `WP2-FINDINGS.md`.
+- The E3 image flashed for qualification was built from commit 73a36ba (`BlackBox_1007.fwsc` sha256 705af49f..., 243,852 B). Later commits only changed `ed_prof`'s dispatch so E7 and K6 can share the extras; the E3 code is unchanged (the final tree's E3 image is 243,864 B).

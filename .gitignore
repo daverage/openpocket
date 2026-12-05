@@ -41,3 +41,7 @@ docs/firmware/e3/
 tools/node_modules
 docs/firmware/e7/
 docs/firmware/e3e7/
+docs/firmware/k6/
+docs/firmware/k6irqoff/
+docs/firmware/k6irqon/
+docs/firmware/k6fault/

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // WP2-E7 reader: assembles the read-only diagnostics record of a -DOP_E7 image from PING (firmware/px_e7.h, docs/research/WP2-E7.md).
 //   node tools/research/e3/e7dump.mjs [--json] [--repeat N --every s]
+//   node tools/research/e3/e7dump.mjs --soak SECONDS [--presets 8,18,28,2 --dwell s --every s]   (reads a record every --every s while walking presets in RAM; reports any change in the words that must not change)
 // READ ONLY: it sends PING only. With --repeat it prints N records (to watch the live words and the collection cost).
 import { Editor, C } from "../../../docs/pxedit.js";
 import { parsePing } from "../../dsp.mjs";
@@ -47,6 +48,27 @@ function decode(w, p) {
     pll1MultiplierField: w[45] & 0xFFF, derivedMHzIfPLL1x2over3: Math.round(mult * 4 / 3),
     pingLoad: p.load, pingPeak: p.peak, pingLate: p.xrun, stackFree: p.stackFree, irqStackFree: p.irqStackFree,
   };
+}
+if (a.includes("--soak")) {
+  const seconds = Number(opt("soak", 600)), dwell = Number(opt("dwell", 150)), ev = Number(opt("every", 2));
+  const list = await ed.list(), slots = opt("presets", "8,18,28,2").split(",").map((w) => list[Number(w) - 1]);
+  const STATIC = [35, 36, 41, 42, 43, 44, 45, 46, 47, 48, 38, 39, 40];   // supply levels at boot, the clock registers, P33 analog registers: none of these may move
+  const dyn = new Set([37]);                                                  // live levels + sticky reset source: compared separately
+  let base = null, n = 0, changes = [], lastJobs = 0, maxCost = 0, maxLoad = 0, maxPeak = 0, late0 = null, lateN = 0, si = 0, nextSwitch = 0, left = 0;
+  const t0 = Date.now(); let cur = null;
+  while ((Date.now() - t0) / 1000 < seconds) {
+    if (Date.now() >= nextSwitch) { cur = slots[si++ % slots.length]; await ed.select(cur.slot); nextSwitch = Date.now() + dwell * 1000; await sleep(2); }
+    const r = await record(); if (!r) { console.log(JSON.stringify({ ev: "no record", s: (Date.now() - t0) / 1000 })); continue; }
+    n++; const w = r.w;
+    if (!base) base = w.slice();
+    for (const i of [...STATIC, 37, 11, 12, 13, 14, 15, 16]) if (w[i] !== base[i]) changes.push({ s: Math.round((Date.now() - t0) / 100) / 10, word: i, was: hex(base[i]), now: hex(w[i]) });
+    if (!(w[5] & 1) || (w[5] >> 8) & 255) left++;
+    maxCost = Math.max(maxCost, w[3]); maxLoad = Math.max(maxLoad, r.p.load); maxPeak = Math.max(maxPeak, r.p.peak); late0 ??= r.p.xrun; lateN = (r.p.xrun - late0 + 16384) % 16384;
+    if (n % 15 === 1) console.log(JSON.stringify({ ev: "poll", n, s: Math.round((Date.now() - t0) / 1000), slot: cur.slot + 1, load: r.p.load, peak: r.p.peak, late: lateN, collectMaxUs: Math.round(w[3] / 24 * 100) / 100, rounds: w[4], cpu1on: !!(w[5] & 1), crashCount: w[11] }));
+    await sleep(ev);
+  }
+  console.log(JSON.stringify({ ev: "end", records: n, changesInStaticWords: changes.length, changes: changes.slice(0, 10), collectCostMaxUs: Math.round(maxCost / 24 * 100) / 100, collectCostMaxTicks: maxCost, maxLoad, maxPeak, lateBlocks: lateN, cpu1LeftSamples: left, verdict: !changes.length && !left && !lateN ? "PASS" : "CHECK" }));
+  ed.close(); process.exit(0);
 }
 for (let n = 0; n < repeat; n++) {
   const r = await record();

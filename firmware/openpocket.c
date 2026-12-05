@@ -20,6 +20,12 @@
 #ifndef OP_E3
 #define OP_E3 0            /* WP2-E3: the per-service timing record (px_e3.h); a research flag, off in the release */
 #endif
+#ifndef OP_K6
+#define OP_K6 0            /* WP2-K6: watchdog capture v2 (fm1_sys.h op_wd, fm1_irq.h hook, px_k6.h read-out); a research flag, off in the release */
+#endif
+#ifndef OP_K6_TEST
+#define OP_K6_TEST 0       /* WP2-K6 deliberate fault, once per power-up, 20 s after boot: 1 CPU0 stalls with interrupts off, no feeding; 3 the same with interrupts on; 4 a write to the null page (CPU exception) */
+#endif
 #ifndef OP_E7
 #define OP_E7 0            /* WP2-E7: the read-only diagnostics record (px_e7.h); a research flag, off in the release */
 #endif
@@ -32,6 +38,9 @@
 #endif
 #if OP_E7
 #include "px_e7.h"
+#endif
+#if OP_K6
+#include "px_k6.h"
 #endif
 #if DSP_CPU1
 #include "fm1_cpu1.h"
@@ -293,6 +302,11 @@ static void hex8(char *b, uint32_t v){ static const char H[]="0123456789ABCDEF";
     for (int i=0;i<8;i++) b[i]=H[(v>>(28-4*i))&15u]; b[8]=0; }
 static void fm1_fault(const fm1_crash_t *c)
 {
+#if OP_K6                                /* WP2-K6: no screen, no waits (the record is what matters): the CPU reset, as the double-fault path */
+    (void)c;
+    *(volatile uint32_t *)0x10000u |= 1u << 4;
+    for (;;) { }
+#endif
     char h[9];
     lcd_rect(0,0,240,240,RED);
     lcd_text(8,8,"CRASH",WHT,RED,2);
@@ -539,6 +553,33 @@ static const char *const ST_NAME[ST_N] = {"?", "INPUTS", "PRESET", "ENGINE INIT"
 volatile struct { uint32_t magic, stage, blocks, load, peak, nans, c1, loops, crash_seen, safe; } op_diag
     __attribute__((section(".noinit")));
 static struct { uint8_t vdc0, vdc1, sys0, sys1, dcdc, rst, pinr; } op_pwr;   /* supplies, reset source, pin reset (fm1_cstart) */
+#if OP_K6
+/* The first thing fm1_fault_c does (fm1_irq.h): the vector and the time, as plain stores, before anything that could fail. The vector is the stub's index (fm1_vec.S):
+ * 10 = the watchdog interrupt (IRQ_RTC_WDT_IDX), 1 = the CPU exception. A strike is counted here and cleared again once the main loop has run 30 s;
+ * three in a row make the next boot arm the watchdog in reset mode (fm1_wdt_arm), which cannot enter this handler. */
+static void op_wd_enter(const uint32_t *f)
+{
+    uint32_t v = (f[19] - (uint32_t)(uintptr_t)fm1_fatal_stubs) / 6u - 1u;
+    op_wd.cur[22] = FM1_T4_CNT;
+    op_wd.cur[23] = (op_wd.cur[23] & 3u) | (v << 8) | 4u;
+    OP_WD_MK |= WDM_ENTER | (v == 10u ? WDM_VEC10 : 0u) | (v == 1u ? WDM_VEC1 : 0u);
+    op_wd.strikes++;
+}
+/* after fm1_irq_init: vector 10 enabled at priority 7 with the fatal stub left in VEC[10], so a watchdog interrupt reaches fm1_fault_c with a full register frame.
+ * Skipped in the reset-mode fallback. Only ICFG is written; the vector table, and every other vector, are as they were. */
+static void op_wd_route(void)
+{
+    uint32_t sh = (10u & 7u) * 4u;
+    OP_WD_MK |= WDM_IRQINIT;
+    if (op_wd.strikes < 3u) {
+        FM1_ICFG(10) = (FM1_ICFG(10) & ~(0xFu << sh)) | (0xFu << sh);
+        op_wd.cur[23] |= 1u;
+        OP_WD_MK |= WDM_ROUTE;
+    }
+    op_wd.cur[10] = FM1_ICFG(10); op_wd.cur[11] = FM1_ICFG(1);
+    op_wd.cur[12] = FM1_VEC[10]; op_wd.cur[13] = FM1_VEC[1];
+}
+#endif
 static void op_stage(uint32_t s, const char *txt)
 {
     op_diag.stage = s;
@@ -675,8 +716,28 @@ static uint32_t e7_prof(uint32_t j)
 #else
 #define E7_PROF 0u
 #endif
-#if OP_E3 || OP_E7
-#define ED_PROF ((uint32_t)PX_NBLK + E3_PROF + E7_PROF)
+#if OP_K6
+#define K6_PROF K6_NFIG
+static void k6_collect(void)             /* the watchdog capture's record, copied (plain reads) */
+{
+    uint32_t i, *w = k6_w;
+    for (i = 0; i < K6_NW; i++) w[i] = 0u;
+    w[0] = K6_MAGIC; w[1] = op_wd.strikes; w[2] = FM1_SYS_WDT_REG; w[3] = op_wd.tdone; w[4] = OP_K6_TEST;
+    for (i = 0; i < OP_WD_N; i++) { w[6 + i] = op_wd.prev[i]; w[36 + i] = op_wd.cur[i]; }
+}
+static uint32_t k6_prof(uint32_t j)
+{
+    if (k6_ping_start(j)) {
+        if (k6_round_start()) k6_collect();
+        k6_snap();
+    }
+    return k6_fig(j);
+}
+#else
+#define K6_PROF 0u
+#endif
+#if OP_E3 || OP_E7 || OP_K6
+#define ED_PROF ((uint32_t)PX_NBLK + E3_PROF + E7_PROF + K6_PROF)
 static uint32_t ed_prof(uint32_t k)
 {
     if (k < (uint32_t)PX_NBLK) return a_pf[k];
@@ -686,7 +747,11 @@ static uint32_t ed_prof(uint32_t k)
     j -= E3_PROF;
 #endif
 #if OP_E7
-    return e7_prof(j);
+    if (j < E7_PROF) return e7_prof(j);
+    j -= E7_PROF;
+#endif
+#if OP_K6
+    return k6_prof(j);
 #else
     return 0u;
 #endif
@@ -798,6 +863,9 @@ static void app_main(void)
     }
 #endif
     for (int i = 0; i < 6; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }
+#if OP_K6
+    OP_WD_MK |= WDM_MAIN;
+#endif
     /* --- report of the previous boot, if it did not finish (or crashed) --- */
     int safe = 0;
     {
@@ -957,10 +1025,33 @@ static void app_main(void)
         {
             static uint32_t t_diag;
             op_diag.loops++;
+#if OP_K6
+            OP_WD_MK |= WDM_LOOP;
+            if (now > 30000u && op_wd.strikes && !(OP_WD_MK & WDM_STRIKES_CLR)) { op_wd.strikes = 0; OP_WD_MK |= WDM_STRIKES_CLR; }
+#if OP_K6_TEST
+            if (now > 20000u && !safe && !op_wd.tdone) {      /* one deliberate fault of CPU0 per power-up (the flag survives resets, not a power loss) */
+                op_wd.tdone = 1u; OP_WD_MK |= WDM_TEST; op_wd.cur[26] = OP_K6_TEST;
+#if OP_K6_TEST == 4
+                *(volatile uint32_t *)0u = 0xDEAD0004u;
+#elif OP_K6_TEST == 3
+                for (;;) { }
+#else
+                fm1_irq_off(); for (;;) { }
+#endif
+            }
+#endif
+#endif
             if (now - t_diag >= 100u) {
                 t_diag = now;
                 op_diag.blocks = a_blocks; op_diag.load = a_load; op_diag.peak = a_peak;
                 op_diag.nans = a_nan_count; op_diag.c1 = a_c1;
+#if OP_K6           /* the progress record: plain stores, every 100 ms */
+                op_wd.cur[16] = op_diag.loops; op_wd.cur[17] = a_blocks; op_wd.cur[18] = op_diag.stage; op_wd.cur[19] = FM1_T4_CNT;
+#if DSP_CPU1
+                op_wd.cur[20] = fm1_cpu1_mb.complete; op_wd.cur[21] = fm1_cpu1_mb.request;
+#endif
+                op_wd.cur[24] = fm1_icfg(); op_wd.cur[25] = op_wd.strikes;
+#endif
             }
         }
 #endif
@@ -1063,6 +1154,9 @@ void fm1_cstart(void)
     guard.pending = 1;
     if (guard.failed >= 2u) { guard.failed = 0; guard.pending = 0; fm1_enter_uboot(); }
     fm1_irq_init();
+#if OP_K6
+    op_wd_route();
+#endif
     for (d = _bss_start; d < _bss_end; d++) *d = 0;
     for (d = _bss_hi_start; d < _bss_hi_end; d++) *d = 0;
     for (d = _pool_tail_start; d < _pool_tail_end; d++) *d = 0;

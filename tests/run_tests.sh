@@ -167,6 +167,9 @@ run_summary 1 build/test_e3
 echo "== E7 read-only diagnostics record (firmware/px_e7.h)"
 $CC -O1 -Wall -Wno-unused-function -Ifirmware tests/test_e7.c -o build/test_e7
 run_summary 1 build/test_e7
+echo "== K6 watchdog capture read-out (firmware/px_k6.h)"
+$CC -O1 -Wall -Wno-unused-function -Ifirmware tests/test_k6.c -o build/test_k6
+run_summary 1 build/test_k6
 echo "== USB audio (the device code and the audio glue against a model of the controller and a computer)"
 UAF="-O1 -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Iengine -Ifirmware -Ifirmware/bsp/chip"
 $CC $UAF tests/test_usb_audio.c -lm -o build/test_usb_audio

@@ -108,6 +108,11 @@ const commands = {
     "OP_CHANNEL=e7 OP_TEST_VERSION=108 OP_DSP_EXTRA='-DOP_E7=1' sh firmware/build.sh"]),
   "package-e3e7": () => inContainer(["sh", "-c",
     "OP_CHANNEL=e3e7 OP_TEST_VERSION=109 OP_DSP_EXTRA='-DOP_E3=1 -DOP_E7=1' sh firmware/build.sh"]),
+  // WP2 K6: watchdog capture v2 (fm1_sys.h op_wd, px_k6.h), with E7 for the crash record. "k6" feeds normally; the others stall CPU0 once, 20 s after boot (never flash without approval, unplug between images)
+  "package-k6": () => inContainer(["sh", "-c", "OP_CHANNEL=k6 OP_TEST_VERSION=110 OP_DSP_EXTRA='-DOP_K6=1 -DOP_E7=1' sh firmware/build.sh"]),
+  "package-k6-irqoff": () => inContainer(["sh", "-c", "OP_CHANNEL=k6irqoff OP_TEST_VERSION=111 OP_DSP_EXTRA='-DOP_K6=1 -DOP_E7=1 -DOP_K6_TEST=1' sh firmware/build.sh"]),
+  "package-k6-irqon": () => inContainer(["sh", "-c", "OP_CHANNEL=k6irqon OP_TEST_VERSION=112 OP_DSP_EXTRA='-DOP_K6=1 -DOP_E7=1 -DOP_K6_TEST=3' sh firmware/build.sh"]),
+  "package-k6-fault": () => inContainer(["sh", "-c", "OP_CHANNEL=k6fault OP_TEST_VERSION=113 OP_DSP_EXTRA='-DOP_K6=1 -DOP_E7=1 -DOP_K6_TEST=4' sh firmware/build.sh"]),
   "package-test": () => inContainer(["sh", "-c", `OP_CHANNEL=midi-test sh firmware/build.sh && mkdir -p build && sha256sum ${TEST} > build/SHA256SUMS-midi-test && cat build/SHA256SUMS-midi-test`]),
   clean() {
     for (const p of ["build", "firmware/build", "firmware/build-ble", "firmware/openpocket.bin", "firmware/openpocket-ble.bin", "firmware/openpocket-midi-test.bin", "docs/firmware/midi-test", "firmware/openpocket-synth2.bin", "docs/firmware/synth2", "docs/firmware/manifest.json", "engine/px_render"]) {
