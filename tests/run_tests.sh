@@ -3,6 +3,9 @@
 #   tests/run_tests.sh [PocketX_016.fwsc]
 #  - engine: every block x model x extreme knob, signal / silence / overload, with the pedal's own libm (px_math.c):
 #    no NaN; long runs (3 s pluck, then silence): check output bounds and decay
+#  - pitch quality (PL-1): tools/research/pitch_qa.c drives the pitch types on fixed fixtures; its metrics against the committed baselines
+#    tests/engine/pitch_qa_baseline*.json with direction-aware tolerances (tools/research/pitch_qa_compare.py), twice for determinism
+#    (tests/pitch_qa.sh REF compares this tree with any commit; docs/research/PITCH-QA.md)
 #  - (not run here, it needs the git history: tests/equiv.sh REF, this tree's engine against commit REF's, bit for bit)
 #  - changes without clicks (v38): knob changes glide to exactly where a full set goes, blocks on / off fade, fewer clicks
 #  - Synth2: POLY OCTAVE HQ and POLY OCT FUZZ bit for bit against the last v73 source (tests/protected.sh)
@@ -142,6 +145,9 @@ raise SystemExit(0 if ok else 1)"
 # Synth2: the protected effects against the v73 baseline (needs that commit in the clone's history)
 # (the reference is the stored hashes since 2026-11-27: tests/protected.sh --update after a deliberate change)
 CC="$CC" tests/protected.sh --golden
+echo "== pitch quality harness (PL-1: metrics against the committed baselines, both PX_RUNS settings)"
+run_summary 1 python3 -I tests/test_pitch_qa_compare.py
+CC="$CC" run_summary 4 tests/pitch_qa.sh
 echo "== preset store"
 $CC -O1 -Iengine tests/test_store.c engine/px_dsp.c firmware/px_math.c -lm -o build/test_store
 run_summary 2 build/test_store
