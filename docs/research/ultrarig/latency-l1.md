@@ -32,3 +32,17 @@ OpenPocket v106 = 3T with T = 128 frames = 384 frames (8.71 ms @44.1 kHz; 8.00 m
 
 ## Next
 X3 (CPU1 wake path) stays the next static task; L1 does not need flash.
+
+## Startup trace addendum (static, 2026-12-05): `0x97CCE`, `0x97E38`, `0x95F2C`
+
+**Four quantities, kept apart.** (1) *Startup priming*: silence emitted before the first audio slot. (2) *Steady-state buffering*: k*S, fixed by the startup phase and then held. (3) *DSP algorithmic latency*: inside the effect (Normal delay line and window, High FFT frame), **not** in k; not derived here (D4 mappings are U). (4) *Measured end-to-end*: not available for UltraRig (L2 blocked). No typical playing latency is claimed from startup behaviour.
+
+**Verified facts (A, instruction reads).**
+- Output callback counter `[state+740]` is incremented once per output callback while the stream-active flag `[state+420]` is non-zero (`0x97CB6-0x97CC2`). The only stores found to `+740` are this increment; the stop path (`0x689C-0x68A6`) clears `+420` and `+712` only.
+- Threshold word `[state+1435*4]` is initialised to **2** at `0x6844`. Playback starts when the counter >= 2*threshold = **4** *and* published (`+728`) != consumed (`+724`) (`0x97CCE-0x97CDC`). Otherwise the callback takes the zero-fill path. Callbacks 1-3 therefore output silence: startup priming of **at least 3 services (192 frames, 4.0 ms @48 kHz)** on first boot.
+- Normal start path records a fill descriptor with state byte 2 (`0x97D04`); the empty-queue path records state 1 (`0x97E62`) with buffer, length and timestamp. The mailbox rewrite (`0x95F2C`) accepts a late publish only while the recorded half has not yet been played (elapsed ticks <= 40 x service-scale, `0x95F6A-0x95F6E`), rewrites that half from the newly published slot, and, if the state byte was 2, sets the alignment-latch-armed word `[+712] = 1` (`0x95FC0-0x95FC6`). The latch (`0x97C56-0x97CB0`, 64 stable observations of input-minus-output slot sequence) therefore only starts preserving the offset after playback has begun.
+
+**What this resolves and what it does not.**
+- The as-coded start rule is why row k=5 (L1 table) is the expected case when input and output streams start together and the first slot is published within one service of its completion. Rows k=3 and k=4 need the late-publish recovery path or a restart in which `+740` is already >= 4 (counter not reset on stop, **B**: no reset store found), in which case playback starts at the first callback with a non-empty queue.
+- **Still U:** relative start order and phase of the input and output DMA streams (`0x6A00-0x6AD0`), CPU0 publish time P on a real boot, and whether `+740` is cleared by a bulk initialisation not found by the store search. Which of 3S/4S/5S occurs is therefore **not resolved** statically; it needs a boot trace or an event model.
+- **Decision relevance:** none new. The structure (64-frame service, FIFO slot queue, mailbox recovery, latch holding the startup offset) is what matters for OpenPocket (E2/L5) and is established. The exact k does not change a decision while E2 remains hardware-gated. L1 residual closed as **sufficient**.

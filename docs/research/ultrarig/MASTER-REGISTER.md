@@ -55,7 +55,7 @@ Columns: ID, objective, **state**, verified findings and measured benefit, evide
 | M1 | High-pitch context layout | **COMPLETE** | FW: 36,512-byte context (8 regions with lifetimes) + 8 KiB delay ring; 13.1 requested 56,480 B; 19,968 B saved | `pitch-shifter-pro.md` | none | none |
 | M2 | Shared scratch buffers | **COMPLETE** | FW: three CPU scratch regions shared by pitch, rotary and five reverbs. OpenPocket already shares scratch and pitch history | `architecture.md` | none | none |
 | M3 | Relocating allocator and capture loan | **COMPLETE (not transferable)** | FW. No use for OpenPocket's present effects; no capture region to lend | `architecture.md`, `openpocket-roadmap.md` | none | none. Rejected as a technique |
-| M4 | 27,400-byte startup shrink (13.1 vs 14) | **OUTSTANDING** | Verified at range level only; 13,312 B arena, 6,144 B rings, 2,048 B DMA all unchanged. Not attributed | `architecture.md` ledger | static; 13.1 payload provisional | Attribute by diffing named object ranges; low priority |
+| M4 | 27,400-byte startup shrink (13.1 vs 14) | **COMPLETE (sufficient, static, 2026-12-05)** | A: static span -27,400 B (copy -3,712, zero -23,688) equals heap window +27,424 B (24 B alignment): a rebalance of the same RAM, not freed memory. Per-object attribution U, not pursued; no OpenPocket decision depends on it | `m4-startup-memory.md` | static | none |
 | M5 | OpenPocket memory headroom | **COMPLETE (finding)** | HW: 38–46 KiB RAM-code window free in all compiler variants; not binding | `optimisation-register.md` P2-1 | none | none |
 | M6 | RAM placement of ERB routine | **REJECTED** | HW: 0.16% slower, +8,640 B RAM code; dropped | `io-latency/DSP-COST-372.md` | none | none |
 
@@ -63,7 +63,7 @@ Columns: ID, objective, **state**, verified findings and measured benefit, evide
 
 | ID | Objective | State | Findings and measured benefit | Evidence | Unresolved / dependencies | Next action |
 | --- | --- | --- | --- | --- | --- | --- |
-| L1 | UltraRig's digital capture-to-playback latency from code | **COMPLETE (static; startup phase U)** — `latency-l1.md`: k*S, S=64 frames; expected 5S = 320 frames (6.67 ms @48k), range 3S-5S+, vs OpenPocket 384 frames | Components known (services, 128-frame assembly, four-slot rings, priming, skip reserve) but the end-to-end delay in frames has **not** been derived | `architecture.md` "Matched timing model" | static; compare with OpenPocket's modelled 3T = 8.71 ms (`io-latency/STAGE1-LATENCY.md`) | **Recommended next task (section 8)** |
+| L1 | UltraRig's digital capture-to-playback latency from code | **COMPLETE (static, 2026-12-05); startup phase U, sufficient** | Buffering = k*S, S=64 frames, held by the alignment latch after startup. Start rule: output counter >= 4 and queue non-empty, so first-boot priming is >= 3 silent services; threshold word set to 2 (`0x6844`); mailbox rewrite arms the latch. Which of 3S/4S/5S occurs is not resolved (stream start phase, P). No typical playing latency claimed | `latency-l1.md` (+ startup addendum) | static; trace needed to resolve k | none |
 | L2 | The 27% latency claim (C) | **BLOCKED** | Not reproduced. Matched I2S config identical between 13.1 and 14; only conditional late refill and realignment differ | `architecture.md`, `release-sources.md` | needs loopback with interface delay subtracted, UltraRig on hardware, 13.1 payload provenance | After L1; **requires flash approval** |
 | L3 | OpenPocket round-trip baseline | **COMPLETE** | HW: 54.840 ms, std 0.000, constant 3–58% load. **About 44 ms is host/interface**, not pedal; only differences between pedal images are meaningful | `io-latency/STAGE1-LATENCY.md` §7, `optimisation-register.md` §4.5 | interface loopback never subtracted | Do not quote 54.84 ms as pedal latency |
 | L4 | OpenPocket avoidable wait (idle result between T+P and 2T) | **COMPLETE (model); value DEFERRED** | Model: digital latency 3T = 8.71 ms; a blocking collect at 1.5T could give 5.80 ms **only with a working CPU1**, at a cost of CPU0 spinning. Never tested on hardware | `io-latency/STAGE1-LATENCY.md` §1–2, §8 | needs X3/K5; USB/tuner starvation check | Defer |
@@ -196,6 +196,10 @@ The remaining material questions fall into three groups: (1) **hardware-gated** 
 Runner-up, with a specific justification for touching a completed item: **L1 residual (startup phase).** L1's result spans 3S to 5S+ (a factor 1.7), and the 27% claim and any latency redesign depend on which applies; tracing the startup order (when the output stream is enabled relative to the first input block and the 4th-callback rule, `0x97CCE`, `0x97E38`) could narrow it without hardware. Do it after D4 if the owner wants the latency roadmap tightened.
 
 Not recommended now: M4 (low value), H5, K1 details, anything requiring flash.
+
+## 11. Static phase closed
+
+The static UltraRig research phase is closed on 2026-12-05. The consolidated, decision-ready view is `FINAL-DECISION-REGISTER.md`; it governs engineering priorities. Remaining items are hardware-gated or separate (G1, Roland).
 
 ## Governance (open, 2026-12-05)
 
