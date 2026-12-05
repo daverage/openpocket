@@ -17,10 +17,16 @@
 #define DSP_CPU1 0
 #endif
 #define FELUCCA_ID "FM-1_900"
+#ifndef OP_E3
+#define OP_E3 0            /* WP2-E3: the per-service timing record (px_e3.h); a research flag, off in the release */
+#endif
 #include "fm1_time.h"
 #include "fm1_sys.h"
 #include "fm1_irq.h"
 #include "fm1_guard.h"
+#if OP_E3
+#include "px_e3.h"
+#endif
 #if DSP_CPU1
 #include "fm1_cpu1.h"
 #endif
@@ -592,8 +598,28 @@ static uint32_t ed_stat(uint32_t k)                    /* PING, after the flags 
 #endif
 }
 /* PING's profile (14 bits each): each block's share of an audio block's time over the last second (%, a_pf) */
+#if OP_E3           /* WP2-E3 (px_e3.h): after the blocks' shares, one page of the timing record (a page id, then 12 words as 3 figures each); one page a PING */
+static uint32_t e3_pg, e3_cur, e3_cal, e3_hdr[E3_HDR];   /* e3_cal: the instrumentation's own cost, measured at boot (ticks x16: per timer read << 16 | per e3_add) */
+#define ED_PROF ((uint32_t)PX_NBLK + E3_NFIG)
+static uint32_t ed_prof(uint32_t k)
+{
+    if (k < (uint32_t)PX_NBLK) return a_pf[k];
+    const uint32_t j = k - (uint32_t)PX_NBLK;
+    if (j == 0u) {
+        e3_cur = e3_pg++ % E3_NPAGES;
+        e3_hdr[0] = E3_MAGIC; e3_hdr[1] = E3_WIN; e3_hdr[2] = E3_PERIOD; e3_hdr[3] = E3_NMETRIC;
+        e3_hdr[4] = a_blocks; e3_hdr[5] = a_xrun;
+        e3_hdr[7] = e3_cal;
+#if DSP_CPU1
+        e3_hdr[6] = fm1_cpu1_mb.jobs;
+#endif
+    }
+    return e3_fig(e3_cur, j, e3_hdr);
+}
+#else
 #define ED_PROF ((uint32_t)PX_NBLK)
 static uint32_t ed_prof(uint32_t k) { return a_pf[k]; }
+#endif
 #if OP_BLE_TEST             /* the log channel (firmware/ble/ble_diag.h): only this image answers DIAG, the normal firmware does not change */
 #define ED_STATS 8u         /* PING also gives the Bluetooth heap's and tasks' lowest free bytes */
 #define ED_DIAG_LINES 5u
@@ -656,6 +682,23 @@ static void app_main(void)
     }
 #endif
 #if DSP_CPU1
+#if OP_E3
+    e3_reset();                          /* WP2-E3: the record starts empty, before the 2nd core can write to it */
+    {                                    /* the instrumentation's own cost, measured here (interrupts not yet on; the least of 16 runs): */
+        static e3_t cal; uint32_t best_add = 0xFFFFFFFFu, best_rd = 0xFFFFFFFFu;
+        for (uint32_t r = 0; r < 16u; r++) {
+            uint32_t t0 = fm1_ticks();
+            for (uint32_t i = 0; i < 256u; i++) { volatile uint32_t t = fm1_ticks(); (void)t; }
+            uint32_t d_rd = fm1_ticks() - t0;                 /* 256 timer reads */
+            t0 = fm1_ticks();
+            for (uint32_t i = 0; i < 256u; i++) e3_add(&cal, (i * 977u) & 0xFFFFu, E3_LIM_WAIT);
+            uint32_t d_add = fm1_ticks() - t0;                /* 256 e3_add calls */
+            if (d_rd < best_rd) best_rd = d_rd;
+            if (d_add < best_add) best_add = d_add;
+        }
+        e3_cal = ((best_rd * 16u / 256u) << 16) | ((best_add * 16u / 256u) & 0xFFFFu);   /* ticks x16 per timer read (high), per e3_add (low) */
+    }
+#endif
     fm1_cpu1_bar_build(403u);            /* a new build gives the 2nd core another chance (v40.4: its job and the blocks' loops changed) */
     fm1_cpu1_start();                    /* at boot, before audio and interrupts (Felucca) */
 #endif

@@ -100,6 +100,9 @@ const commands = {
     "OP_CHANNEL=fuzzface-perf OP_TEST_VERSION=88 OP_DSP_EXTRA=-DPXP_FF_TABLE_EXP sh firmware/build.sh"]),
   "package-rangemaster-perf": () => inContainer(["sh", "-c",
     "OP_CHANNEL=rangemaster-perf OP_TEST_VERSION=89 OP_DSP_EXTRA='-DPXP_FF_TABLE_EXP -DPXP_RM_TABLE_EXP' sh firmware/build.sh"]),
+  // WP2 E3: per-service timing record (firmware/px_e3.h), research image, default off in production
+  "package-e3": () => inContainer(["sh", "-c",
+    "OP_CHANNEL=e3 OP_TEST_VERSION=107 OP_DSP_EXTRA='-DOP_E3=1' sh firmware/build.sh"]),
   "package-test": () => inContainer(["sh", "-c", `OP_CHANNEL=midi-test sh firmware/build.sh && mkdir -p build && sha256sum ${TEST} > build/SHA256SUMS-midi-test && cat build/SHA256SUMS-midi-test`]),
   clean() {
     for (const p of ["build", "firmware/build", "firmware/build-ble", "firmware/openpocket.bin", "firmware/openpocket-ble.bin", "firmware/openpocket-midi-test.bin", "docs/firmware/midi-test", "firmware/openpocket-synth2.bin", "docs/firmware/synth2", "docs/firmware/manifest.json", "engine/px_render"]) {

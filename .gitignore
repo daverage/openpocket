@@ -37,3 +37,5 @@ docs/firmware/synth4/
 docs/firmware/synth-tracking/
 docs/firmware/fuzzface-perf/
 docs/firmware/rangemaster-perf/
+docs/firmware/e3/
+tools/node_modules
