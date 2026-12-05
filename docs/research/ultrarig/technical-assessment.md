@@ -200,3 +200,7 @@ On current evidence the lowest-risk, best-evidenced items are E3, E5 and E7 (obs
 - The unit studied exhibits intermittent CPU1 behaviour; hardware results are for one BlackBox.
 - OpenPocket-side measurements are from our pedal at 372 MHz and describe OpenPocket, not UltraRig.
 - Licence: UltraRig is PolyForm Strict. The research is observation and study for independent work. See [release-sources.md](release-sources.md).
+
+## 11. D4 outcome and consolidated decisions (2026-12-05)
+
+D4 closed as sufficient: the mix is a Q16 two-gain linear ramp with a 64-bit accumulate and saturation (A); mode changes cross-fade through the dry copy (A); semitone/cents/window/attack mappings stay U. None of the open items changes an OpenPocket decision. Prioritised decisions: (1) keep E3/E5/E7 observability and reliability first; (2) treat tracker, shared history, distributed search and dry-mediated mode switch as recorded techniques only, not tasks; (3) hardware-gated items (D6, L2, K5/X3) wait for flash approval; (4) next optional static item is the L1 startup phase (3S/4S/5S), M4 stays low priority. No new development tasks.
