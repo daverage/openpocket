@@ -58,21 +58,40 @@ int main(void)
     uint32_t hdr[E3_HDR] = { E3_MAGIC, E3_WIN, E3_PERIOD, E3_NMETRIC, 123456789u, 4u, 0xDEADBEEFu, 0u };
     uint32_t got[E3_NPAGES * E3_PAGEW];
     memset(got, 0xAA, sizeof got);
-    for (uint32_t pg = 0; pg < E3_NPAGES; pg++) {
-        CHECK(e3_fig(pg, 0, hdr) == (E3_PAGE_ID | pg), "page id");
-        for (uint32_t i = 0; i < E3_PAGEW; i++) {
-            const uint32_t a = e3_fig(pg, 1u + 3u * i, hdr), b = e3_fig(pg, 2u + 3u * i, hdr), c = e3_fig(pg, 3u + 3u * i, hdr);
-            CHECK(a < 16384u && b < 16384u && c < 16u, "figure ranges");
-            got[pg * E3_PAGEW + i] = a | (b << 14) | (c << 28);
+    /* the editor asks every figure twice (low byte, high byte) and CPU1 keeps writing in between: 3 rounds of PINGs, the
+     * second round with the words changing between the two calls, the third asking each figure once */
+    for (uint32_t round = 0; round < 3u; round++) {
+        e3_pg = 0; e3_lastp1 = 0;
+        uint32_t snapw[E3_NWORDS];
+        for (uint32_t pg = 0; pg < E3_NPAGES; pg++) {
+            uint32_t f[E3_NFIG];
+            for (uint32_t j = 0; j < E3_NFIG; j++) {
+                const uint32_t calls = round == 2u ? 1u : 2u;
+                for (uint32_t c = 0; c < calls; c++) {
+                    if (c == 1u && round == 1u) e3_add(&e3_c1[E3_C1_RUN], 77u, E3_LIM_RUN);   /* CPU1 writes between the two calls */
+                    if (e3_ping_start(j)) { e3_snap(hdr); for (uint32_t i = 0; i < E3_NWORDS; i++) snapw[i] = e3_word(i, hdr); }
+                    const uint32_t v = e3_fig(j);
+                    if (c == 0u) f[j] = v; else CHECK(v == f[j], "both calls of a figure agree");
+                }
+            }
+            CHECK(f[0] == (E3_PAGE_ID | pg), "page id follows the data (one page per PING, in order)");
+            for (uint32_t i = 0; i < E3_PAGEW; i++) {
+                const uint32_t a = f[1u + 3u * i], b = f[2u + 3u * i], c = f[3u + 3u * i];
+                CHECK(a < 16384u && b < 16384u && c < 16u, "figure ranges");
+                got[pg * E3_PAGEW + i] = a | (b << 14) | (c << 28);
+                if (pg * E3_PAGEW + i < E3_NWORDS) CHECK(got[pg * E3_PAGEW + i] == snapw[pg * E3_PAGEW + i], "figure = the word at the page's start");
+            }
+        }
+        if (round == 0u) {          /* the first round, nothing written in between: the whole record round-trips */
+            int ok = 1;
+            for (uint32_t i = 0; i < E3_NWORDS; i++) if (got[i] != e3_word(i, hdr)) { ok = 0; printf("word %u: %08x vs %08x\n", i, got[i], e3_word(i, hdr)); }
+            CHECK(ok, "all snapshot words round-trip");
+            CHECK(got[0] == E3_MAGIC && got[6] == 0xDEADBEEFu && got[4] == 123456789u, "header words");
+            CHECK(got[E3_HDR + 0 * E3_W + 0] == 2500u, "first metric's n");
+            for (uint32_t i = E3_NWORDS; i < E3_NPAGES * E3_PAGEW; i++) CHECK(got[i] == 0u, "padding words are zero");
         }
     }
-    int ok = 1;
-    for (uint32_t i = 0; i < E3_NWORDS; i++) if (got[i] != e3_word(i, hdr)) { ok = 0; printf("word %u: %08x vs %08x\n", i, got[i], e3_word(i, hdr)); }
-    CHECK(ok, "all snapshot words round-trip");
-    CHECK(got[0] == E3_MAGIC && got[6] == 0xDEADBEEFu && got[4] == 123456789u, "header words");
-    CHECK(got[E3_HDR + 0 * E3_W + 0] == 2500u, "first metric's n");
     CHECK(E3_NPAGES == 7u && E3_NWORDS == 78u && E3_NFIG == 37u, "layout constants");
-    for (uint32_t i = E3_NWORDS; i < E3_NPAGES * E3_PAGEW; i++) CHECK(got[i] == 0u, "padding words are zero");
 
     printf("e3: %s (%d failures)\n", fails ? "FAILED" : "ok", fails);
     return fails ? 1 : 0;

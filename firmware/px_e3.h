@@ -88,13 +88,30 @@ static uint32_t e3_word(uint32_t i, const uint32_t hdr[E3_HDR])
     const uint32_t *w = &e->n;                  /* (the struct is ten u32 in this order) */
     return w[f];
 }
-/* page pg's figure j (0 = the page id; then 3 per word: bits 0-13, 14-27, 28-31) */
-static uint32_t e3_fig(uint32_t pg, uint32_t j, const uint32_t hdr[E3_HDR])
+/* One page a PING. The editor asks ed_prof(k) twice for every figure (the low byte, then the high byte), and the words change
+ * under it (CPU1 writes them), so a page is copied once, at the start of a PING's extras, and both calls read the copy:
+ * no torn figure, and the page id always belongs to the data. e3_ping_start(j) is true for the first figure's first call
+ * of a PING (whether the figures are asked once or twice each). */
+static uint32_t e3_pg, e3_cur, e3_lastp1, e3_buf[E3_PAGEW];
+static inline uint32_t e3_ping_start(uint32_t j)
 {
-    if (j == 0u) return E3_PAGE_ID | pg;
-    const uint32_t k = j - 1u, i = pg * E3_PAGEW + k / 3u;
-    const uint32_t w = i < E3_NWORDS ? e3_word(i, hdr) : 0u;
-    const uint32_t part = k % 3u;
+    const uint32_t s = (j == 0u && e3_lastp1 != 1u);
+    e3_lastp1 = j + 1u;
+    return s;
+}
+static void e3_snap(const uint32_t hdr[E3_HDR])         /* the next page's words, copied once */
+{
+    e3_cur = e3_pg++ % E3_NPAGES;
+    for (uint32_t i = 0; i < E3_PAGEW; i++) {
+        const uint32_t n = e3_cur * E3_PAGEW + i;
+        e3_buf[i] = n < E3_NWORDS ? e3_word(n, hdr) : 0u;
+    }
+}
+/* the page's figure j (0 = the page id; then 3 per word: bits 0-13, 14-27, 28-31) */
+static uint32_t e3_fig(uint32_t j)
+{
+    if (j == 0u) return E3_PAGE_ID | e3_cur;
+    const uint32_t k = j - 1u, w = e3_buf[k / 3u], part = k % 3u;
     return part == 0u ? (w & 0x3FFFu) : part == 1u ? ((w >> 14) & 0x3FFFu) : (w >> 28);
 }
 #define E3_NFIG (1u + 3u * E3_PAGEW)            /* the figures one PING adds: 37 */

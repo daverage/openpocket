@@ -599,22 +599,22 @@ static uint32_t ed_stat(uint32_t k)                    /* PING, after the flags 
 }
 /* PING's profile (14 bits each): each block's share of an audio block's time over the last second (%, a_pf) */
 #if OP_E3           /* WP2-E3 (px_e3.h): after the blocks' shares, one page of the timing record (a page id, then 12 words as 3 figures each); one page a PING */
-static uint32_t e3_pg, e3_cur, e3_cal, e3_hdr[E3_HDR];   /* e3_cal: the instrumentation's own cost, measured at boot (ticks x16: per timer read << 16 | per e3_add) */
+static uint32_t e3_cal, e3_hdr[E3_HDR];   /* e3_cal: the instrumentation's own cost, measured at boot (ticks x16: per timer read << 16 | per e3_add) */
 #define ED_PROF ((uint32_t)PX_NBLK + E3_NFIG)
 static uint32_t ed_prof(uint32_t k)
 {
     if (k < (uint32_t)PX_NBLK) return a_pf[k];
     const uint32_t j = k - (uint32_t)PX_NBLK;
-    if (j == 0u) {
-        e3_cur = e3_pg++ % E3_NPAGES;
+    if (e3_ping_start(j)) {              /* (asked twice a figure: the page is copied at the first call) */
         e3_hdr[0] = E3_MAGIC; e3_hdr[1] = E3_WIN; e3_hdr[2] = E3_PERIOD; e3_hdr[3] = E3_NMETRIC;
         e3_hdr[4] = a_blocks; e3_hdr[5] = a_xrun;
         e3_hdr[7] = e3_cal;
 #if DSP_CPU1
         e3_hdr[6] = fm1_cpu1_mb.jobs;
 #endif
+        e3_snap(e3_hdr);
     }
-    return e3_fig(e3_cur, j, e3_hdr);
+    return e3_fig(j);
 }
 #else
 #define ED_PROF ((uint32_t)PX_NBLK)

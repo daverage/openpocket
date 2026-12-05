@@ -16,8 +16,9 @@ const presets = opt("presets", "").split(",").map((s) => s.trim()).filter(Boolea
 const midi = (await import("@julusian/midi")).default;
 const ed = new Editor(nodeMidiAccess(midi));
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
-if (!(await ed.connect())) { console.error("no pedal"); process.exit(2); }
-const NBLK = 9, NPAGES = 7, PAGEW = 12, HDR = 8, W = 10, TICKS_US = 24, WIN = 1024;
+const info = await ed.connect();
+if (!info) { console.error("no pedal"); process.exit(2); }
+const NBLK = info.nblk, NPAGES = 7, PAGEW = 12, HDR = 8, W = 10, TICKS_US = 24, WIN = 1024;
 const NAMES = ["C1_RUN", "C1_PICK", "C1_TURN", "C0_WAIT", "C0_ENC", "C0_DEC", "C0_GAP"];
 const FIELDS = ["n", "max", "over", "wn", "wmax", "wsum", "lmax", "lsum", "lsum_max", "nwin"];
 const us = (t) => Math.round((t / TICKS_US) * 100) / 100;
@@ -26,8 +27,9 @@ const us = (t) => Math.round((t / TICKS_US) * 100) / 100;
 async function snapshot() {
   const w = new Array(NPAGES * PAGEW).fill(0), seen = new Set(); let p;
   for (let t = 0; t < 60 && seen.size < NPAGES; t++) {
-    p = parsePing(await ed.request(C.PING)); const R = p.extra;
+    p = parsePing(await ed.request(C.PING)); const R = p.extra?.slice(NBLK - 9);   // (parsePing names 9 block shares; the extras start after the device's nblk)
     if (!R || R.length < 1 + 3 * PAGEW || (R[0] >> 8) !== 4) continue;
+    if (process.env.E3DBG) console.error("ping", t, R.length, R.slice(0, 8).join(" "));
     const pg = R[0] & 255; if (pg >= NPAGES) continue;
     for (let i = 0; i < PAGEW; i++) w[pg * PAGEW + i] = (R[1 + 3 * i] + R[2 + 3 * i] * 16384 + R[3 + 3 * i] * 268435456) >>> 0;
     seen.add(pg);
@@ -53,7 +55,7 @@ function table(rec, extra = "") {
   for (const [nm, m] of Object.entries(v)) rows.push(`${nm.padEnd(8)} ${String(m.n).padStart(9)} ${String(m.lastMeanUs ?? "-").padStart(8)} ${String(m.lastMaxUs).padStart(8)} ${String(m.maxUs).padStart(9)} ${String(m.over).padStart(7)} ${String(m.worstWinMeanUs ?? "-").padStart(15)} ${String(m.winLoadPct ?? "-").padStart(6)} ${String(m.worstWinLoadPct ?? "-").padStart(7)}`);
   return `blocks ${rec.blocks} late ${rec.late} jobs ${rec.jobs} period ${us(rec.period)} us; self-cost per timer read ${rec.cal.timerReadTicks} ticks, per e3_add ${rec.cal.addTicks} ticks (${us(rec.cal.addTicks)} us) ${extra}\n` + rows.join("\n");
 }
-let { p: p0, rec: r0 } = await snapshot();
+let { p: p0, rec: r0 } = await snapshot(); if (process.env.E3DBG) console.error(JSON.stringify(r0));
 if (!r0 || r0.magic !== 0x45330001) { console.error("this image has no E3 record (needs a -DOP_E3=1 image)"); ed.close(); process.exit(2); }
 if (a.includes("--read")) { console.log(table(r0, `load ${p0.load} peak ${p0.peak} secondCore ${p0.secondCore}`)); ed.close(); process.exit(0); }
 const dir = "docs/research/wp2"; mkdirSync(dir, { recursive: true });
@@ -80,4 +82,4 @@ while ((Date.now() - t0) / 1000 < seconds) {
   await sleep(poll);
 }
 finish("end");
-console.log(log({ ev: "end", snaps: nsnap, file })); ed.close();
+console.log(log({ ev: "end", snaps: nsnap, file })); ed.close(); process.exit(0);
