@@ -6,6 +6,7 @@
 #  - pitch quality (PL-1): tools/research/pitch_qa.c drives the pitch types on fixed fixtures; its metrics against the committed baselines
 #    tests/engine/pitch_qa_baseline*.json with direction-aware tolerances (tools/research/pitch_qa_compare.py), twice for determinism
 #    (tests/pitch_qa.sh REF compares this tree with any commit; docs/research/PITCH-QA.md)
+#  - output stage (O2): firmware/px_audio.h's dsp_out() against the function before the steady-block bypass (commit b5706c5), bit for bit, tests/test_dsp_out.c
 #  - (not run here, it needs the git history: tests/equiv.sh REF, this tree's engine against commit REF's, bit for bit)
 #  - changes without clicks (v38): knob changes glide to exactly where a full set goes, blocks on / off fade, fewer clicks
 #  - Synth2: POLY OCTAVE HQ and POLY OCT FUZZ bit for bit against the last v73 source (tests/protected.sh)
@@ -145,6 +146,10 @@ raise SystemExit(0 if ok else 1)"
 # Synth2: the protected effects against the v73 baseline (needs that commit in the clone's history)
 # (the reference is the stored hashes since 2026-11-27: tests/protected.sh --update after a deliberate change)
 CC="$CC" tests/protected.sh --golden
+echo "== output stage (O2: dsp_out() with the steady-block bypass against the pre-O2 function, bit for bit)"
+tests/dsp_out_extract.sh > build/dsp_out_new.inc
+$CC -O2 -w -fno-builtin -ffp-contract=off -Ibuild tests/test_dsp_out.c -o build/test_dsp_out
+run_summary 1 build/test_dsp_out
 echo "== pitch quality harness (PL-1: metrics against the committed baselines, both PX_RUNS settings)"
 run_summary 1 python3 -I tests/test_pitch_qa_compare.py
 CC="$CC" run_summary 4 tests/pitch_qa.sh
