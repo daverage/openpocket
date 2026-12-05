@@ -112,3 +112,16 @@ to track pool-base-plus-offset and the command table at 0x63CD0, then read the h
 - Other writes seen: SYSVDD = 9 at four sites (0x1012A-0x10186, and RAM 0x98AB2), reverse switch DC-DC -> LDO at 0x105C2/0x105DC (bit 2 on, bit 3 off), RAM routines writing VDC14 with a variable value (0x988EC, 0x98B4C): a supply that follows the clock or a power state. Not yet read.
 - Only a BlackBox image is available here; whether it differs on a Pocket X is **not established**.
 - v30 versus v106 versus UltraRig: v30 set VDC14 7, SYSVDD 15 **and** changed the regulator mode (LDO -> DC-DC with CON7/CON8, CON5 0x74, CON9 bit 4). v33 reverted both. The Pocket X slowdown in the v33 note can therefore come from the regulator mode or the CON5/CON9 bits, not necessarily from the two level fields.
+
+## K1 remainder (2026-12-05, static; stopped at diminishing returns)
+
+Tooling note: the call-edge index treats `0x86E0..0x2808C` as one function, so caller attribution there is only by instruction offset; string references use a per-function base register (e.g. base `0x5F54D` gives `CLKTEST?` at `0x5FF77` from `r11 + 2602`), so strings cannot be resolved by a single constant.
+
+**Verified (A):**
+- Host text commands exist for the clock logic: `CLKTEST` (starts the test; the USB port goes away during it), and **`CLKSTATE` with an argument `BAD|RESET|RETRY|HOLD|CRASH`** (`0x62145` error text; `OK CLKSTATE CRASH` at `0x60CB7`). So the per-step state array can be set from the host, which confirms these five names as the externally settable state values (their mapping to the internal values 7/8/9 etc. is **not** decoded).
+- Report strings: `CLKSTATE ... state=%s why=%s ... prev=%08x prev_ok=%d ck cr best steps crash_step bud lim base eng strike=a:b hold=` and `CLKTEST ... result=%s state=%s ... save=%d now best tested=%s`; state words `untested` (`0x5FF80`) and `same` (`0x5FF89`) are among the names. `ERR CLKSTATE save %d` means a persistence write whose return code is reported.
+- **Caller `0x18A20`:** inside a text-command handler: it parses up to three decimal digits from the command line, clamps against the literal 396 (`0x189A0`), takes a pre-call at `0x18A0E`, calls set-clock (`0x6BCE`, `r1 = 0`) at `0x18A20`, then makes a matching post-call with the saved value (`0x18A26`). Reading: a **manual host "set clock to N MHz" path (N <= 396)**, bracketed by a save/restore pair (probably a stall/lock around the live PLL change). The command name is **U**. B.
+
+**Not recovered (and why):** the per-step pass rule, the numeric meaning of states 7/8/9, the storage backend and format of the step array, and the invalid-start-up-word path. Each needs following the 12-bit-magic word handler (`0x01C7FDD8`) and the persistent-store driver through the oversized `0x86E0` region, where the index gives no call-graph help; the cost is high and the output would not change an OpenPocket decision, because the transferable idea (per-unit measured step with strike/hold and a safe fallback) is already established.
+
+**Implication (unchanged):** the clock ladder (360/372/384/396), live PLL change with CPU1 parked and flash paused, and host-settable step states are the UltraRig technique; OpenPocket's independent version remains a design note only (see above). K1 is therefore marked **partial; remaining items deferred**.

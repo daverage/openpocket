@@ -1,31 +1,48 @@
-# D5: UltraRig High-mode auxiliary time-domain path and transient policy (static)
+# D5: High-mode "Normal-assist" and auxiliary time-domain path (static) - rev 2
 
-Status: static, decoded Alpha 14 app, decoder pi32v2-isa 058b89b. Call targets are relative to the next instruction. **Result: PARTIAL.** No transient detector or transient-replacement policy was found in High's code path. The auxiliary pieces below are characterised; the trigger conditions are not. Nothing here is a transient policy claim.
+Status: static, decoded Alpha 14 app, decoder pi32v2-isa 058b89b. Offsets are app offsets; calls are relative to the next instruction; call targets cross-checked with `alpha14-index.json`. **Rev 2 corrects rev 1**: the "conditional Normal pass inside High" read in rev 1 came from a misaligned linear disassembly. Re-disassembled from the function starts.
 
-## Call graph (A: from the call-edge index)
-| Routine (app offset) | What it is | Called from |
-|---|---|---|
-| `0x40DD4` | High processor (the function with the FFT calls, `0x40ED8`, `0x40F94`) | type 29 dispatch via `0x41114` |
-| `0x40544` | post-process filter stage | **High** `0x41034` and **Normal** `0x417AA` (same routine, both modes) |
-| `0x41216` | Normal time-domain processor | called by High at `0x41078` (conditional) and by Whammy/Normal dispatch |
-| `0x4092E` | lag-search driver; calls `0x4072E` twice (`0x40C84`, `0x40DA6`) | High at `0x41080` (only if the conditional Normal call returned non-zero); Whammy-path `0x9CDAE` |
-| `0x4072E` | windowed lag correlation (64-bit accumulators) | only from `0x4092E` |
-| `0x3990E` | peak-hold envelope over 8 interleaved samples | **Normal** `0x412AC`, plus other types (`0x9CCEA`, `0x9DC3A`); **not** called from High's `0x40DD4` |
+## Result in one paragraph
+There is **no concurrent Normal/High hybrid and no transient policy** in the type 29 path. The Normal processor appears in High's code only as (1) the **mode-0 path** of the same entry and (2) a **fallback when High's storage check fails**; a **mode-change crossfade through the dry signal** (8 chunks) hides switches. The lag-correlation search belongs to **Normal's pitch-period tracker** (also used by Whammy) and is never reached from High's FFT path.
 
-## What each piece does (A where marked)
-- **`0x3990E` envelope (A):** takes the maximum absolute value over eight samples spaced 8 bytes apart, with a hold counter (`h[state+20]` high byte; decremented each block, reset on a new peak). A cheap peak-hold detector. It belongs to the Normal path, not High.
-- **`0x4072E` correlation (A/B):** scans the delay ring (2048 words) backwards: 40 samples at stride 20 (a 800-sample span) for peak magnitude; if that peak is <= 2^25 (internal scale) the signal is treated as silent and a flag is cleared, otherwise it runs the dot-product helper twice (`0x40...+82602/82538`) at a lag `r7-12` limited to **12..1180 samples**, accumulates 64-bit energy and cross terms, and returns a similarity decision (`r4`). This is a lag/period similarity test with a silence floor, in the style of the Normal shifter's read-position search (SOLA-like), not a transient detector.
-- **`0x40544` post stage (A/B):** per block, five smoothed coefficients (`[state+20..36]` move one quarter of the way to targets at the effect record +356+4..20 with a 3-count dead band: a biquad-style coefficient set), a state reset on mode change, and a blend factor (`h[state+0]`, 0..256, steps of 64 per block) that crossfades between the two filter settings through three helper kernels. Gated by byte `[effect+356]` (written at init `0x4416A`; the polarity per type is **U**). Role: output shaping, not transient handling. Shared by Normal and High.
-- **High output mix (`0x41038-0x41106`, A):** `out = (dry*gd + wet*gw) >> 16` with 64-bit multiply and saturation. If dry and wet gains are unchanged across the block a vector fast path (descriptor at `sp+64`, call into the vector driver) is taken; otherwise a per-sample linear ramp (`gain += (new-old)/n`) is used. This is the "ramped wet/dry across output samples" already in the pitch report.
+## Structure (A unless stated)
+| Routine | Role |
+|---|---|
+| `0x41114` | type 29 entry. Splits a call into chunks of at most 128 frames (self-call) and handles mode changes |
+| `0x40DD4` | processor `(state, buf, n, mode)`. If `mode == 0` **or** the storage check `0x38AD8` returns 0 -> branch to `0x41072`: call Normal `0x41216(state, buf, n)`; if it returns non-zero call `0x4092E(state)` (lag tracker). Otherwise High: copy input to a scratch, write input (>>2) into the 2048-word ring, FFT path (`0x40ED8`, `0x40F94`), shared post stage `0x40544` (gated by byte `[state+356]`), gain-ramped dry/wet mix |
+| `0x41216` | Normal time-domain processor (also reached from Whammy) |
+| `0x4092E` | Normal pitch-period tracker (below). Callers: High fallback path `0x41080`, Whammy path `0x9CDAE` |
+| `0x4072E` | refinement correlation, only called by `0x4092E` (`0x40C84`, `0x40DA6`) |
+| `0x3990E` | peak-hold envelope; Normal `0x412AC` and other types; **not** High |
 
-## What this says about transients, bass and chords
-- High's own path (`0x40DD4`) contains the FFT, peak/phase work, the shared post stage and the gain-ramped mix. **It does not call the envelope detector `0x3990E`, and no code was found that detects an onset and bypasses, resets or crossfades the vocoder** (A for the call graph; absence is only as strong as the index: 31 index issues and stops are recorded in `alpha14-index.json`, so coverage is **not** exhaustive).
-- High conditionally invokes the **Normal processor** (`0x41216`) and then the lag search, which could be a time-domain fallback/assist; the controlling condition (the value tested before `0x41078`) was not traced, so whether it blends time-domain output into High on transients or low notes is **U**.
-- The silence floor (2^25) and 12..1180-sample lag range apply to the correlation search. 1180 samples at 24 kHz (High's rate) or 48 kHz bounds the lowest period it can validate: at 48 kHz that is about 40.7 Hz minimum, which covers low E (82 Hz); at 24 kHz about 20 Hz. Which rate applies on that path is **U**.
-- Therefore: no evidence UltraRig High has a dedicated transient-preservation policy; any attack quality it has appears to come from the 1024-point/512-hop front end, peak tracking and the shared post/mix, plus the unresolved Normal-assist path.
+### Mode-change crossfade (wrapper `0x41114`, A)
+State bytes: requested mode `h[state+86]`, last mode `[state+305]`, step counter `[state+306]`. If the mode is unchanged and no fade is running: process the chunk with that mode. On a change the wrapper copies the **dry input** chunk to a scratch (`0x1C11DA4` copy, 29510960) and over **8 chunks**: steps 1-4 process with the **old** mode and fade that wet signal to the dry copy (weights 1.0 -> 0 in quarter steps, per-sample linear ramp `out = dry + (wet - dry)*w >> 8`); at the end of step 4 the stored mode becomes the new one; steps 5-8 process with the **new** mode and fade from dry to wet. At no step are Normal and High both computed. Duration 8 chunks of at most 128 frames (about 21 ms at 48 kHz for 128-frame blocks). Extra cost: one 128-word copy per chunk during the fade. The `[state+305]`/`[state+306]` fields are written at `0x41202-0x4120E`.
 
-## Relevance to OpenPocket (no implementation)
-Quality comparison remains audible-only (D6, needs flash). The reusable ideas confirmed here are generic: gain-ramped dry/wet mix with a constant-gain vector fast path, a per-block smoothed post filter with a crossfade on mode change, and a peak-hold envelope. None is a transient policy.
+### Normal pitch-period tracker (`0x4092E`, `0x4072E`) (A for flow, B for purpose)
+- **Signal compared:** the 2048-word ring of past **input** samples (written at `0x40E3A`: input >> 2, mask 2047), not the shifted output.
+- **Gate:** silence floor: the peak magnitude over a short scan (20 samples at `0x40BC8-0x40BE0`; 40 samples at stride 20 in `0x4072E`) must exceed 2^25 on the internal scale, else the measurement is flagged invalid. Aborts when `h[state+288]` or `b[state+300]` is non-zero. The tracker runs only when a previous period estimate `[state+276]` (16.16) is >= 72 samples.
+- **Stage 1 (coarse):** around the previous estimate (centre c), up to **11 candidate lags spaced 12 samples** apart (`c-60 + 12k`), measured **at most 3 per call** (loop exit `r12 > 2`), progress in `b[r7+4]` (so a full coarse pass takes 4 blocks). Each candidate's normalised correlation (64-bit dot product / sqrt of energies, float, x64) is clamped to +-127 and stored as a signed byte in tables at `+380`, `+396`, `+412` (128 = invalid).
+- **Stage 2 (selection):** picks the maximum of `corr*16 - |lag index offset|` (a penalty toward the centre), refines with stride-4 candidates (`c-64`, up to 3 rounds), then `0x4072E` computes the refined correlation and a sub-sample position (lag range 12..1180).
+- **Result:** new period estimate to `[state+276]` with a validity byte; failure increments a counter and sets a hold-off (2 or 40 blocks). It also rejects estimates that jump too far (ratio check against 768).
+- **Use of the lag:** the estimate and its validity are state that Normal `0x41216` reads when steering its two read positions (the report already attributes "search and envelope state steer the read positions"). I did **not** trace every consumer, so "adjusts alignment of read positions in Normal's variable-delay shifter" is **B**, not A. The tracker does not read the pitch ratio, attack, or level controls (no such field appears in the 0x4092E/0x4072E dumps); its inputs are the input history and its own state (A for the dump read, not an exhaustive reference search).
 
-## Not established
-Trigger of the Normal-assist call, polarity of `[effect+356]`, the sample scale for the 2^25 floor, whether the lag search steers High's synthesis, and any measurement. Next static options: trace the value tested before `0x41078` and the callers of `0x41114`; both stay static.
+## Answers to the requested questions
+| Question | Finding |
+|---|---|
+| What triggers the Normal processor in High mode? | `mode == 0` (it is Normal's own algorithm) or failure of the storage check `0x38AD8` (A). No signal-dependent trigger found |
+| Which signals does the correlation compare? | Input-history ring vs a lagged copy of itself (autocorrelation for the period); no cross-comparison between Normal and High outputs |
+| How is the lag used? | Period estimate for Normal's read-position steering (B). Not used by High's FFT path (A call graph) |
+| Phase / timing / alignment / mixing? | Timing (read-position spacing = period) in Normal; none in High. No phase adjustment of the FFT path |
+| Does Normal contribute to High's audible output? | Only as fallback (replaces High) and during the 8-chunk mode-change fade (one algorithm at a time, blended with dry) |
+| Dependence on ratio, attack, level, state? | Level (silence floor 2^25), tracker state and hold-off; not ratio/attack (not read by the tracker) |
+| Computation | Tracker spreads about 3 correlations per block, 12-sample stride coarse then stride 4; the crossfade adds a 128-word copy and a ramp. No double processing |
+| Memory | A shared scratch (>= 512 B for 128 words) and the 2048-word ring (8 KiB, shared with Normal). Tracker tables: 3 x 16 to 33 bytes. High's own 36,512-byte context is unrelated |
+| Latency | No added latency from either; mode switch transient of about 21 ms |
+| Transients | No onset detector in High's path; `0x3990E` is not called by it. High's attack behaviour comes from its FFT frame/hop and peak processing (earlier reports), the shared post stage and mix |
+
+## Other pieces re-checked
+- **Post stage `0x40544`:** per block, five smoothed coefficients (quarter-step with dead band 3) and a 0..256 blend (steps of 64 per block) between two filter settings via three kernels; shared by Normal (`0x417AA`) and High (`0x41034`); purpose is output shaping (B).
+- **High mix (`0x41038-0x41112`):** `(dry*gd + wet*gw) >> 16` with 64-bit multiply and clamp; constant-gain vector fast path, else per-sample linear ramp (A).
+
+## Limitations
+Normal's consumers of `[state+276]`, the polarity of `[state+356]` and the full Normal body `0x41216` are not traced. Index coverage is not exhaustive (31 recorded stops/issues). No audible measurement (D6). Implementation decisions for OpenPocket are out of scope.
