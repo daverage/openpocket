@@ -154,6 +154,31 @@ static int a_running;
  * when available, otherwise on CPU0 in the interrupt. */
 static void dsp_out(void);
 static void dsp_load(uint32_t t0, uint32_t lim);
+#if OP_E3_SPLIT
+#if !PX_PHASES || OP_WP4_ERB
+#error "OP_E3_SPLIT needs the engine's PX_PHASES and not OP_WP4_ERB"
+#endif
+static void dsp_block(void)                            /* WP5: the same block, its phases timed (px_e3.h E3_C1_S*, E3_C1_P*) */
+{
+    uint32_t t0 = fm1_ticks(), t = t0, n;
+    a_commit();
+    n = fm1_ticks(); e3_add(&e3_c1[E3_C1_SCOMMIT], n - t, 0u); t = n;
+    for (uint32_t k = 0; k < PX_PH_N; k++) px_ph[k] = 0u;
+    if (!a_bypass && !a_hold && !a_ubyp) {
+        for (uint32_t o = 0; o < A_FR; o += PX_MAX_BLOCK)
+            px_engine_process(&g_eng, a_in + o, a_out + o, PX_MAX_BLOCK);
+    } else {
+        for (uint32_t i = 0; i < A_FR; i++) a_out[i] = a_in[i];
+    }
+    n = fm1_ticks(); e3_add(&e3_c1[E3_C1_SENG], n - t, 0u); t = n;
+    e3_add(&e3_c1[E3_C1_PPRE], px_ph[PX_PH_PRE], 0u); e3_add(&e3_c1[E3_C1_PIN], px_ph[PX_PH_IN], 0u);
+    e3_add(&e3_c1[E3_C1_PBLK], px_ph[PX_PH_BLK], 0u); e3_add(&e3_c1[E3_C1_PPOST], px_ph[PX_PH_POST], 0u);
+    dsp_out();
+    n = fm1_ticks(); e3_add(&e3_c1[E3_C1_SOUT], n - t, 0u); t = n;
+    dsp_load(t0, 85u);
+    e3_add(&e3_c1[E3_C1_SLOAD], fm1_ticks() - t, 0u);
+}
+#else
 static void dsp_block(void)
 {
     uint32_t t0 = fm1_ticks();
@@ -167,6 +192,7 @@ static void dsp_block(void)
     dsp_out();
     dsp_load(t0, 85u);
 }
+#endif
 static void dsp_out(void)                              /* a_out -> a_res: safety net, mutes, volume */
 {
     /* safety net: a NaN/Inf would poison the filters forever (silence). Output silence and

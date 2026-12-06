@@ -2516,8 +2516,17 @@ PX_AINL static inline float fx_tick(px_fxs *s, float sr, int ty, float x)
 }
 
 /* OpenPocket Synth: one pass over the chain, block by block (part: PX_PART_ALL only). */
+#if PX_PHASES
+uint32_t px_ph[PX_PH_N];
+#define PH_START() const uint32_t ph_t0_ = px_clock ? px_clock() : 0u; uint32_t ph_t_ = ph_t0_
+#define PH_MARK(k) do { const uint32_t ph_n_ = px_clock ? px_clock() : 0u; px_ph[k] += ph_n_ - ph_t_; ph_t_ = ph_n_; } while (0)
+#else
+#define PH_START()
+#define PH_MARK(k) ((void)0)
+#endif
 PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int part)
 {
+    PH_START();
     px_tick(e);                                        /* v38: glides and fades move on, once a block */
     const px_preset_t *p = &e->run;                    /* v38: with the blocks still fading out */
     const float sr = e->sr;
@@ -2565,6 +2574,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     }
     const float pg = e->patch_g;
     (void)part;
+    PH_MARK(PX_PH_PRE);
     {
     /* v37: block by block over the n samples (each block's state stays in registers through its loop; the order of
      * each sample's operations is unchanged, so the output is the same as sample by sample) */
@@ -2579,6 +2589,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     hum_input(e, xb, n);
     if (e->suppressor.active && p->on[PX_B_GATE]) for (int k = 0; k < n; ++k) suppressor_detect(e, xb[k], &sg[k], &hf[k]);
     if (p->valve_on || e->triode.mix > 0.0f) triode_block(e, xb, n);
+    PH_MARK(PX_PH_IN);
     for (int s = 0; s < ns; s++) {
         const int sblk = st[s];
         const float strim = tr[s];
@@ -2876,6 +2887,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         }
         if (px_clock) { const uint32_t d = px_clock() - pt0; e->pf[sblk] += d; e->pfs[sblk] += ((float)d - e->pfs[sblk]) * 0.0625f; }
     }
+    PH_MARK(PX_PH_BLK);
     if (e->g_eq_n) bq_chain(e->g_eq, e->g_eq_n, xb, n);   /* v75: the global output EQ */
     for (int k = 0; k < n; k++) {
         float x = xb[k];
@@ -2892,6 +2904,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         }
         out[k] = x;
     }
+    PH_MARK(PX_PH_POST);
     }
 }
 void px_engine_process(px_engine *e, const float *in, float *out, int n) { px_engine_part(e, in, out, n, PX_PART_ALL); }

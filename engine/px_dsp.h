@@ -395,6 +395,13 @@ void px_engine_process(px_engine *e, const float *in, float *out, int n);
 enum { PX_PART_ALL };                  /* px_engine_part: the whole chain (the NAM stages are gone) */
 void px_engine_part(px_engine *e, const float *in, float *out, int n, int part);
 extern uint32_t (*px_clock)(void);      /* v38: set by the firmware: px_engine.pf counts each block's time */
+#ifndef PX_PHASES
+#define PX_PHASES 0                                   /* WP5 research: px_engine_part's own phases timed with px_clock (px_ph), for the fixed per-block cost; off in the release */
+#endif
+#if PX_PHASES
+enum { PX_PH_PRE, PX_PH_IN, PX_PH_BLK, PX_PH_POST, PX_PH_N };   /* the order and trims | the input stage (DC block, hum, suppressor, triode) | the blocks' loop | the output stage */
+extern uint32_t px_ph[PX_PH_N];                       /* ticks, summed over the engine calls since the firmware last cleared them */
+#endif
 #ifndef PX_WP4_ERB
 #define PX_WP4_ERB 0                                  /* WP4 design B (engine/px_erb_par.h): research flag, off in the release */
 #endif

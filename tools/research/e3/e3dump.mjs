@@ -23,6 +23,8 @@ const NAMES0 = ["C1_RUN", "C1_PICK", "C1_TURN", "C0_WAIT", "C0_ENC", "C0_DEC", "
 // a -DOP_WP4_ERB image (docs/research/WP4-IMPLEMENTATION.md) has six more CPU0 metrics: the master's makespan, the two join waits, the reduction, the passes it finished itself, the split
 const NAMES_WP4 = [...NAMES0, "W_MAKE", "W_JOIN0", "W_JOIN1", "W_RED", "W_FELL", "W_M"];
 const NAMES_CHK = [...NAMES_WP4, "W_CHK", "W_CHK_NV"];   // the parity image (-DOP_WP4_CHECK): CPU1 re-runs sampled calls on the single-core bank; over = calls that differed
+// the WP5 split image (-DOP_E3_SPLIT, magic 0x45330002): the job's phases (dsp_block's, then the engine's) after C1's three, then CPU0's four
+const NAMES_SPLIT = ["C1_RUN", "C1_PICK", "C1_TURN", "S_COMMIT", "S_ENG", "S_OUT", "S_LOAD", "P_PRE", "P_IN", "P_BLK", "P_POST", "C0_WAIT", "C0_ENC", "C0_DEC", "C0_GAP"];
 let NAMES = NAMES0, NPAGES = 7;
 const FIELDS = ["n", "max", "over", "wn", "wmax", "wsum", "lmax", "lsum", "lsum_max", "nwin"];
 const us = (t) => Math.round((t / TICKS_US) * 100) / 100;
@@ -37,9 +39,9 @@ async function snapshot() {
     const pg = R[0] & 255; if (pg >= 14) continue;
     for (let i = 0; i < PAGEW; i++) w[pg * PAGEW + i] = (R[1 + 3 * i] + R[2 + 3 * i] * 16384 + R[3 + 3 * i] * 268435456) >>> 0;
     seen.add(pg);
-    if (pg === 0 && w[0] === 0x45330001) {
+    if (pg === 0 && (w[0] === 0x45330001 || w[0] === 0x45330002)) {
       known = true;   // the metric count (header word 3) says how many pages there are
-      NAMES = w[3] === NAMES_CHK.length ? NAMES_CHK : w[3] === NAMES_WP4.length ? NAMES_WP4 : NAMES0; NPAGES = Math.ceil((HDR + w[3] * W) / PAGEW);
+      NAMES = w[0] === 0x45330002 ? NAMES_SPLIT : w[3] === NAMES_CHK.length ? NAMES_CHK : w[3] === NAMES_WP4.length ? NAMES_WP4 : NAMES0; NPAGES = Math.ceil((HDR + w[3] * W) / PAGEW);
     }
   }
   if (!known || seen.size < NPAGES) return { p, rec: null };
@@ -64,7 +66,7 @@ function table(rec, extra = "") {
   return `blocks ${rec.blocks} late ${rec.late} jobs ${rec.jobs} period ${us(rec.period)} us; self-cost per timer read ${rec.cal.timerReadTicks} ticks, per e3_add ${rec.cal.addTicks} ticks (${us(rec.cal.addTicks)} us) ${extra}\n` + rows.join("\n");
 }
 let { p: p0, rec: r0 } = await snapshot(); if (process.env.E3DBG) console.error(JSON.stringify(r0));
-if (!r0 || r0.magic !== 0x45330001) { console.error("this image has no E3 record (needs a -DOP_E3=1 image)"); ed.close(); process.exit(2); }
+if (!r0 || (r0.magic !== 0x45330001 && r0.magic !== 0x45330002)) { console.error("this image has no E3 record (needs a -DOP_E3=1 image)"); ed.close(); process.exit(2); }
 if (a.includes("--read")) { console.log(table(r0, `load ${p0.load} peak ${p0.peak} secondCore ${p0.secondCore}`)); ed.close(); process.exit(0); }
 const dir = process.env.E3_LOGDIR || "docs/research/wp2"; mkdirSync(dir, { recursive: true });
 const file = `${dir}/e3-${label}-${new Date().toISOString().replace(/[:.]/g, "").slice(0, 15)}Z.log`; writeFileSync(file, "");

@@ -25,7 +25,23 @@
 #define E3_WIN 1024u
 #define E3_CLAMP 0x3FFFFFu
 #define E3_W 10u                                /* words per metric (struct e3_t) */
+#ifndef OP_E3_SPLIT
+#define OP_E3_SPLIT 0
+#endif
+#if OP_E3_SPLIT         /* WP5: where the block's fixed cost goes (docs/research/WP5-BLOCK-OVERHEAD.md); the job's phases, written by CPU1 (needs the engine's PX_PHASES; not with OP_WP4_ERB) */
+enum { E3_C1_RUN, E3_C1_PICK, E3_C1_TURN,
+       E3_C1_SCOMMIT,   /* dsp_block: a_commit (global settings, shed, knob changes) */
+       E3_C1_SENG,      /* both px_engine_process calls */
+       E3_C1_SOUT,      /* dsp_out: the safety net, mute and fade, volume, the conversion to PCM */
+       E3_C1_SLOAD,     /* dsp_load: the load figure and the shed judge */
+       E3_C1_PPRE,      /* the engine's, over both calls: the block order and trims */
+       E3_C1_PIN,       /* the input stage: DC block, global high-pass, hum, suppressor, triode */
+       E3_C1_PBLK,      /* the blocks' loop (every block in the chain, fades included) */
+       E3_C1_PPOST,     /* the output stage: global EQ, DC block, patch gain, limiters */
+       E3_NC1 };
+#else
 enum { E3_C1_RUN, E3_C1_PICK, E3_C1_TURN, E3_NC1 };
+#endif
 #ifndef OP_WP4_ERB
 #define OP_WP4_ERB 0
 #endif
@@ -92,7 +108,11 @@ static void e3_reset(void)
 }
 
 /* ---- read-out: the snapshot is E3_HDR header words, then each metric's E3_W words in the order above (CPU1's, CPU0's) ---- */
+#if OP_E3_SPLIT
+#define E3_MAGIC 0x45330002u                    /* "E3", format 2: the WP5 split's metric list */
+#else
 #define E3_MAGIC 0x45330001u                    /* "E3", format 1 */
+#endif
 #define E3_HDR 8u                               /* 0 magic, 1 E3_WIN, 2 A_BUDGET (ticks), 3 metrics, 4 blocks, 5 late blocks, 6 CPU1 jobs, 7 self-measured cost (ticks x16: timer read << 16 | e3_add) */
 #define E3_NWORDS (E3_HDR + E3_NMETRIC * E3_W)  /* 78 */
 #define E3_PAGEW 12u                            /* words a page carries (3 PING figures each) */
