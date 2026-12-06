@@ -42,6 +42,9 @@ static void px_midi_in(uint32_t pkt, uint32_t ms, int free_ui, int *touched)
     (void)ms;
     px_midi_msg_t m = px_midi_decode(&mid_cfg, pkt);
     if (m.type == PXM_IGNORE) return;
+#if OP_C2PROBE
+    if (m.type == PXM_CC && m.d1 == C2P_CC_SEL) { c2p_sel_req = 0x100u | m.d2; c2p_sel_n++; return; }   /* WP4: the probe's workloads (px_c2probe.h), taken at the next a_block */
+#endif
     mid_last[0] = m.type; mid_last[1] = m.d1; mid_last[2] = m.d2;
     if (m.type == PXM_PC) {
         if (free_ui && m.d1 < px_preset_count()) {

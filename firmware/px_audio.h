@@ -143,6 +143,13 @@ static void px_ua_reamp_in(float *x);
 static volatile uint32_t a_nan_count;
 static int a_running;
 
+#if OP_C2PROBE                                         /* WP4 contention probe (research flag; docs/research/WP4-PROBE.md) */
+#if !DSP_CPU1 || !OP_E3
+#error "OP_C2PROBE needs the second core (DSP_CPU1) and OP_E3 (the mailbox's publish stamp)"
+#endif
+#define C2P_ENG (&g_eng)
+#include "px_c2probe.h"
+#endif
 /* DSP work for one block: a_in -> a_res (gain, clipping) + load measurement. Runs on the 2nd core (CPU1)
  * when available, otherwise on CPU0 in the interrupt. */
 static void dsp_out(void);
@@ -241,7 +248,18 @@ static uint8_t a_job;                                  /* a block is in progress
  * pipelined and layer-split two-core modes are gone.) */
 #if DSP_CPU1
 static void a_c1_off(void) { a_c1 = 0; }               /* one core from now on */
+#if OP_C2PROBE
+static void dsp_job(uint32_t arg)                      /* WP4: the job's own time, by the experiment's kind of block (px_c2probe.h) */
+{
+    (void)arg;
+    if (!c2p_ctx.act) { dsp_block(); return; }
+    const uint32_t t0 = fm1_ticks();
+    dsp_block();
+    c2p_c1_done(t0, fm1_ticks(), fm1_cpu1_mb.tpub);
+}
+#else
 static void dsp_job(uint32_t arg) { (void)arg; dsp_block(); }
+#endif
 #endif
 static void a_collect(void)                            /* collects the block in progress on CPU1 */
 {
@@ -303,6 +321,9 @@ static void a_testsig(void)
 #endif
 static void a_block(const uint8_t *data, int len)      /* a guitar block: its DSP started, or run */
 {
+#if OP_C2PROBE
+    const uint32_t c2p_now = fm1_ticks();              /* WP4: this block's start (its makespan is measured from here) */
+#endif
     a_collect();                                       /* a_in must no longer be read by CPU1 */
     const uint32_t *s = (const uint32_t *)data;
     uint32_t n = (uint32_t)len / 8u;                   /* 2 32-bit words per frame */
@@ -333,8 +354,19 @@ static void a_block(const uint8_t *data, int len)      /* a guitar block: its DS
 #if DSP_CPU1
     if (a_c1) {                                        /* CPU1 runs the chain */
         a_commit();
+#if OP_C2PROBE
+        {
+            const uint32_t sw = a_swc != c2p_sw_seen;
+            c2p_sw_seen = a_swc;
+            c2p_blk_begin(c2p_now, A_BUDGET, a_blocks, sw, a_swin, a_xrun);
+            c2p_tp0 = fm1_ticks();
+        }
+#endif
         if (fm1_cpu1_run(dsp_job, 0)) {
             a_job = 1;
+#if OP_C2PROBE
+            c2p_blk_published(A_BUDGET);
+#endif
             return;
         }
         a_c1_off();
@@ -350,7 +382,13 @@ static void a_send(int32_t *d, uint32_t n)             /* an output block filled
 #if OP_UADEV
     uad_send();
 #endif
+#if OP_C2PROBE
+    const uint32_t c2p_tw0 = fm1_ticks();
+#endif
     a_collect();                                       /* the previous block must be finished */
+#if OP_C2PROBE
+    c2p_blk_end(c2p_tw0, A_BUDGET, !a_c1 || fm1_cpu1_mb.rejected || fm1_cpu1_fault.count, a_xrun, a_shed || a_bypass, a_blocks);
+#endif
     if (n > A_FR) n = A_FR;
     for (uint32_t i = 0; i < n; i++) d[2u * i] = d[2u * i + 1u] = a_res[i];
 #if OP_UAUDIO
@@ -362,6 +400,9 @@ static void a_send(int32_t *d, uint32_t n)             /* an output block filled
 #endif
 #if OP_E3
     e3_add(&e3_c0[E3_C0_DEC], fm1_ticks() - e3_t0, E3_LIM_DEC);
+#endif
+#if OP_C2PROBE
+    c2p_after_send();                                  /* (after the output is copied: CPU1 is idle) */
 #endif
 }
 #define A_ORDER_TICKS (A_BUDGET / 4u)                  /* an a_enc this soon after an a_dec is the same interrupt's (it comes within microseconds) */
@@ -484,6 +525,10 @@ static void audio_start(void)
     px_engine_init(&g_eng, 44100.0f);
     px_engine_globals(&g_eng, &a_gl);                  /* v75: the global settings, loaded with the store before this */
     px_clock = b_ticks;                                /* v38: each block's time (the tuner page shows it) */
+#if OP_C2PROBE
+    px_c2p_init(&g_eng);                               /* WP4: the probe's private workload state, and each workload alone (interrupts not yet on) */
+    c2p_boot_cal();
+#endif
     op_stage(ST_ENG_SET, "ENGINE SET...");
 #if DSP_CPU1
     a_c1 = fm1_cpu1_on;                                /* started by app_main at the very start (fm1_cpu1_start) */

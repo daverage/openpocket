@@ -1,0 +1,767 @@
+
+Allocating common symbols
+Common symbol       size              file
+
+px_clock            0x4               /src/firmware/build/px_dsp.o
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+XIP              0x0000000002000120 0x000000000008dfbc xr
+RAM              0x0000000001c08000 0x0000000000018000 xrw
+POOL             0x0000000001c20000 0x000000000003f000 rw
+RAMTEXT          0x0000000001c5f000 0x0000000000015000 xrw
+NOINIT           0x0000000001c7c000 0x0000000000003d50 rw
+LOWRAM           0x0000000001c00000 0x0000000000006000 rw
+CRAM             0x0000000001f28000 0x0000000000007000 rw
+*default*        0x0000000000000000 0xffffffffffffffff
+
+Linker script and memory map
+
+                0x0000000000000001                op_guard_stack = 0x1
+                [!provide]                        PROVIDE (op_guard_stack, 0x1)
+
+.text           0x0000000002000120    0x32814
+ *(.text.crt0)
+ .text.crt0     0x0000000002000120       0x38 /src/firmware/build/crt0.o
+                0x0000000002000120                _start
+ *(EXCLUDE_FILE(*libjl.a:*) .text*)
+ .text          0x0000000002000158        0x0 /src/firmware/build/crt0.o
+ .text          0x0000000002000158        0x0 /src/firmware/build/vec.o
+ .text.fm1vec   0x0000000002000158      0x300 /src/firmware/build/vec.o
+                0x0000000002000158                fm1_fatal_stubs
+ .text.fm1vec_common
+                0x0000000002000458       0x2c /src/firmware/build/vec.o
+                0x0000000002000458                fm1_fatal_common
+ .text          0x0000000002000484        0x0 /src/firmware/build/isr.o
+ .text.isr_timer5
+                0x0000000002000484       0x10 /src/firmware/build/isr.o
+                0x0000000002000484                isr_timer5
+ .text.isr_alnk0
+                0x0000000002000494       0x10 /src/firmware/build/isr.o
+                0x0000000002000494                isr_alnk0
+ .text.isr_audio
+                0x00000000020004a4       0x10 /src/firmware/build/isr.o
+                0x00000000020004a4                isr_audio
+ .text          0x00000000020004b4        0x0 /src/firmware/build/cpu1.o
+ .text.fm1_cpu1
+                0x00000000020004b4       0x22 /src/firmware/build/cpu1.o
+                0x00000000020004b4                fm1_cpu1_entry
+ .text          0x00000000020004d6        0x0 /src/firmware/build/openpocket.o
+ .text.lspi_wait
+                0x00000000020004d6       0x3e /src/firmware/build/openpocket.o
+ .text.lcd_cmd  0x0000000002000514       0x5c /src/firmware/build/openpocket.o
+ .text.fm1__p33_xfer
+                0x0000000002000570       0x2e /src/firmware/build/openpocket.o
+ .text.fm1__p33_op
+                0x000000000200059e       0x48 /src/firmware/build/openpocket.o
+ .text.lcd_rect
+                0x00000000020005e6      0x10a /src/firmware/build/openpocket.o
+ .text.lcd_win  0x00000000020006f0       0x8a /src/firmware/build/openpocket.o
+ .text.lb_flush
+                0x000000000200077a       0x40 /src/firmware/build/openpocket.o
+ .text.lcd_text
+                0x00000000020007ba       0xda /src/firmware/build/openpocket.o
+ .text.hex8     0x0000000002000894       0x26 /src/firmware/build/openpocket.o
+ .text.fm1_reboot
+                0x00000000020008ba       0x6e /src/firmware/build/openpocket.o
+ .text.fm1_fault_c
+                0x0000000002000928      0x35c /src/firmware/build/openpocket.o
+                0x0000000002000928                fm1_fault_c
+ .text.memcmp   0x0000000002000c84       0x1a /src/firmware/build/openpocket.o
+                0x0000000002000c84                memcmp
+ .text.op_audio_irq
+                0x0000000002000c9e        0x2 /src/firmware/build/openpocket.o
+                0x0000000002000c9e                op_audio_irq
+ .text.log_print
+                0x0000000002000ca0        0x2 /src/firmware/build/openpocket.o
+                0x0000000002000ca0                log_print
+ .text.printf   0x0000000002000ca2        0x4 /src/firmware/build/openpocket.o
+                0x0000000002000ca2                printf
+ .text.os_current_task_rom
+                0x0000000002000ca6        0x4 /src/firmware/build/openpocket.o
+                0x0000000002000ca6                os_current_task_rom
+ .text.cpu_assert_debug
+                0x0000000002000caa        0x2 /src/firmware/build/openpocket.o
+                0x0000000002000caa                cpu_assert_debug
+ .text.P33_SYSTEM_RESET
+                0x0000000002000cac        0x2 /src/firmware/build/openpocket.o
+                0x0000000002000cac                P33_SYSTEM_RESET
+ .text.malloc   0x0000000002000cae        0xe /src/firmware/build/openpocket.o
+                0x0000000002000cae                malloc
+ .text.free     0x0000000002000cbc        0x2 /src/firmware/build/openpocket.o
+                0x0000000002000cbc                free
+ .text.jl_rmw   0x0000000002000cbe       0x38 /src/firmware/build/openpocket.o
+ .text.gpio_direction_input
+                0x0000000002000cf6        0xe /src/firmware/build/openpocket.o
+                0x0000000002000cf6                gpio_direction_input
+ .text.gpio_direction_output
+                0x0000000002000d04       0x1a /src/firmware/build/openpocket.o
+                0x0000000002000d04                gpio_direction_output
+ .text.gpio_set_die
+                0x0000000002000d1e        0xe /src/firmware/build/openpocket.o
+                0x0000000002000d1e                gpio_set_die
+ .text.gpio_set_pull_up
+                0x0000000002000d2c        0xe /src/firmware/build/openpocket.o
+                0x0000000002000d2c                gpio_set_pull_up
+ .text.gpio_set_pull_down
+                0x0000000002000d3a        0xe /src/firmware/build/openpocket.o
+                0x0000000002000d3a                gpio_set_pull_down
+ .text.sie_rd   0x0000000002000d48       0x56 /src/firmware/build/openpocket.o
+ .text.sie_wr   0x0000000002000d9e       0x4e /src/firmware/build/openpocket.o
+ .text.e0_chunk
+                0x0000000002000dec       0x90 /src/firmware/build/openpocket.o
+ .text.usb_str_desc
+                0x0000000002000e7c       0x32 /src/firmware/build/openpocket.o
+ .text.e0_send  0x0000000002000eae       0x3e /src/firmware/build/openpocket.o
+ .text.uac_ep4_reset
+                0x0000000002000eec       0x2c /src/firmware/build/openpocket.o
+ .text.uo_ep4_reset
+                0x0000000002000f18       0x1c /src/firmware/build/openpocket.o
+ .text.uac_stream
+                0x0000000002000f34       0x2c /src/firmware/build/openpocket.o
+ .text.midi_enqueue
+                0x0000000002000f60       0x46 /src/firmware/build/openpocket.o
+ .text.fm1_timer5_irq
+                0x0000000002000fa6      0xcb0 /src/firmware/build/openpocket.o
+                0x0000000002000fa6                fm1_timer5_irq
+ .text.fm1_p33_read
+                0x0000000002001c56       0x44 /src/firmware/build/openpocket.o
+ .text.fm1_enter_uboot
+                0x0000000002001c9a       0x96 /src/firmware/build/openpocket.o
+ .text.ft_mix   0x0000000002001d30       0x46 /src/firmware/build/openpocket.o
+ .text.ft_box   0x0000000002001d76      0x220 /src/firmware/build/openpocket.o
+ .text.b_num    0x0000000002001f96       0x52 /src/firmware/build/openpocket.o
+ .text.rst_names
+                0x0000000002001fe8       0x7c /src/firmware/build/openpocket.o
+ .text.fm1_adc_read
+                0x0000000002002064       0x5e /src/firmware/build/openpocket.o
+ .text.st_get   0x00000000020020c2       0x74 /src/firmware/build/openpocket.o
+ .text.st_fs_of
+                0x0000000002002136       0x4c /src/firmware/build/openpocket.o
+ .text.st_gs_of
+                0x0000000002002182       0x56 /src/firmware/build/openpocket.o
+ .text.st_scene_of
+                0x00000000020021d8       0x64 /src/firmware/build/openpocket.o
+ .text.ui_scene_load
+                0x000000000200223c      0x11a /src/firmware/build/openpocket.o
+ .text.st_mode_of
+                0x0000000002002356       0x28 /src/firmware/build/openpocket.o
+ .text.load_preset
+                0x000000000200237e       0x7c /src/firmware/build/openpocket.o
+ .text.ota_fread
+                0x00000000020023fa       0x46 /src/firmware/build/openpocket.o
+ .text.ota_erase
+                0x0000000002002440       0x3e /src/firmware/build/openpocket.o
+ .text.ota_unstage
+                0x000000000200247e       0x18 /src/firmware/build/openpocket.o
+ .text.ota_crc16
+                0x0000000002002496       0x2e /src/firmware/build/openpocket.o
+ .text.st_crc   0x00000000020024c4       0x20 /src/firmware/build/openpocket.o
+ .text.st_read_copy
+                0x00000000020024e4       0xb2 /src/firmware/build/openpocket.o
+ .text.st_cfg_unpack
+                0x0000000002002596       0xc6 /src/firmware/build/openpocket.o
+ .text.fl_write
+                0x000000000200265c       0x4a /src/firmware/build/openpocket.o
+ .text.st_commit
+                0x00000000020026a6      0x3cc /src/firmware/build/openpocket.o
+ .text.usb_start
+                0x0000000002002a72       0xc4 /src/firmware/build/openpocket.o
+ .text.c2p_wflash
+                0x0000000002002b36     0x1728 /src/firmware/build/openpocket.o
+ .text.c2p_wstream
+                0x000000000200425e       0x68 /src/firmware/build/openpocket.o
+ .text.ui_whammy_enabled
+                0x00000000020042c6       0x78 /src/firmware/build/openpocket.o
+ .text.ui_whammy_unison
+                0x000000000200433e       0x28 /src/firmware/build/openpocket.o
+ .text.audio_apply
+                0x0000000002004366      0x142 /src/firmware/build/openpocket.o
+ .text.leds_write
+                0x00000000020044a8       0x62 /src/firmware/build/openpocket.o
+ .text.ui_rbox  0x000000000200450a       0xe0 /src/firmware/build/openpocket.o
+ .text.global_value
+                0x00000000020045ea       0x48 /src/firmware/build/openpocket.o
+ .text.global_db
+                0x0000000002004632       0x8e /src/firmware/build/openpocket.o
+ .text.num3     0x00000000020046c0       0x4e /src/firmware/build/openpocket.o
+ .text.bat_percent
+                0x000000000200470e       0x4c /src/firmware/build/openpocket.o
+ .text.ui_scene_pack
+                0x000000000200475a      0x15a /src/firmware/build/openpocket.o
+ .text.ui_dirty
+                0x00000000020048b4       0xcc /src/firmware/build/openpocket.o
+ .text.ui_order_fix
+                0x0000000002004980       0x18 /src/firmware/build/openpocket.o
+ .text.draw_band
+                0x0000000002004998      0x1ce /src/firmware/build/openpocket.o
+ .text.draw_type
+                0x0000000002004b66      0x110 /src/firmware/build/openpocket.o
+ .text.draw_bar
+                0x0000000002004c76      0x116 /src/firmware/build/openpocket.o
+ .text.draw_row
+                0x0000000002004d8c      0x114 /src/firmware/build/openpocket.o
+ .text.draw_item
+                0x0000000002004ea0       0x16 /src/firmware/build/openpocket.o
+ .text.ui_fs_name
+                0x0000000002004eb6       0x32 /src/firmware/build/openpocket.o
+ .text.ui_status
+                0x0000000002004ee8       0xfa /src/firmware/build/openpocket.o
+ .text.ui_render
+                0x0000000002004fe2     0x221c /src/firmware/build/openpocket.o
+ .text.px_audio_halt
+                0x00000000020071fe       0x88 /src/firmware/build/openpocket.o
+ .text.fm1_delay_ms
+                0x0000000002007286       0x1a /src/firmware/build/openpocket.o
+ .text.ed_state_hash
+                0x00000000020072a0       0x92 /src/firmware/build/openpocket.o
+ .text.ed_preset
+                0x0000000002007332       0x2c /src/firmware/build/openpocket.o
+ .text.ed_str   0x000000000200735e       0x46 /src/firmware/build/openpocket.o
+ .text.ed_state_frame
+                0x00000000020073a4      0x10e /src/firmware/build/openpocket.o
+ .text.ota_wire_send
+                0x00000000020074b2       0xea /src/firmware/build/openpocket.o
+ .text.ed_ui_fix
+                0x000000000200759c       0x62 /src/firmware/build/openpocket.o
+ .text.ed_take_preset
+                0x00000000020075fe       0xb6 /src/firmware/build/openpocket.o
+ .text.ed_take_scene
+                0x00000000020076b4       0xd6 /src/firmware/build/openpocket.o
+ .text.ed_scene_record
+                0x000000000200778a       0x40 /src/firmware/build/openpocket.o
+ .text.st_pack_preset
+                0x00000000020077ca       0x54 /src/firmware/build/openpocket.o
+ .text.ui_save_patch
+                0x000000000200781e       0xce /src/firmware/build/openpocket.o
+ .text.ed_stat  0x00000000020078ec       0x86 /src/firmware/build/openpocket.o
+ .text.ed_prof  0x0000000002007972      0x46e /src/firmware/build/openpocket.o
+ .text.ed_ua_stat
+                0x0000000002007de0       0xf2 /src/firmware/build/openpocket.o
+ .text.ui_fs_put
+                0x0000000002007ed2       0x50 /src/firmware/build/openpocket.o
+ .text.ui_scene_enable
+                0x0000000002007f22       0x30 /src/firmware/build/openpocket.o
+ .text.ui_scene_select
+                0x0000000002007f52      0x106 /src/firmware/build/openpocket.o
+ .text.ui_scene_set_count
+                0x0000000002008058       0x46 /src/firmware/build/openpocket.o
+ .text.ui_scene_copy
+                0x000000000200809e       0x8a /src/firmware/build/openpocket.o
+ .text.ui_scene_name
+                0x0000000002008128       0x48 /src/firmware/build/openpocket.o
+ .text.tuner_ref_text
+                0x0000000002008170       0x92 /src/firmware/build/openpocket.o
+ .text.tuner_open
+                0x0000000002008202      0x144 /src/firmware/build/openpocket.o
+ .text.tuner_close
+                0x0000000002008346       0x3a /src/firmware/build/openpocket.o
+ .text.tuner_estimate
+                0x0000000002008380      0x4dc /src/firmware/build/openpocket.o
+ .text.tn_smooth
+                0x000000000200885c      0x120 /src/firmware/build/openpocket.o
+ .text.ota_take
+                0x000000000200897c       0x9c /src/firmware/build/openpocket.o
+ .text.ota_send_msg
+                0x0000000002008a18       0xba /src/firmware/build/openpocket.o
+ .text.ota_reply_identity
+                0x0000000002008ad2       0x3a /src/firmware/build/openpocket.o
+ .text.ota_show
+                0x0000000002008b0c      0x166 /src/firmware/build/openpocket.o
+ .text.ota_read
+                0x0000000002008c72      0x130 /src/firmware/build/openpocket.o
+ .text.ota_jl_enc_k
+                0x0000000002008da2       0x22 /src/firmware/build/openpocket.o
+ .text.px_usb_service
+                0x0000000002008dc4     0x1d0a /src/firmware/build/openpocket.o
+ .text.px_cc_of
+                0x000000000200aace       0x5a /src/firmware/build/openpocket.o
+ .text.px_cc_build
+                0x000000000200ab28       0xe0 /src/firmware/build/openpocket.o
+ .text.c2p_hw_snap
+                0x000000000200ac08       0xe4 /src/firmware/build/openpocket.o
+ .text.a_level_db
+                0x000000000200acec       0x48 /src/firmware/build/openpocket.o
+ .text.r_str    0x000000000200ad34       0x3c /src/firmware/build/openpocket.o
+ .text.dg_pct   0x000000000200ad70       0x34 /src/firmware/build/openpocket.o
+ .text.dg_bar   0x000000000200ada4       0xa0 /src/firmware/build/openpocket.o
+ .text.dg_chip  0x000000000200ae44       0x4a /src/firmware/build/openpocket.o
+ .text.diag_frame
+                0x000000000200ae8e      0x166 /src/firmware/build/openpocket.o
+ .text.global_step
+                0x000000000200aff4       0x2e /src/firmware/build/openpocket.o
+ .text.dbn_press
+                0x000000000200b022       0x28 /src/firmware/build/openpocket.o
+ .text.save_close
+                0x000000000200b04a       0x3c /src/firmware/build/openpocket.o
+ .text.midi_close
+                0x000000000200b086       0xa6 /src/firmware/build/openpocket.o
+ .text.ui_scenes_name_done
+                0x000000000200b12c       0x34 /src/firmware/build/openpocket.o
+ .text.save_open
+                0x000000000200b160       0xc6 /src/firmware/build/openpocket.o
+ .text.global_save
+                0x000000000200b226       0x74 /src/firmware/build/openpocket.o
+ .text.ui_home  0x000000000200b29a       0x44 /src/firmware/build/openpocket.o
+ .text.ui_fs_toggle
+                0x000000000200b2de       0xb2 /src/firmware/build/openpocket.o
+ .text.ui_goto  0x000000000200b390       0xc6 /src/firmware/build/openpocket.o
+ .text.ui_preset_step
+                0x000000000200b456       0x48 /src/firmware/build/openpocket.o
+ .text.ui_stomp_toggle
+                0x000000000200b49e       0x3a /src/firmware/build/openpocket.o
+ .text.list_load
+                0x000000000200b4d8       0x38 /src/firmware/build/openpocket.o
+ .text.ui_action
+                0x000000000200b510      0x9a4 /src/firmware/build/openpocket.o
+ .text.ui_press
+                0x000000000200beb4      0x1ec /src/firmware/build/openpocket.o
+ .text.ui_gesture
+                0x000000000200c0a0       0x82 /src/firmware/build/openpocket.o
+ .text.app_main
+                0x000000000200c122     0x3c38 /src/firmware/build/openpocket.o
+ .text.fm1_cstart
+                0x000000000200fd5a      0x2d6 /src/firmware/build/openpocket.o
+                0x000000000200fd5a                fm1_cstart
+ .text.c2p_restart
+                0x0000000002010030       0x72 /src/firmware/build/openpocket.o
+ .text.c2p_abort_w
+                0x00000000020100a2       0x82 /src/firmware/build/openpocket.o
+ .text.uac_render_start
+                0x0000000002010124       0xda /src/firmware/build/openpocket.o
+ .text.uac_play
+                0x00000000020101fe      0x1b2 /src/firmware/build/openpocket.o
+ .text.px_order_default
+                0x00000000020103b0       0x2a /src/firmware/build/px_dsp.o
+                0x00000000020103b0                px_order_default
+ .text.px_order_valid
+                0x00000000020103da       0xa4 /src/firmware/build/px_dsp.o
+                0x00000000020103da                px_order_valid
+ .text.px_valve_drive_db
+                0x000000000201047e       0x2a /src/firmware/build/px_dsp.o
+                0x000000000201047e                px_valve_drive_db
+ .text.px_type_retired
+                0x00000000020104a8       0xc8 /src/firmware/build/px_dsp.o
+                0x00000000020104a8                px_type_retired
+ .text.px_ntypes
+                0x0000000002010570       0x14 /src/firmware/build/px_dsp.o
+                0x0000000002010570                px_ntypes
+ .text.px_type_name
+                0x0000000002010584       0xb0 /src/firmware/build/px_dsp.o
+                0x0000000002010584                px_type_name
+ .text.px_nlive
+                0x0000000002010634      0x110 /src/firmware/build/px_dsp.o
+                0x0000000002010634                px_nlive
+ .text.px_live_type
+                0x0000000002010744      0x112 /src/firmware/build/px_dsp.o
+                0x0000000002010744                px_live_type
+ .text.px_live_index
+                0x0000000002010856      0x118 /src/firmware/build/px_dsp.o
+                0x0000000002010856                px_live_index
+ .text.px_block_label
+                0x000000000201096e       0x16 /src/firmware/build/px_dsp.o
+                0x000000000201096e                px_block_label
+ .text.px_block_name
+                0x0000000002010984       0x16 /src/firmware/build/px_dsp.o
+                0x0000000002010984                px_block_name
+ .text.px_type_canonical
+                0x000000000201099a       0x12 /src/firmware/build/px_dsp.o
+                0x000000000201099a                px_type_canonical
+ .text.px_block_canonical
+                0x00000000020109ac       0x10 /src/firmware/build/px_dsp.o
+                0x00000000020109ac                px_block_canonical
+ .text.px_preset_canonical
+                0x00000000020109bc      0x17c /src/firmware/build/px_dsp.o
+                0x00000000020109bc                px_preset_canonical
+ .text.px_type_defaults
+                0x0000000002010b38      0x1d6 /src/firmware/build/px_dsp.o
+                0x0000000002010b38                px_type_defaults
+ .text.px_preset_from_v98
+                0x0000000002010d0e      0x464 /src/firmware/build/px_dsp.o
+                0x0000000002010d0e                px_preset_from_v98
+ .text.px_nparams
+                0x0000000002011172       0xac /src/firmware/build/px_dsp.o
+                0x0000000002011172                px_nparams
+ .text.px_param_name
+                0x000000000201121e      0x156 /src/firmware/build/px_dsp.o
+                0x000000000201121e                px_param_name
+ .text.px_param_text
+                0x0000000002011374      0xf90 /src/firmware/build/px_dsp.o
+                0x0000000002011374                px_param_text
+ .text.px_preset_count
+                0x0000000002012304        0x4 /src/firmware/build/px_dsp.o
+                0x0000000002012304                px_preset_count
+ .text.base_preset
+                0x0000000002012308      0x102 /src/firmware/build/px_dsp.o
+ .text.px_preset_base
+                0x000000000201240a        0x4 /src/firmware/build/px_dsp.o
+                0x000000000201240a                px_preset_base
+ .text.px_preset_factory
+                0x000000000201240e      0x14c /src/firmware/build/px_dsp.o
+                0x000000000201240e                px_preset_factory
+ .text.px_global_default
+                0x000000000201255a       0x1a /src/firmware/build/px_dsp.o
+                0x000000000201255a                px_global_default
+ .text.px_engine_globals
+                0x0000000002012574      0x4b4 /src/firmware/build/px_dsp.o
+                0x0000000002012574                px_engine_globals
+ .text.pxp_bjt  0x0000000002012a28      0x194 /src/firmware/build/px_dsp.o
+ .text.pxp_newton
+                0x0000000002012bbc      0x1dc /src/firmware/build/px_dsp.o
+ .text.pxp_ep_solve
+                0x0000000002012d98      0x156 /src/firmware/build/px_dsp.o
+ .text.bst_reset
+                0x0000000002012eee      0x654 /src/firmware/build/px_dsp.o
+ .text.flt_reset
+                0x0000000002013542      0x14e /src/firmware/build/px_dsp.o
+ .text.rc_dyn   0x0000000002013690      0x654 /src/firmware/build/px_dsp.o
+ .text.erb_layout
+                0x0000000002013ce4      0x144 /src/firmware/build/px_dsp.o
+ .text.erb_prepare
+                0x0000000002013e28      0x218 /src/firmware/build/px_dsp.o
+ .text.rc_pitch
+                0x0000000002014040     0x1156 /src/firmware/build/px_dsp.o
+ .text.as_set   0x0000000002015196      0xabc /src/firmware/build/px_dsp.o
+ .text.fx_set   0x0000000002015c52      0x500 /src/firmware/build/px_dsp.o
+ .text.rc_sfx   0x0000000002016152      0x108 /src/firmware/build/px_dsp.o
+ .text.rc_bst   0x000000000201625a     0x13a2 /src/firmware/build/px_dsp.o
+ .text.eq_setup
+                0x00000000020175fc      0xac8 /src/firmware/build/px_dsp.o
+ .text.rc_mod   0x00000000020180c4      0x6f8 /src/firmware/build/px_dsp.o
+ .text.fuzz_setup
+                0x00000000020187bc      0x1e8 /src/firmware/build/px_dsp.o
+ .text.rc_drv   0x00000000020189a4      0x940 /src/firmware/build/px_dsp.o
+ .text.rc_flt   0x00000000020192e4      0x268 /src/firmware/build/px_dsp.o
+ .text.bs_setup
+                0x000000000201954c      0x66e /src/firmware/build/px_dsp.o
+ .text.rc_syn   0x0000000002019bba      0x3e0 /src/firmware/build/px_dsp.o
+ .text.px_engine_set
+                0x0000000002019f9a      0x520 /src/firmware/build/px_dsp.o
+                0x0000000002019f9a                px_engine_set
+ .text.px_engine_init
+                0x000000000201a4ba      0x1ce /src/firmware/build/px_dsp.o
+                0x000000000201a4ba                px_engine_init
+ .text.px_engine_change
+                0x000000000201a688       0xdc /src/firmware/build/px_dsp.o
+                0x000000000201a688                px_engine_change
+ .text.px_engine_prepare
+                0x000000000201a764        0x2 /src/firmware/build/px_dsp.o
+                0x000000000201a764                px_engine_prepare
+ .text.bst_edit
+                0x000000000201a766       0x94 /src/firmware/build/px_dsp.o
+ .text.px_engine_knobs
+                0x000000000201a7fa      0x7d0 /src/firmware/build/px_dsp.o
+                0x000000000201a7fa                px_engine_knobs
+ .text.px_engine_heaviest
+                0x000000000201afca      0x13c /src/firmware/build/px_dsp.o
+                0x000000000201afca                px_engine_heaviest
+ .text.px_engine_shed
+                0x000000000201b106       0x2a /src/firmware/build/px_dsp.o
+                0x000000000201b106                px_engine_shed
+ .text.px_engine_unshed
+                0x000000000201b130       0x1a /src/firmware/build/px_dsp.o
+                0x000000000201b130                px_engine_unshed
+ .text.triode_block
+                0x000000000201b14a      0x54e /src/firmware/build/px_dsp.o
+ .text.erb_octaves2
+                0x000000000201b698     0x2154 /src/firmware/build/px_dsp.o
+ .text.eq_advance
+                0x000000000201d7ec       0xb4 /src/firmware/build/px_dsp.o
+ .text.ap_tick  0x000000000201d8a0      0x26a /src/firmware/build/px_dsp.o
+ .text.signature_tick
+                0x000000000201db0a      0x27c /src/firmware/build/px_dsp.o
+ .text.px_c2p_init
+                0x000000000201dd86      0x102 /src/firmware/build/px_dsp.o
+                0x000000000201dd86                px_c2p_init
+ .text.px_c2p_guard_ok
+                0x000000000201de88      0x1cc /src/firmware/build/px_dsp.o
+                0x000000000201de88                px_c2p_guard_ok
+ .text          0x000000000201e054      0x56e /src/firmware/build/px_math.o
+                0x000000000201e054                sinf
+                0x000000000201e1a6                cosf
+                0x000000000201e2f8                expf
+                0x000000000201e39e                logf
+                0x000000000201e440                powf
+                0x000000000201e57c                sqrtf
+                0x000000000201e5b8                fabsf
+ .text          0x000000000201e5c2      0xae2 /src/firmware/build/iis.o
+                0x000000000201e5c2                iis_channel_on
+                0x000000000201e644                iis_channel_off
+                0x000000000201e698                iis_open
+                0x000000000201eb26                iis_close
+                0x000000000201ec48                iis_set_sample_rate
+                0x000000000201efb4                iis_set_enc_data_handler
+                0x000000000201efc6                iis_set_dec_data_handler
+                0x000000000201efd8                iis_irq_handler
+ *(EXCLUDE_FILE(*libjl.a:*) .rodata*)
+ *fill*         0x000000000201f0a4        0xc 
+ .rodata        0x000000000201f0b0     0xfcbc /src/firmware/build/openpocket.o
+                0x000000000201f0b0                log_tag_const_d_AUDIO_IIS
+                0x000000000201f0b1                log_tag_const_e_AUDIO_IIS
+                0x000000000201f0b2                log_tag_const_i_AUDIO_IIS
+                0x000000000201f0b4                config_asser
+ .rodata.str1.1
+                0x000000000202ed6c      0x918 /src/firmware/build/openpocket.o
+                                        0x98c (size before relaxing)
+ .rodata.cst16  0x000000000202f684       0x50 /src/firmware/build/openpocket.o
+ .rodata.cst8   0x000000000202f6d4        0x8 /src/firmware/build/openpocket.o
+ .rodata.cst32  0x000000000202f6dc       0x20 /src/firmware/build/openpocket.o
+ .rodata        0x000000000202f6fc     0x275c /src/firmware/build/px_dsp.o
+ .rodata.str1.1
+                0x0000000002031e58      0x6ab /src/firmware/build/px_dsp.o
+                                        0x74a (size before relaxing)
+ *fill*         0x0000000002032503        0x1 
+ .rodata.cst16  0x0000000002032504       0x60 /src/firmware/build/px_dsp.o
+ .rodata.str1.1
+                0x0000000002032564      0x3b8 /src/firmware/build/iis.o
+ .rodata        0x000000000203291c       0x15 /src/firmware/build/iis.o
+                0x0000000002032931                _etext_fw = .
+ *libjl.a:*(.text* .rodata*)
+ *(.*_code)
+ *(.*_const)
+                0x0000000002032934                . = ALIGN (0x4)
+ *fill*         0x0000000002032931        0x3 
+ *(.pxbank*)
+                0x0000000002032934                . = ALIGN (0x4)
+                0x0000000002032934                _etext = .
+
+.ram_text       0x0000000001c5f000     0xe888 load address 0x0000000002032934
+                0x0000000001c5f000                _rt_start = .
+ *(.ram_text*)
+ .ram_text.dsp.memset
+                0x0000000001c5f000       0x84 /src/firmware/build/openpocket.o
+                0x0000000001c5f000                memset
+ .ram_text.dsp.memcpy
+                0x0000000001c5f084       0x9e /src/firmware/build/openpocket.o
+                0x0000000001c5f084                memcpy
+ .ram_text.dsp.fm1_alnk0_irq
+                0x0000000001c5f122        0x6 /src/firmware/build/openpocket.o
+                0x0000000001c5f122                fm1_alnk0_irq
+ .ram_text      0x0000000001c5f128      0xce4 /src/firmware/build/openpocket.o
+ .ram_text.dsp.fm1_cpu1_retire
+                0x0000000001c5fe0c       0x94 /src/firmware/build/openpocket.o
+ .ram_text.dsp.a_collect
+                0x0000000001c5fea0       0xc4 /src/firmware/build/openpocket.o
+ .ram_text.dsp.c2p_wram
+                0x0000000001c5ff64     0x1728 /src/firmware/build/openpocket.o
+ .ram_text.dsp.b_ticks
+                0x0000000001c6168c        0xa /src/firmware/build/openpocket.o
+ .ram_text.dsp.a_commit
+                0x0000000001c61696       0x5e /src/firmware/build/openpocket.o
+ .ram_text.dsp.dsp_block
+                0x0000000001c616f4      0x3b4 /src/firmware/build/openpocket.o
+ .ram_text.dsp.a_send
+                0x0000000001c61aa8      0x57c /src/firmware/build/openpocket.o
+ .ram_text.dsp.a_enc
+                0x0000000001c62024      0xa46 /src/firmware/build/openpocket.o
+ .ram_text.dsp.a_dec
+                0x0000000001c62a6a       0x4a /src/firmware/build/openpocket.o
+ .ram_text.dsp.dsp_job
+                0x0000000001c62ab4       0xf2 /src/firmware/build/openpocket.o
+ .ram_text.dsp.text
+                0x0000000001c62ba6        0x0 /src/firmware/build/px_dsp.o
+ .ram_text.dsp.pxp_ff_solve
+                0x0000000001c62ba6      0xa34 /src/firmware/build/px_dsp.o
+ .ram_text.dsp.pxp_down
+                0x0000000001c635da      0x1bc /src/firmware/build/px_dsp.o
+ .ram_text.dsp.bq_block2
+                0x0000000001c63796      0x13a /src/firmware/build/px_dsp.o
+ .ram_text.dsp.drive_buffer
+                0x0000000001c638d0     0x103e /src/firmware/build/px_dsp.o
+ .ram_text.dsp.lowest_pitch_run
+                0x0000000001c6490e       0x38 /src/firmware/build/px_dsp.o
+ .ram_text.dsp.ps_align
+                0x0000000001c64946      0x24a /src/firmware/build/px_dsp.o
+ .ram_text.dsp.ps_voice_run
+                0x0000000001c64b90      0x1e2 /src/firmware/build/px_dsp.o
+ .ram_text.dsp.pitch_run
+                0x0000000001c64d72      0x72a /src/firmware/build/px_dsp.o
+ .ram_text.dsp.gate_run
+                0x0000000001c6549c      0x1ae /src/firmware/build/px_dsp.o
+ .ram_text.dsp.comp_run
+                0x0000000001c6564a      0x1ca /src/firmware/build/px_dsp.o
+ .ram_text.dsp.bq_chain
+                0x0000000001c65814       0x8c /src/firmware/build/px_dsp.o
+ .ram_text.dsp.pxp_up
+                0x0000000001c658a0      0x1ba /src/firmware/build/px_dsp.o
+ .ram_text.dsp.pxp_ff_core
+                0x0000000001c65a5a      0x1a6 /src/firmware/build/px_dsp.o
+ .ram_text.dsp.px_engine_part
+                0x0000000001c65c00     0x614e /src/firmware/build/px_dsp.o
+                0x0000000001c65c00                px_engine_part
+ .ram_text.dsp.px_engine_process
+                0x0000000001c6bd4e        0xc /src/firmware/build/px_dsp.o
+                0x0000000001c6bd4e                px_engine_process
+ .ram_text.dsp.px_c2p_erb_chunk
+                0x0000000001c6bd5a       0xf6 /src/firmware/build/px_dsp.o
+                0x0000000001c6bd5a                px_c2p_erb_chunk
+ .ram_text.dsp.px_c2p_drive_chunk
+                0x0000000001c6be50     0x1854 /src/firmware/build/px_dsp.o
+                0x0000000001c6be50                px_c2p_drive_chunk
+                0x0000000001c6d6a4                . = ALIGN (0x4)
+                0x0000000001c6d6a4                _c1_start = .
+ *(.c1_text*)
+ .c1_text       0x0000000001c6d6a4      0x1e2 /src/firmware/build/openpocket.o
+                0x0000000001c6d6a4                fm1_cpu1_main
+                0x0000000001c6d888                . = ALIGN (0x4)
+ *fill*         0x0000000001c6d886        0x2 
+                0x0000000001c6d888                _c1_end = .
+                0x0000000001c6d888                _rt_end = .
+                0x0000000002032934                _rt_load = LOADADDR (.ram_text)
+
+.lp_target      0x0000000001c6d888        0x8 load address 0x00000000020411bc
+ .lp_target     0x0000000001c6d888        0x8 /src/firmware/build/iis.o
+                0x0000000001c6d888                alnk_lp_target
+
+.bss_hi         0x0000000001c6d890        0x0 load address 0x00000000020411c4
+                0x0000000001c6d890                . = ALIGN (0x8)
+                0x0000000001c6d890                _bss_hi_start = .
+ *(.bss.hi.*)
+                0x0000000001c6d890                . = ALIGN (0x4)
+                0x0000000001c6d890                _bss_hi_end = .
+
+.bss_lo         0x0000000001c00000     0x1a40
+                0x0000000001c00000                . = ALIGN (0x8)
+                0x0000000001c00000                _bss_lo_start = .
+ *(.bss.lo.*)
+ .bss.lo.c2p_S  0x0000000001c00000      0xe40 /src/firmware/build/px_dsp.o
+ .bss.lo.px_os_u
+                0x0000000001c00e40      0x400 /src/firmware/build/px_dsp.o
+ .bss.lo.px_os_t
+                0x0000000001c01240      0x400 /src/firmware/build/px_dsp.o
+ .bss.lo.px_os_m
+                0x0000000001c01640      0x200 /src/firmware/build/px_dsp.o
+ .bss.lo.px_run_y
+                0x0000000001c01840      0x100 /src/firmware/build/px_dsp.o
+ .bss.lo.px_ps_xs
+                0x0000000001c01940      0x100 /src/firmware/build/px_dsp.o
+                0x0000000001c01a40                . = ALIGN (0x4)
+                0x0000000001c01a40                _bss_lo_end = .
+
+.data           0x0000000001c08000      0x12c load address 0x00000000020411c4
+                0x0000000001c08000                . = ALIGN (0x4)
+                0x0000000001c08000                _data_start = .
+ *(.data*)
+ .data          0x0000000001c08000       0xe4 /src/firmware/build/openpocket.o
+ .data          0x0000000001c080e4       0x48 /src/firmware/build/px_dsp.o
+                0x0000000001c080e4                px_pog_tune
+ *(.sdata*)
+ *(.*_data)
+                0x0000000001c0812c                . = ALIGN (0x4)
+                0x0000000001c0812c                _data_end = .
+                0x00000000020411c4                _data_load = LOADADDR (.data)
+
+.bss            0x0000000001c08140    0x16fe4 load address 0x00000000020412f0
+                0x0000000001c08140                _bss_start = .
+ *(.bss*)
+ .bss.fm1_cpu1_stack
+                0x0000000001c08140      0xc00 /src/firmware/build/cpu1.o
+                0x0000000001c08140                fm1_cpu1_ustack
+                0x0000000001c08d40                fm1_cpu1_sstack_top
+ .bss           0x0000000001c08d40    0x15170 /src/firmware/build/openpocket.o
+ .bss           0x0000000001c1deb0     0x1200 /src/firmware/build/px_dsp.o
+ .bss           0x0000000001c1f0b0       0x70 /src/firmware/build/iis.o
+ *(.sbss*)
+ *(.*_bss)
+ *(COMMON)
+ COMMON         0x0000000001c1f120        0x4 /src/firmware/build/px_dsp.o
+                0x0000000001c1f120                px_clock
+                0x0000000001c1f124                . = ALIGN (0x4)
+                0x0000000001c1f124                _bss_end = .
+
+.noinit         0x0000000001c7c000      0x1c0
+ *(.noinit)
+ .noinit        0x0000000001c7c000      0x1c0 /src/firmware/build/openpocket.o
+                0x0000000001c7c000                fm1_crash
+                0x0000000001c7c040                fm1_crash_ctx
+                0x0000000001c7c18c                fm1_cpu1_bar
+                0x0000000001c7c198                op_diag
+ *(.noinit.ble)
+                0x0000000001c7c1c0                . = ALIGN (0x8)
+                0x0000000001c7c1c0                _ble_stack_lo = .
+ *(.noinit.ble_stack)
+                0x0000000001c7c1c0                _ble_stack_hi = .
+ *(.noinit*)
+
+.cram           0x0000000001f28000        0x0
+                0x0000000001f28000                _cram_lo = .
+ *(.cram*)
+                0x0000000001f28000                . = ALIGN (0x8)
+                0x0000000001f28000                _cram_hi = .
+
+.pool           0x0000000001c20000     0xeaa0
+                0x0000000001c20000                . = ALIGN (0x8)
+ *(.pool)
+ .pool          0x0000000001c20000     0x99e4 /src/firmware/build/openpocket.o
+                0x0000000001c299e8                . = ALIGN (0x8)
+ *fill*         0x0000000001c299e4        0x4 
+                0x0000000001c299e8                _pool_tail_start = .
+ *(.pool.tail.*)
+ .pool.tail.c2p_stm
+                0x0000000001c299e8     0x4000 /src/firmware/build/openpocket.o
+ .pool.tail.c2p_E
+                0x0000000001c2d9e8      0x8b8 /src/firmware/build/px_dsp.o
+ .pool.tail.c2p_D
+                0x0000000001c2e2a0      0x400 /src/firmware/build/px_dsp.o
+ .pool.tail.px_os_d
+                0x0000000001c2e6a0      0x400 /src/firmware/build/px_dsp.o
+                0x0000000001c2eaa0                . = ALIGN (0x4)
+                0x0000000001c2eaa0                _pool_tail_end = .
+                0x0000000001c74000                _guard0 = 0x1c74000
+                0x0000000001c74100                _ustack_lo = 0x1c74100
+                0x0000000001c7a000                _ustack_top = 0x1c7a000
+                0x0000000001c7a000                _guard1 = 0x1c7a000
+                0x0000000001c7a100                _sstack_lo = 0x1c7a100
+                0x0000000001c7c000                _sstack_top = 0x1c7c000
+                0x0000000000000001                ASSERT ((((op_guard_stack == 0x0) || (_ble_stack_lo == _ble_stack_hi)) || ((_ble_stack_lo >= _ustack_lo) && (_ble_stack_hi <= _sstack_top))), BLE task stacks lie outside the stack-guard window while the stack guard is enabled)
+                0x0000000000000001                ASSERT ((((_etext_fw - ORIGIN (RAMTEXT)) < 0x400000) && ((0x2000120 - (ORIGIN (RAMTEXT) + LENGTH (RAMTEXT))) < 0x400000)), the flash code has grown out of the RAM code's call range: move RAMTEXT up (firmware/app.ld))
+
+/DISCARD/
+ *(.comment)
+ *(.note*)
+LOAD /src/firmware/build/crt0.o
+LOAD /src/firmware/build/vec.o
+LOAD /src/firmware/build/isr.o
+LOAD /src/firmware/build/cpu1.o
+LOAD /src/firmware/build/openpocket.o
+LOAD /src/firmware/build/px_dsp.o
+LOAD /src/firmware/build/px_math.o
+LOAD /src/firmware/build/iis.o
+OUTPUT(/src/firmware/build/openpocket.elf elf32-pi32v2)
+
+.debug_str      0x0000000000000000      0x66f
+ .debug_str     0x0000000000000000      0x66f /src/firmware/build/iis.o
+                                        0x6d9 (size before relaxing)
+
+.debug_loc      0x0000000000000000      0x1f4
+ .debug_loc     0x0000000000000000      0x1f4 /src/firmware/build/iis.o
+
+.debug_abbrev   0x0000000000000000      0x21b
+ .debug_abbrev  0x0000000000000000      0x21b /src/firmware/build/iis.o
+
+.debug_info     0x0000000000000000      0xb15
+ .debug_info    0x0000000000000000      0xb15 /src/firmware/build/iis.o
+
+.debug_ranges   0x0000000000000000        0x0
+ .debug_ranges  0x0000000000000000        0x0 /src/firmware/build/iis.o
+
+.debug_macinfo  0x0000000000000000        0x1
+ .debug_macinfo
+                0x0000000000000000        0x1 /src/firmware/build/iis.o
+
+.debug_pubnames
+                0x0000000000000000      0x109
+ .debug_pubnames
+                0x0000000000000000      0x109 /src/firmware/build/iis.o
+
+.debug_pubtypes
+                0x0000000000000000      0x12c
+ .debug_pubtypes
+                0x0000000000000000      0x12c /src/firmware/build/iis.o
+
+.debug_frame    0x0000000000000000      0x124
+ .debug_frame   0x0000000000000000      0x124 /src/firmware/build/iis.o
+
+.debug_line     0x0000000000000000      0x918
+ .debug_line    0x0000000000000000      0x918 /src/firmware/build/iis.o

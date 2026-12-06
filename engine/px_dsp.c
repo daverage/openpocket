@@ -2885,3 +2885,57 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     }
 }
 void px_engine_process(px_engine *e, const float *in, float *out, int n) { px_engine_part(e, in, out, n, PX_PART_ALL); }
+
+#if OP_C2PROBE
+/* WP4 contention probe (firmware/px_c2probe.h, docs/research/WP4-PROBE.md): two workloads that run the production kernels on PRIVATE
+ * state and private scratch, so CPU0 can load the memory system and the shared code cache while CPU1 runs the real job, without
+ * touching one word the job owns. The ERB bank's tables (erb_band, erb_oband ...) are read only once erb_prepare has run; the
+ * probe runs it at boot, from px_c2p_init, with the same rate the engine's own call would use (it returns at once afterwards:
+ * erb_rate). A guard of known words stands each side of every private block; px_c2p_guard_ok checks them. */
+#define C2P_GUARD_W 0xC2C2C2C2u
+static struct { uint32_t g0[8]; px_erb_octave st; uint32_t g1[8]; } c2p_E PX_POOL_TAIL(c2p_E);
+static struct { uint32_t g0[8]; px_drive_state d; px_hb hb[4]; float in[PX_MAX_BLOCK]; float x[PX_MAX_BLOCK]; uint32_t g1[8]; } c2p_D PX_POOL_TAIL(c2p_D);
+static struct { uint32_t g0[8]; float u[PX_OVERSAMPLE * PX_MAX_BLOCK], t[PX_OVERSAMPLE * PX_MAX_BLOCK], m[2 * PX_MAX_BLOCK], d[4 * PX_MAX_BLOCK]; uint32_t g1[8]; } c2p_S PX_LO(c2p_S);
+static float c2p_in[PX_MAX_BLOCK];
+static uint32_t c2p_at;
+static void c2p_fill(uint32_t *g) { for (int i = 0; i < 8; i++) g[i] = C2P_GUARD_W; }
+static int c2p_chk(const uint32_t *g) { for (int i = 0; i < 8; i++) if (g[i] != C2P_GUARD_W) return 0; return 1; }
+void px_c2p_init(px_engine *e)
+{
+    erb_prepare(e);
+    memset(&c2p_E, 0, sizeof c2p_E); memset(&c2p_D, 0, sizeof c2p_D); memset(&c2p_S, 0, sizeof c2p_S);
+    c2p_fill(c2p_E.g0); c2p_fill(c2p_E.g1); c2p_fill(c2p_D.g0); c2p_fill(c2p_D.g1); c2p_fill(c2p_S.g0); c2p_fill(c2p_S.g1);
+    fuzz_setup(&c2p_D.d, e->sr, PX_OVERSAMPLE, 0.7f);
+    uint32_t r = 88172645u;                            /* a fixed noise, about -20 dBFS */
+    for (int i = 0; i < PX_MAX_BLOCK; i++) { r ^= r << 13; r ^= r >> 17; r ^= r << 5; c2p_in[i] = (float)(int32_t)r * (0.1f / 2147483648.0f); c2p_D.in[i] = c2p_in[i]; }
+}
+int px_c2p_guard_ok(void)
+{
+    return c2p_chk(c2p_E.g0) && c2p_chk(c2p_E.g1) && c2p_chk(c2p_D.g0) && c2p_chk(c2p_D.g1) && c2p_chk(c2p_S.g0) && c2p_chk(c2p_S.g1);
+}
+/* W0: Poly Fuzz's bank, as the engine runs it (erb_octaves on a state that is not erb_pitch: the same code and the same path as
+ * the OCTFUZZ block's, the steadied +1 aside). e is only an address here: a state other than e->erb_pitch never reads it. */
+void px_c2p_erb_chunk(const px_engine *e)
+{
+    float acc = 0.0f;
+    uint32_t at = c2p_at;
+    for (int k = 0; k < 4; ++k) {
+        const float x = c2p_in[(at + (uint32_t)k) & (PX_MAX_BLOCK - 1)];
+        acc += x + erb_octaves(e, &c2p_E.st, x, 0.5f, 0.5f, ERB_FULL);
+    }
+    c2p_at = (at + 4u) & (PX_MAX_BLOCK - 1);
+    c2p_D.x[0] = acc * 0.0f;                           /* (so acc is used; the same word each time, in c2p_D) */
+}
+/* W1: the Fuzz Face clipper over 8 samples, oversampled, as drive_buffer does it but on private filters and scratch (drive_buffer
+ * itself uses the file's px_os_* buffers, which the job's DRIVE block owns). */
+void px_c2p_drive_chunk(void)
+{
+    float *const s = c2p_D.x;
+    const uint32_t at = c2p_at;
+    for (int i = 0; i < 8; i++) s[i] = drive_pre(&c2p_D.d, c2p_D.in[(at + (uint32_t)i) & (PX_MAX_BLOCK - 1)]);
+    os_up(c2p_D.hb, s, c2p_S.u, 8, PX_OVERSAMPLE, c2p_S.m, c2p_S.d);
+    drive_block(&c2p_D.d, c2p_S.u, PX_OVERSAMPLE * 8, PX_OVERSAMPLE, c2p_S.t, c2p_S.d);
+    os_down(c2p_D.hb, c2p_S.u, s, 8, PX_OVERSAMPLE, c2p_S.m, c2p_S.d);
+    c2p_at = (at + 8u) & (PX_MAX_BLOCK - 1);
+}
+#endif

@@ -396,6 +396,15 @@ enum { PX_PART_ALL };                  /* px_engine_part: the whole chain (the N
 void px_engine_part(px_engine *e, const float *in, float *out, int n, int part);
 extern uint32_t (*px_clock)(void);      /* v38: set by the firmware: px_engine.pf counts each block's time */
 
+#ifndef OP_C2PROBE
+#define OP_C2PROBE 0                                  /* WP4 contention probe (firmware/px_c2probe.h): research flag, off in the release */
+#endif
+#if OP_C2PROBE
+void px_c2p_init(px_engine *e);                       /* private workload state; needs the engine's init done */
+int  px_c2p_guard_ok(void);                           /* 1 = the guard words around the private blocks are intact */
+void px_c2p_erb_chunk(const px_engine *e);            /* W0: 4 samples through a private ERB bank (e is only an address) */
+void px_c2p_drive_chunk(void);                        /* W1: 8 samples through a private Fuzz Face clipper, oversampled */
+#endif
 #ifdef __cplusplus
 }
 #endif

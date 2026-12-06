@@ -3,6 +3,14 @@
  * v98: split out of px_dsp.c, which includes it at this point (one translation unit, as before): it uses px_dsp.c's tools
  * above the include and is not a header to include anywhere else. */
 #pragma once
+#ifndef OP_C2PROBE
+#define OP_C2PROBE 0
+#endif
+#if OP_C2PROBE   /* WP4 probe: a second caller (px_c2p_drive_chunk) must not change how the production clipper is compiled: these stay inlined into drive_buffer, as with one caller */
+#define C2P_INL inline __attribute__((always_inline))
+#else
+#define C2P_INL
+#endif
 /* Reduced two-stage germanium fuzz voicing. The biased stages clip at
  * different levels. Coupling and bandwidth are set around this shared core. */
 static inline float fuzz_face_clip(float input)
@@ -143,13 +151,13 @@ static void hb2_down(px_hb *s, const float *in, float *out, int n, float *d)
 }
 #undef HB_SEC
 static float px_os_m[2 * PX_MAX_BLOCK] PX_LO(px_os_m);                /* (stage 1 <-> 2) */
-static void os_up(px_hb *st, const float *in, float *out, int n, int os, float *middle, float *exchange)   /* os 2 or 4: st[0] stage 1, st[1] stage 2 */
+static C2P_INL void os_up(px_hb *st, const float *in, float *out, int n, int os, float *middle, float *exchange)   /* os 2 or 4: st[0] stage 1, st[1] stage 2 */
 {
     if (os == 2) { hb1_up(&st[0], in, out, n, exchange); return; }
     hb1_up(&st[0], in, middle, n, exchange);
     hb2_up(&st[1], middle, out, 2 * n, exchange);
 }
-static void os_down(px_hb *st, const float *in, float *out, int n, int os, float *middle, float *exchange)   /* st[2] stage 2, st[3] stage 1 */
+static C2P_INL void os_down(px_hb *st, const float *in, float *out, int n, int os, float *middle, float *exchange)   /* st[2] stage 2, st[3] stage 1 */
 {
     if (os == 2) { hb1_down(&st[3], in, out, n, exchange); return; }
     hb2_down(&st[2], in, middle, 2 * n, exchange);
@@ -251,7 +259,7 @@ static __attribute__((noinline)) void triode_block(px_engine *e, float *samples,
         if (dcb) { dcs += (d - dcs) * dck; d -= dcs; }                                                 \
         t[i] = d;                                                                                      \
     } break
-static void drive_block(px_drive_state *state, float *u, int n, int os, float *t, float *h)   /* (static buffers: off the interrupt's stack) */
+static C2P_INL void drive_block(px_drive_state *state, float *u, int n, int os, float *t, float *h)   /* (static buffers: off the interrupt's stack) */
 {
     const px_drive_state cs = *state;                  /* (the clippers only read it) */
     const float gain = state->gain, dck = state->dck;
