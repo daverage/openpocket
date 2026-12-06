@@ -3,7 +3,7 @@
 Research flag `OP_E7` (default 0): a build without it is byte-identical to main (checked with the E3 build, see WP2-E3.md). Images: `node tools/op.mjs package-e7` (channel `e7`, test version 108) and `package-e3e7` (both records, version 109). Never the installer default. **Nothing is written**: no clock, voltage, interrupt-priority or reset-source register is changed, and there is no CLKTEST. Every word is a read of RAM, of a clock/control register, or of the P33's analog registers (the same eight clock registers and P33 registers the WP1 regdump already read on the pedal).
 
 ## What it exposes
-One record of 72 words, gathered once per round (when page 0 is requested) and then served one page (12 words, 3 figures each, page id `0x500|page`) per PING, after the blocks' shares and after E3's page when both flags are on. Map (see `firmware/px_e7.h`):
+One record of 72 words (**WP3 update: format 2, 120 words / 10 pages, words 72-119 the CPU1 wake record of `OP_C1W`, zero otherwise; see WP3-CPU1.md**), gathered once per round (when page 0 is requested) and then served one page (12 words, 3 figures each, page id `0x500|page`) per PING, after the blocks' shares and after E3's page when both flags are on. Map (see `firmware/px_e7.h`):
 
 | words | content |
 |---|---|

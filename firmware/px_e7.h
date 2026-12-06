@@ -24,14 +24,17 @@
  *   49 the system-side reset source (0x100C0)
  *   50 the crash frame's count (0 = none for the last crash); 51 pc; 52-67 r0-r15; 68 usp; 69 ssp
  *   70-71 spare
+ *   72-95 WP3 CPU1 wake record (OP_C1W, else 0): 72-83 CPU0's words (fm1_cpu1.h: magic, cfg = level | src<<4 | boot count<<8, pends, repends, latch after the first pend,
+ *         failure why/cpu/echoes/rejected, live latch 0x1EEF1A0, CPU1 EMU_MSG, DBG_MSG), 84-95 CPU1's (stage bits, handler entries, idles, idle returns, icfg after the gate and
+ *         after sti, bank word, taken, failure pc, rets, fault count, stack used); 96-119 the same two groups of the boot before
  */
 #pragma once
 #include <stdint.h>
 
-#define E7_MAGIC 0x45370001u                    /* "E7", format 1 */
-#define E7_NW 72u
+#define E7_MAGIC 0x45370002u                    /* "E7", format 2 (WP3: words 72-119) */
+#define E7_NW 120u
 #define E7_PAGEW 12u
-#define E7_NPAGES (E7_NW / E7_PAGEW)            /* 6 */
+#define E7_NPAGES (E7_NW / E7_PAGEW)            /* 10 */
 #define E7_PAGE_ID 0x500u                       /* the figure that opens a page: E7_PAGE_ID | page number */
 #define E7_NFIG (1u + 3u * E7_PAGEW)            /* the figures one PING adds: 37 */
 #define E7_W_COST 3u

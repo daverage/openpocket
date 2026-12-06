@@ -112,6 +112,11 @@ const commands = {
   "package-k6": () => inContainer(["sh", "-c", "OP_CHANNEL=k6 OP_TEST_VERSION=110 OP_DSP_EXTRA='-DOP_K6=1 -DOP_E7=1' sh firmware/build.sh"]),
   // package-k6-irqoff / -irqon (watchdog interrupt-mode stall tests) REJECTED: they froze the pedal; OP_K6_TEST 1/3 is now a compile error
   "package-k6-fault": () => inContainer(["sh", "-c", "OP_CHANNEL=k6fault OP_TEST_VERSION=113 OP_DSP_EXTRA='-DOP_K6=1 -DOP_E7=1 -DOP_K6_TEST=4' sh firmware/build.sh"]),
+  // WP3 CPU1 wake experiment (firmware/bsp/chip/fm1_cpu1.h OP_C1W, default off): staged images with E3 (timing) and E7 (the record). Research images only, never flash without approval
+  "package-c1w1": () => inContainer(["sh", "-c", "OP_CHANNEL=c1w1 OP_TEST_VERSION=114 OP_DSP_EXTRA='-DOP_E3=1 -DOP_E7=1 -DOP_C1W=1' sh firmware/build.sh"]),
+  "package-c1w2": () => inContainer(["sh", "-c", "OP_CHANNEL=c1w2 OP_TEST_VERSION=115 OP_DSP_EXTRA='-DOP_E3=1 -DOP_E7=1 -DOP_C1W=2' sh firmware/build.sh"]),
+  "package-c1w3": () => inContainer(["sh", "-c", "OP_CHANNEL=c1w3 OP_TEST_VERSION=116 OP_DSP_EXTRA='-DOP_E3=1 -DOP_E7=1 -DOP_C1W=3' sh firmware/build.sh"]),
+  "package-c1w3-old": () => inContainer(["sh", "-c", "OP_CHANNEL=c1w3old OP_TEST_VERSION=117 OP_DSP_EXTRA='-DOP_E3=1 -DOP_E7=1 -DOP_C1W=3 -DOP_C1W_SRC=1' sh firmware/build.sh"]),
   "package-test": () => inContainer(["sh", "-c", `OP_CHANNEL=midi-test sh firmware/build.sh && mkdir -p build && sha256sum ${TEST} > build/SHA256SUMS-midi-test && cat build/SHA256SUMS-midi-test`]),
   clean() {
     for (const p of ["build", "firmware/build", "firmware/build-ble", "firmware/openpocket.bin", "firmware/openpocket-ble.bin", "firmware/openpocket-midi-test.bin", "docs/firmware/midi-test", "firmware/openpocket-synth2.bin", "docs/firmware/synth2", "docs/firmware/manifest.json", "engine/px_render"]) {

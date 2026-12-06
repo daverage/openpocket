@@ -710,6 +710,16 @@ static void e7_collect(void)             /* every word is a read: of RAM, of the
     w[40] = (uint32_t)fm1_p33_read(8u) | ((uint32_t)fm1_p33_read(9u) << 8) | ((uint32_t)fm1_p33_read(0x94u) << 16);
     for (i = 0; i < 8u; i++) w[41 + i] = *(volatile uint32_t *)(uintptr_t)clk[i];
     w[49] = FM1_RST_SRC;
+#if OP_C1W && DSP_CPU1
+    {   /* WP3: the wake record (fm1_cpu1.h), plus what only a read now says: the latch, CPU1's EMU_MSG, DBG_MSG, its stack depth. Reads only */
+        FM1_CPU1_SYNC();
+        fm1_c1w0[C0_LIVE_LATCH] = FM1_C1W_SET; fm1_c1w0[C0_LIVE_EMU1] = FM1_C1_EMU_MSG; fm1_c1w0[C0_LIVE_DBG] = FM1_DBG_MSG;
+        for (i = 0; i < 12u; i++) {
+            w[72 + i] = fm1_c1w0[i]; w[84 + i] = fm1_c1w1[i]; w[96 + i] = fm1_c1w0_prev[i]; w[108 + i] = fm1_c1w1_prev[i];
+        }
+        w[84 + C1_TAKEN] = fm1_cpu1_mb.taken; w[84 + C1_STACK] = fm1_cpu1_stack_used();   /* (CPU1's line is only read) */
+    }
+#endif
     const uint32_t d = fm1_ticks() - t0;
     if (d > e7_cost_max) e7_cost_max = d;
     e7_rounds++;

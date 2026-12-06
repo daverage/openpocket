@@ -8,7 +8,7 @@ static uint32_t gathers;
 static void gather(uint32_t seed) { gathers++; for (uint32_t i = 0; i < E7_NW; i++) e7_w[i] = (i == 0u) ? E7_MAGIC : (seed * 2654435761u) ^ (i * 40503u) ^ (i << 28); }
 int main(void)
 {
-    CHECK(E7_NPAGES == 6u && E7_NFIG == 37u && E7_NW == E7_NPAGES * E7_PAGEW, "layout constants");
+    CHECK(E7_NPAGES == 10u && E7_NFIG == 37u && E7_NW == E7_NPAGES * E7_PAGEW, "layout constants");
     uint32_t got[E7_NW], ref[E7_NW];
     for (uint32_t round = 0; round < 3u; round++) {     /* 3 rounds of 6 PINGs; the editor asks each figure twice (low byte, high byte) */
         for (uint32_t pg = 0; pg < E7_NPAGES; pg++) {

@@ -1,0 +1,62 @@
+# WP3: reliable CPU1 operation, wake behaviour, acknowledgement, synchronisation, fault diagnosis
+
+Branch `wp3-cpu1-reliability` (from main 8a4b0ed = WP2 merged, local, not pushed). Research flag `OP_C1W` (default 0, with `OP_C1W_SRC`). A build without it is byte-identical to main (`openpocket.bin` sha256 27ac21d2..., `BlackBox_1005.fwsc` 7247ec2a...). **Nothing here has been flashed. Every flash below needs explicit approval.**
+
+Scope held to: CPU1 start/run, wake, interrupt acknowledgement, mailbox synchronisation and shared-memory checking, fault diagnosis. Not touched: DSP scheduling or concurrent effect processing (WP4), the fixed 150 us per-block cost (WP5), the watchdog (production reset mode), single-core fallback, clock, voltage, regulator, UltraRig reverse engineering, pitch or engine code.
+
+## 1. What is already known (no new analysis)
+- **Production CPU1 on this unit at 360 MHz works.** WP2 soaks (600 s, E3, E3+E7, K6 normal image, all with CPU1 on): 211,271 jobs in the E3+E7 run, 0 late blocks, CPU1 never retired. The old early crashes (3.7, 11.1, 6.5 s) were at 396 MHz on boot-loader supplies; at 372 `c1base` ran 60 min (1,240,337 jobs, 0 faults). Register K5.
+- **CPU1 polls the mailbox continuously** (WP2: PICK 0.12 us, CPU1 spin-polls). Idle CPU1 is 28-95 % of the period in a read loop of shared RAM. The register carries the hypothesis (H2a) that tight polling provokes the known shared-RAM misread of this chip family; the n = 1 `c1backoff` crash and the check-word design (misread = retire) are the evidence around it. Not proven either way.
+- **`c1event` (soft interrupt 0 through CPU1's bank, `0x1EEF3A0` / `0x1EEF3A4`) faulted at its first sleep** (`idles` 1, `jobs` 0, `faults` 1, `req = comp = 1`, `c1sync-c1event-2026-12-04T0015Z.log`); the fault record (pc, cause) was never read.
+- **UltraRig's wake (X3, static plus running-firmware corroboration):** soft interrupt 6 (vector 126), pended by `[0x1EEF1A0] |= 1 << 6` from CPU0 (one shared latch; the per-core ICFG banks decide which core takes it), enabled only in CPU1's bank, acknowledged by a write of `1 << 6` to `0x1EEF1A4`. UltraRig runs two cores at 360-396 MHz on this silicon, so this route reaches CPU1. Whether `0x1EEF3A0` bit 0 (what c1event used) reaches CPU1 is unproven. Handler saves `{psr, rets, reti}` and registers, context switch aside.
+
+## 2. What WP3 adds (`OP_C1W`, firmware/bsp/chip/fm1_cpu1.h)
+Staged, so a failure says which step failed. All levels: CPU1 arms one source in its own bank (priority 1), opens the global gate, `sti`; a stage bit is stored after each step; counters in a record that survives a reset (`.noinit`, with the previous boot's copy).
+
+| level | CPU1 | CPU0 | what it tests |
+|---|---|---|---|
+| `OP_C1W=1` | interrupts configured and on, still polls | never pends | the configuration and `sti` on CPU1 (is that what faulted?) |
+| `OP_C1W=2` | as 1; handler acknowledges | pends once per job, after publishing | the pend route and the acknowledge: does the write reach CPU1, does the handler enter and return, is the latch left clear, does a handler running inside a job upset it |
+| `OP_C1W=3` | `idle` when no job; woken by the interrupt | as 2, plus repeats the pend every 64 looks until CPU1 has taken the job | the event-driven wake: no polling of shared RAM while idle |
+
+`OP_C1W_SRC=0` (default): UltraRig's source (soft 6, `0x1EEF1A0` / `0x1EEF1A4` bit 6). `OP_C1W_SRC=1`: the earlier c1event's (soft 0 through CPU1's bank), kept as the discriminator if source 0 fails and for the fault record the old test never gave. The handler (RAM code, `.c1_text`, 40 bytes) saves `psr, rets, reti, r0-r2` (the old one saved only r0-r1), acknowledges, counts, `csync`, `rti`.
+
+Lost-wake design: a pend that arrives before CPU1 sleeps is taken as an interrupt before `idle` and `idle` then sleeps; CPU0's repeat every 64 looks (about a few us) ends it. A wake can be late, not lost. A wake that never arrives ends as the existing LATE failure (8 ms, restart, crash record, safe mode next boot): single-core fallback behaviour untouched.
+
+Record (E7 words 72-119, E7 format 2, 10 pages, `e7dump.mjs` decodes it): CPU0: config (level, source, boot count), pends, repends, latch read back after the first pend, failure reason/core/echoes/rejected, live latch, CPU1 EMU_MSG and DBG_MSG; CPU1: stage bits, handler entries, idles, idle returns, icfg after the gate and after `sti`, bank word read back, last job taken, failure pc/rets/fault count, stack depth. All reads/stores are plain; no register other than CPU1's own bank, its icfg and the soft-interrupt latch is written. Production does not change: flag off, and E3, E7, K6, C1W are all default 0.
+
+Cost (flag-on only): ISR 40 B RAM code; 4 x 48 B record; one word in the mailbox. CPU1 poll loop at level 1-2 gains no stores (the loop stage bit is set once). E7 collection reads about 24 more words.
+
+## 3. Hypotheses the ladder separates (HYPOTHESES, none tested)
+H-a Enabling CPU1 interrupts (`icfg` gate + `sti` + an enabled source) is itself unsafe: level 1 faults.
+H-b The old route (`0x1EEF3A0` bit 0) is wrong or unsafe; the shared latch route is right: level 2 / 3 pass with source 0 and fail with source 1.
+H-c The acknowledge is wrong (latch not cleared, handler re-enters): level 2 shows `latch still set` or handler entries far above pends.
+H-d `idle` on CPU1 is the fault (stack limits, supply): levels 1 and 2 pass, level 3 faults at the first `idle` (stage has IDLE, not IDLERET).
+H-e The wake works but misread behaviour is the same or worse: rejected/misread counters rise.
+Outcome records for each are in the output of `e7dump.mjs` (stage bits, entries, latch, crash record with pc/rets/dbg/emu).
+
+Images built from this tree (BlackBox, sha256 prefix; `docs/firmware/<channel>/`, git-ignored, rebuild with `node tools/op.mjs package-...`): control `e3e7` 1009 8510ee32015cc725; `c1w1` 1014 2c43f4b14e61416a; `c1w2` 1015 805d6d400ff5df0f; `c1w3` 1016 14ef5730411d6faf; `c1w3old` 1017 8cb14313a3ba1bc6. Handler disassembly checked (40 bytes, as listed above).
+
+## 4. Hardware test protocol (needs flash approval; stock 360 MHz as the boot loader leaves it; CPU1 as production)
+Common to every image. The pedal is battery powered: its power switch is the power cycle (unplugging USB is not enough). Rule set from earlier work: full power loss before and after each flash; 600 s soaks.
+1. **Backup check:** known-good is BlackBox_1006 (26f17405); restore command and verification as in WP2 (all 52 presets compared with the backup). Do not flash anything but the images below.
+2. **Control (`package-e3e7`, 1009, rebuilt in this tree):** the same E3+E7 compile with no wake code. 600 s soak (`node tools/research/e3/e7dump.mjs --soak 600 --presets 8,18,28,2 --dwell 150`), then `e3dump.mjs ... --read`. This is the baseline for jobs, PICK, RUN, GAP in this tree.
+3. For each image in order **c1w1 (1014), c1w2 (1015), c1w3 (1016)**; c1w3-old (1017) only after a failure of c1w3, or as the A/B on the mechanism the owner approves:
+   a. power off, flash, power off, power on;
+   b. **three cold starts**, each: power on, `e7dump.mjs --soak 60`, power off. The pass rule below applies to each;
+   c. **600 s soak** with preset walking (`--soak 600`) and `e3dump.mjs` read-out of per-service timing (PICK = wake latency, RUN, TURN, GAP, late blocks); optionally the same under USB reamp;
+   d. only if all pass, go to the next level.
+4. **Pass rule** (`e7dump --soak` prints `verdict PASS` and lists `wakeProblems`): CPU1 on and never left, rejected 0 and misread 0, late blocks 0, no change in the static clock/supply words, crash count unchanged, plus per level: L1 stage MAIN BANK GATE STI LOOP TAKEN and no handler entry; L2 also ISR, entries between 1 and pends, latch clear; L3 also IDLE and IDLERET, sleeps minus returns at most 1. Timing comparison against the control: no GAP max worse than 10 us (2,915 us with USB reamp: 2,925), RUN unchanged within 1 %, PICK reported (expect larger than 0.12 us at L3; limit for continuing: stays under 100 us, the E3 `over` limit).
+5. **Stop rules:** the pedal restarts, freezes, shows a crash screen, or any pass-rule line fails: stop the ladder at that image. Before any other flash read the record (`e7dump.mjs`: crash record, `wakePreviousBoot`, stage bits; the record survives a restart; the next CPU1 start moves it to the previous-boot slot, and a second start overwrites that, so read before the second boot; the crash record survives a re-flash, as WP2 found) and keep the log in `docs/research/wp3/`. A frozen pedal needs the power switch, which loses `.noinit`: read first when the pedal still answers. At most one repeat of the same image after a fail, and only to confirm; then record and stop.
+6. **Restore:** flash BlackBox_1006, power cycle, verify identity and a preset spot-check as in WP2.
+
+Expected readings: H-a/H-d show as a crash record from CPU1 with `vec 0x104` (FAULT) and pc/rets/dbg/emu, or a freeze with stage bits: IDLE without IDLERET. A route fault reads in the record's EMU/DBG words. A source that does not reach CPU1 shows as pends > 0 with entries 0 at level 2 (and the latch bit left set).
+
+## 5. Decisions the results feed
+- All of c1w1-3 pass: the event wake works; the next question (WP3 close-out) is whether it improves reliability over polling (compare rejected/misread and crash rates over long runs; WP2 saw none to improve on at 360 MHz) and its PICK cost against the 0.12 us polling pickup. No production change without a decision.
+- Level 1 or 2 fails: the failure record settles H-a/H-b/H-c; polling stays the production design.
+- Level 3 fails only at `idle`: H-d; the interrupt path (level 2) can still be used for nothing in production; stop.
+- Whatever the outcome, production CPU1 (polling, check word, retire/restart) is unchanged unless the owner approves a change.
+
+## 6. Not done here / limits
+Nothing flashed, so no hardware result exists yet. The cause of the old c1event fault remains unexplained. One unit only. E2 (hardware lock around the mailbox) and E1 (back-off) from the earlier register are not ported: no new evidence calls for them, and the synchronisation question is answered first by the counters (rejected, misread) in the control and level runs.
