@@ -4,7 +4,7 @@
 // --read: one snapshot, print the table and exit. Otherwise polls for --seconds (optionally walking presets, RAM only: selects, never saves),
 // logs one JSON line per snapshot to docs/research/wp2/e3-LABEL-<utc>.log and prints the table per preset dwell at the end of each dwell.
 // Read-only apart from selecting presets. Exit codes: 0 finished, 3 device lost, 2 usage.
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Editor, C } from "../../../docs/pxedit.js";
 import { parsePing } from "../../dsp.mjs";
 import { nodeMidiAccess } from "../../midi-node.mjs";
@@ -72,6 +72,31 @@ const log = (o) => { const l = JSON.stringify({ t: new Date().toISOString(), ...
 const list = presets.length ? await ed.list() : [];
 const slots = presets.map((w) => { const n = Number(w); const q = Number.isInteger(n) && n >= 1 ? list[n - 1] : list.find((x) => x.name.toLowerCase().includes(w.toLowerCase())); if (!q) { console.error("no preset", w); process.exit(2); } return q; });
 console.log(log({ ev: "start", label, seconds, presets: slots.map((s) => `${s.slot + 1}:${s.name}`), rec: r0 }));
+const stepsFile = opt("steps", "");
+if (stepsFile) {   // --steps FILE: [{label, select (1-based slot, optional), sets: [[block, what, k, v], ...] (RAM only, Editor.set), dwell (s)}, ...]; logs "step" and "snap" events (analyze with tools/research/wp4/steps_report.mjs)
+  const steps = JSON.parse(readFileSync(stepsFile, "utf8")); let n = 0, lost = 0;
+  console.log(log({ ev: "start", label, steps: steps.length, rec: r0 }));
+  for (const st of steps) {
+    try {
+      if (st.select) await ed.select(st.select - 1);
+      const got = []; for (const [b, w, k, v] of st.sets || []) got.push(await ed.set(b, w, k, v));
+      console.log(log({ ev: "step", label: st.label, select: st.select ?? null, sets: st.sets || [], got })); await sleep(settle);
+      const t1 = Date.now(); let m = 0, ai = 0;
+      while ((Date.now() - t1) / 1000 < st.dwell) {
+        // optional actions between snapshots (RAM only): sweep {block, what, k, from, to, steps} = triangle sweep of one value; storm {slots} = cycle through presets (1-based);
+        // toggle {block} = block off/on alternately; one action per loop turn
+        if (st.sweep) { const w = st.sweep, ph = (ai % (2 * w.steps)) / w.steps, tri = ph <= 1 ? ph : 2 - ph; await ed.set(w.block, w.what ?? 0, w.k, Math.round(w.from + (w.to - w.from) * tri)); }
+        else if (st.storm) await ed.select(st.storm.slots[ai % st.storm.slots.length] - 1);
+        else if (st.toggle) await ed.set(st.toggle.block, 1, 0, ai % 2);
+        ai++;
+        const { p, rec } = await snapshot(); if (rec) { m++; n++; log({ ev: "snap", step: st.label, load: p.load, peak: p.peak, late: p.xrun, secondCore: p.secondCore, view: view(rec), blocks: rec.blocks, jobs: rec.jobs }); }
+        await sleep(poll);
+      }
+      lost = 0;
+    } catch (e) { console.log(log({ ev: "error", step: st.label, msg: String(e.message || e) })); if (++lost >= 2) { console.log(log({ ev: "DEVICE LOST", step: st.label })); process.exit(3); } }
+  }
+  console.log(log({ ev: "end", snaps: n, file })); ed.close(); process.exit(0);
+}
 const t0 = Date.now(); let si = 0, nextSwitch = 0, fails = 0, cur = null, last = r0, lastP = p0, nsnap = 0;
 const finish = (why) => { if (!last) return; console.log(`\n== ${cur ? `slot ${cur.slot + 1} ${cur.name}` : "run"} (${why})\n` + table(last, `load ${lastP?.load} peak ${lastP?.peak} secondCore ${lastP?.secondCore}`)); log({ ev: "summary", preset: cur && `${cur.slot + 1}:${cur.name}`, view: view(last), blocks: last.blocks, late: last.late, jobs: last.jobs }); };
 while ((Date.now() - t0) / 1000 < seconds) {

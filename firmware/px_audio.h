@@ -338,8 +338,36 @@ static void a_testsig(void)
 #endif
 /* the engine's two hooks: a pass of the bank's bands handed to CPU1 over the mailbox as it is (check word, polling, retirement: unchanged),
  * and the wait for it (a failure retires CPU1 as today: this call's join returns < 0 and the master finishes the helper's range itself) */
+#ifndef OP_WP4_RECOVER
+#define OP_WP4_RECOVER 0
+#endif
+#if OP_WP4_RECOVER                                     /* research images only (never the candidate): CPU1 misbehaves once, in its REC_AT-th job, then runs the real job (if it is still allowed to):
+                                                        * 1 = it hangs 12 ms (past FM1_CPU1_TIMEOUT_US: the join retires it LATE, the master finishes the helper's range, the block is late),
+                                                        * 2 = it calls a null pointer (a fetch outside the PC limits: a CPU1 fault the way fm1_cpu1_fault_c handles it, retired FAULT) */
+#ifndef OP_WP4_REC_AT
+#define OP_WP4_REC_AT 6000u
+#endif
+static volatile fm1_cpu1_fn wp4_rec_fn;
+static volatile uint32_t wp4_rec_n;
+static void wp4_rec_job(uint32_t arg)
+{
+    if (++wp4_rec_n == OP_WP4_REC_AT) {
+#if OP_WP4_RECOVER == 1
+        const uint32_t t0 = FM1_T4_CNT;
+        while ((uint32_t)(FM1_T4_CNT - t0) < 12000u * FM1_TICKS_PER_US)
+            ;
+#else
+        ((void (*)(void))0)();
+#endif
+    }
+    wp4_rec_fn(arg);
+}
+#endif
 static int wp4_fork(void (*fn)(uint32_t), uint32_t arg)
 {
+#if OP_WP4_RECOVER
+    wp4_rec_fn = fn; fn = wp4_rec_job;
+#endif
     const int r = fm1_cpu1_run(fn, arg);
     if (!r && !fm1_cpu1_on) a_c1_off();                /* retired (a fault, a misread: fm1_cpu1_run's own check): one core from now on */
     return r;
