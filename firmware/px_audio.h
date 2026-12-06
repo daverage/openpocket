@@ -319,6 +319,59 @@ static void a_testsig(void)
     }
 }
 #endif
+#if OP_WP4_ERB                                         /* WP4 design B (research flag; docs/research/WP4-IMPLEMENTATION.md) */
+#if !DSP_CPU1 || !OP_E3
+#error "OP_WP4_ERB needs the second core (DSP_CPU1) and OP_E3 (its figures)"
+#endif
+#if !PX_WP4_ERB
+#error "OP_WP4_ERB needs the engine's PX_WP4_ERB (build with both: OP_DSP_EXTRA='-DOP_E3=1 -DOP_WP4_ERB=1 -DPX_WP4_ERB=1')"
+#endif
+/* the engine's two hooks: a pass of the bank's bands handed to CPU1 over the mailbox as it is (check word, polling, retirement: unchanged),
+ * and the wait for it (a failure retires CPU1 as today: this call's join returns < 0 and the master finishes the helper's range itself) */
+static int wp4_fork(void (*fn)(uint32_t), uint32_t arg)
+{
+    const int r = fm1_cpu1_run(fn, arg);
+    if (!r && !fm1_cpu1_on) a_c1_off();                /* retired (a fault, a misread: fm1_cpu1_run's own check): one core from now on */
+    return r;
+}
+static int wp4_join(void)
+{
+    const int r = fm1_cpu1_wait();
+    if (r < 0) a_c1_off();
+    return r;
+}
+/* the split's adaptation: every 16 blocks the helper's finish is compared with the master's (both passes summed, ticks from the master's post):
+ * a helper later than the master by one band's cost moves a band to the master, and the other way round. Bounds 2..34: both cores always work. */
+static uint32_t wp4_dsum, wp4_csum, wp4_nblk;
+static inline __attribute__((always_inline)) void wp4_after(uint32_t t0, uint32_t fell0)
+{
+    const uint32_t t1 = fm1_ticks();
+    const px_wp4_stat_t *const w = &px_wp4_stat;
+    uint32_t tm = 0, th = 0, wj[2];
+    for (uint32_t k = 0; k < 2u; k++) {
+        tm += w->a1[k] - w->a0[k];
+        th += (w->b1[k] ? w->b1[k] : w->j1[k]) - w->a0[k];
+        wj[k] = w->j1[k] - w->a1[k];
+    }
+    e3_add(&e3_c0[E3_C0_WMAKE], t1 - t0, E3_LIM_RUN);
+    e3_add(&e3_c0[E3_C0_WJ0], wj[0], E3_LIM_WAIT);
+    e3_add(&e3_c0[E3_C0_WJ1], wj[1], E3_LIM_WAIT);
+    e3_add(&e3_c0[E3_C0_WRED], w->end - w->j1[1], E3_LIM_WAIT);
+    e3_add(&e3_c0[E3_C0_WFELL], w->fell - fell0, 0u);
+    e3_add(&e3_c0[E3_C0_WM], px_wp4_m, 64u);
+    const uint32_t m = px_wp4_m;
+    wp4_dsum += th - tm;                                     /* (signed: a helper earlier than the master adds a negative) */
+    wp4_csum += tm / m + th / (PX_WP4_BANDS - m);           /* what one band moved changes it by: both sides' cost per band */
+    if (++wp4_nblk >= 16u) {
+        int32_t step = (int32_t)wp4_dsum / (int32_t)(wp4_csum ? wp4_csum : 1u);
+        if (step > 3) step = 3; else if (step < -3) step = -3;
+        int32_t nm = (int32_t)m + step;
+        if (nm < 2) nm = 2; else if (nm > (int32_t)PX_WP4_BANDS - 2) nm = (int32_t)PX_WP4_BANDS - 2;
+        px_wp4_m = (uint32_t)nm;
+        wp4_dsum = wp4_csum = wp4_nblk = 0;
+    }
+}
+#endif
 static void a_block(const uint8_t *data, int len)      /* a guitar block: its DSP started, or run */
 {
 #if OP_C2PROBE
@@ -360,6 +413,17 @@ static void a_block(const uint8_t *data, int len)      /* a guitar block: its DS
             c2p_sw_seen = a_swc;
             c2p_blk_begin(c2p_now, A_BUDGET, a_blocks, sw, a_swin, a_xrun);
             c2p_tp0 = fm1_ticks();
+        }
+#endif
+#if OP_WP4_ERB
+        if (!a_bypass && !a_hold && !a_ubyp && px_engine_wp4_wants(&g_eng)) {   /* a bank the two cores can share: CPU0 runs the chain here, CPU1 its half of the bank's bands */
+            const uint32_t w_t0 = fm1_ticks(), w_f0 = px_wp4_stat.fell;
+            px_wp4_on = 1;
+            dsp_block();
+            px_wp4_on = 0;
+            if (px_wp4_stat.end) wp4_after(w_t0, w_f0);
+            px_wp4_stat.end = 0;                       /* (a block the bank did not take, the engine's own idle path: no figures) */
+            return;                                    /* (a_job stays 0: the output is made; a_send collects nothing) */
         }
 #endif
         if (fm1_cpu1_run(dsp_job, 0)) {
@@ -525,6 +589,9 @@ static void audio_start(void)
     px_engine_init(&g_eng, 44100.0f);
     px_engine_globals(&g_eng, &a_gl);                  /* v75: the global settings, loaded with the store before this */
     px_clock = b_ticks;                                /* v38: each block's time (the tuner page shows it) */
+#if OP_WP4_ERB
+    px_wp4_fork = wp4_fork; px_wp4_join = wp4_join;    /* WP4 design B: the bank's passes over the mailbox (the engine runs as the master only in a_block's wants path) */
+#endif
 #if OP_C2PROBE
     px_c2p_init(&g_eng);                               /* WP4: the probe's private workload state, and each workload alone (interrupts not yet on) */
     c2p_boot_cal();

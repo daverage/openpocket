@@ -441,3 +441,9 @@ static PX_HOT float erb_octaves2(const px_engine *e, px_erb_octave *state, float
 static inline float erb_octaves(const px_engine *e, px_erb_octave *state, float input, float up, float down, float range)
 { return erb_octaves2(e, state, input, up, down, 0.0f, range); }
 
+#ifndef PX_WP4_ERB
+#define PX_WP4_ERB 0                                   /* WP4 design B (docs/research/WP4-IMPLEMENTATION.md): the bank's bands on two cores; research flag */
+#endif
+#if PX_WP4_ERB
+#include "px_erb_par.h"
+#endif

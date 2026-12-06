@@ -175,6 +175,11 @@ run_summary 1 node tests/test_c2probe_reader.mjs build/c2words.txt
 echo "== WP4 contention probe: the workloads own their state; the engine is bit for bit the same beside them (two threads)"
 $CC -O2 -fno-builtin -ffp-contract=off -DOP_C2PROBE=1 -Iengine -pthread tests/engine/c2probe_test.c firmware/px_math.c -lm -o build/c2probe_engine
 run_summary 1 build/c2probe_engine
+echo "== WP4 design B (flag PX_WP4_ERB): POLY OCTAVES' bank on two cores is bit for bit the single-core bank (every split, two threads, helper death)"
+$CC -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/wp4_erb_test.c firmware/px_math.c -lm -o build/wp4_erb_test
+run_summary 1 build/wp4_erb_test
+$CC -O1 -fsanitize=thread -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/wp4_erb_test.c firmware/px_math.c -lm -o build/wp4_erb_tsan 2>/dev/null \
+  && run_summary 1 build/wp4_erb_tsan
 echo "== K6 watchdog capture read-out (firmware/px_k6.h)"
 $CC -O1 -Wall -Wno-unused-function -Ifirmware tests/test_k6.c -o build/test_k6
 run_summary 1 build/test_k6

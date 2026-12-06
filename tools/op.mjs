@@ -109,6 +109,9 @@ const commands = {
   // WP4: the contention probe (firmware/px_c2probe.h, docs/research/WP4-PROBE.md): E3 plus the probe; research image, never the installer default
   "package-c2probe": () => inContainer(["sh", "-c",
     "OP_CHANNEL=c2probe OP_TEST_VERSION=117 OP_DSP_EXTRA='-DOP_E3=1 -DOP_C2PROBE=1 -DC2P_ETM1=0' sh firmware/build.sh"]),
+  // WP4 design B (docs/research/WP4-IMPLEMENTATION.md): E3 plus POLY OCTAVES' bank on both cores, flag OP_WP4_ERB (default off). The matched baseline is package-e3 at the same clock and voltage
+  "package-wp4": () => inContainer(["sh", "-c",
+    "OP_CHANNEL=wp4 OP_TEST_VERSION=118 OP_DSP_EXTRA='-DOP_E3=1 -DOP_WP4_ERB=1 -DPX_WP4_ERB=1' sh firmware/build.sh"]),
   "package-e3e7": () => inContainer(["sh", "-c",
     "OP_CHANNEL=e3e7 OP_TEST_VERSION=109 OP_DSP_EXTRA='-DOP_E3=1 -DOP_E7=1' sh firmware/build.sh"]),
   // WP2 K6: watchdog capture v2 (fm1_sys.h op_wd, px_k6.h), with E7 for the crash record. "k6" feeds normally; the others stall CPU0 once, 20 s after boot (never flash without approval, unplug between images)

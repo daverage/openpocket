@@ -2319,6 +2319,16 @@ static __attribute__((noinline)) void pitch_run(px_engine *e, int type, float *x
             e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
             return;
         }
+#if PX_WP4_ERB
+        if (type == PX_PIT_POLYOCT_HQ && px_wp4_on) {      /* WP4 design B: the bank's bands on two cores (bit-identical to the loop below) */
+            float eo[PX_MAX_BLOCK];
+            if (erb_octaves_par(e, &e->erb_pitch, xb, eo, n0, e->ps_lvl[1], e->ps_lvl[0], e->erb_pitch_range)) {
+                for (int k = 0; k < n0; ++k) xb[k] = (xb[k] * e->ps_dry + eo[k]) * strim;
+                e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
+                return;
+            }
+        }
+#endif
         for (int k = 0; k < n0; ++k) {
             const float x = xb[k];
             xb[k] = (x * e->ps_dry + erb_octaves(e, &e->erb_pitch, x, e->ps_lvl[1], e->ps_lvl[0], e->erb_pitch_range)) * strim;
@@ -2885,6 +2895,15 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     }
 }
 void px_engine_process(px_engine *e, const float *in, float *out, int n) { px_engine_part(e, in, out, n, PX_PART_ALL); }
+#if PX_WP4_ERB
+/* WP4 design B: does this block's chain have a bank the two cores can share (POLY OCTAVE 2 / POLYOCT HQ, playing, no ineligible voice)? The firmware then runs the engine on CPU0 */
+int px_engine_wp4_wants(const px_engine *e)
+{
+    const px_preset_t *p = &e->run;
+    if (!p->on[PX_B_PITCH] || px_type_canonical(PX_B_PITCH, p->type[PX_B_PITCH] % PX_PIT_COUNT) != PX_PIT_POLYOCT_HQ) return 0;
+    return erb_l_eligible(e, &e->erb_pitch, e->ps_lvl[1], e->ps_lvl[0]);
+}
+#endif
 
 #if OP_C2PROBE
 /* WP4 contention probe (firmware/px_c2probe.h, docs/research/WP4-PROBE.md): two workloads that run the production kernels on PRIVATE

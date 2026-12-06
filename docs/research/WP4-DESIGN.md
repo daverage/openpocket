@@ -21,6 +21,10 @@ Line numbers refer to this tree.
   voice loops; it runs one ERB filter bank (`erb_octaves` -> `erb_bank_t`, `engine/px_erb.h:223-360,414-440`) whose
   octave voices are reductions over the same bands. The parallel axis is **bands**, not voices. Independent voice loops
   exist only in the delay-line shifters (`ps_voice_run` over `e->ps_nv`, `px_dsp.c:2368-2370`).
+- **ERRATUM (WP4 implementation): section 1.3a's "POLYOCT HQ has no cross-band terms" is wrong for the preset.** Poly Octaves (18) is POLY OCTAVE 2
+  (since v105): the SPLIT bank with `pog_weights` neighbour terms and the RANGE gate active at the factory RANGE 100. The non-SPLIT POLYOCT bank is
+  no longer a user type; only OCTFUZZ (Poly Fuzz) has it. The implemented split therefore runs two band passes with a serial gate sequence between
+  them (docs/research/WP4-IMPLEMENTATION.md section 1).
 - **`g_eng` is ~250 KB in POOL** (`firmware/px_audio.h:80`); a scratch copy of the engine for a probe does not fit.
 - **The part argument is dead:** `PX_PART_ALL` only (`px_dsp.h:395`, `(void)part` at `px_dsp.c:2557`).
 

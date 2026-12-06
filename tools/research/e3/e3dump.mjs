@@ -18,23 +18,30 @@ const ed = new Editor(nodeMidiAccess(midi));
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 const info = await ed.connect();
 if (!info) { console.error("no pedal"); process.exit(2); }
-const NBLK = info.nblk, NPAGES = 7, PAGEW = 12, HDR = 8, W = 10, TICKS_US = 24, WIN = 1024;
-const NAMES = ["C1_RUN", "C1_PICK", "C1_TURN", "C0_WAIT", "C0_ENC", "C0_DEC", "C0_GAP"];
+const NBLK = info.nblk, PAGEW = 12, HDR = 8, W = 10, TICKS_US = 24, WIN = 1024;
+const NAMES0 = ["C1_RUN", "C1_PICK", "C1_TURN", "C0_WAIT", "C0_ENC", "C0_DEC", "C0_GAP"];
+// a -DOP_WP4_ERB image (docs/research/WP4-IMPLEMENTATION.md) has six more CPU0 metrics: the master's makespan, the two join waits, the reduction, the passes it finished itself, the split
+const NAMES_WP4 = [...NAMES0, "W_MAKE", "W_JOIN0", "W_JOIN1", "W_RED", "W_FELL", "W_M"];
+let NAMES = NAMES0, NPAGES = 7;
 const FIELDS = ["n", "max", "over", "wn", "wmax", "wsum", "lmax", "lsum", "lsum_max", "nwin"];
 const us = (t) => Math.round((t / TICKS_US) * 100) / 100;
 // one PING gives one page (12 words, 3 figures each); ping until all seven are in. A snapshot is then spread over >= 7 PINGs
 // (words from different instants: each word whole, the set not atomic; a window can roll between pages).
 async function snapshot() {
-  const w = new Array(NPAGES * PAGEW).fill(0), seen = new Set(); let p;
-  for (let t = 0; t < 60 && seen.size < NPAGES; t++) {
+  const w = new Array(14 * PAGEW).fill(0), seen = new Set(); let p, known = NAMES !== NAMES0 || seen.has(0);
+  for (let t = 0; t < 150 && !(known && seen.size >= NPAGES); t++) {
     p = parsePing(await ed.request(C.PING)); const R = p.extra?.slice(NBLK - 9);   // (parsePing names 9 block shares; the extras start after the device's nblk)
     if (!R || R.length < 1 + 3 * PAGEW || (R[0] >> 8) !== 4) continue;
     if (process.env.E3DBG) console.error("ping", t, R.length, R.slice(0, 8).join(" "));
-    const pg = R[0] & 255; if (pg >= NPAGES) continue;
+    const pg = R[0] & 255; if (pg >= 14) continue;
     for (let i = 0; i < PAGEW; i++) w[pg * PAGEW + i] = (R[1 + 3 * i] + R[2 + 3 * i] * 16384 + R[3 + 3 * i] * 268435456) >>> 0;
     seen.add(pg);
+    if (pg === 0 && w[0] === 0x45330001) {
+      known = true;   // the metric count (header word 3) says how many pages there are
+      NAMES = w[3] === NAMES_WP4.length ? NAMES_WP4 : NAMES0; NPAGES = Math.ceil((HDR + w[3] * W) / PAGEW);
+    }
   }
-  if (seen.size < NPAGES) return { p, rec: null };
+  if (!known || seen.size < NPAGES) return { p, rec: null };
   const rec = { magic: w[0], win: w[1], period: w[2], nmetric: w[3], blocks: w[4], late: w[5], jobs: w[6], m: {},
     cal: { timerReadTicks: (w[7] >>> 16) / 16, addTicks: (w[7] & 0xFFFF) / 16 } };   // the boot self-measurement of the instrumentation's own cost
   NAMES.forEach((nm, k) => { const o = {}; FIELDS.forEach((f, j) => { o[f] = w[HDR + k * W + j]; }); rec.m[nm] = o; });

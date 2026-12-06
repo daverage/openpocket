@@ -26,7 +26,21 @@
 #define E3_CLAMP 0x3FFFFFu
 #define E3_W 10u                                /* words per metric (struct e3_t) */
 enum { E3_C1_RUN, E3_C1_PICK, E3_C1_TURN, E3_NC1 };
+#ifndef OP_WP4_ERB
+#define OP_WP4_ERB 0
+#endif
+#if OP_WP4_ERB          /* WP4 design B (docs/research/WP4-IMPLEMENTATION.md): the master's own figures, one record per block the engine ran as the master */
+enum { E3_C0_WAIT, E3_C0_ENC, E3_C0_DEC, E3_C0_GAP,
+       E3_C0_WMAKE,     /* dsp_block's makespan on CPU0 (start of the block's DSP to its end: both passes, the serial parts, the reduction) */
+       E3_C0_WJ0,       /* the master's wait at the join of pass B1 (0 = the helper was done first); WJ0, WJ1, WRED, WM: the block's second engine call */
+       E3_C0_WJ1,       /* ... of pass B2 */
+       E3_C0_WRED,      /* the serial tail after B2's join: the helper's terms added in band order, the closing expression, the voicing filters */
+       E3_C0_WFELL,     /* passes the master had to finish itself (a post not taken, or the helper failed): 0..4 a block (two engine calls of two passes) */
+       E3_C0_WM,        /* the split: the first band of the helper's range (of 36) */
+       E3_NC0 };
+#else
 enum { E3_C0_WAIT, E3_C0_ENC, E3_C0_DEC, E3_C0_GAP, E3_NC0 };
+#endif
 #define E3_NMETRIC (E3_NC1 + E3_NC0)
 
 #define E3_PERIOD (128u * 1000000u / 44100u * 24u)   /* one audio block in ticks: px_audio.h A_BUDGET (69,648) */
