@@ -1,0 +1,58 @@
+{
+ "info": {
+  "proto": 17,
+  "version": "v106 C1BASE",
+  "identity": "BlackBox_1006",
+  "nblk": 10,
+  "npar": 5,
+  "nslot": 52,
+  "nameMax": 13,
+  "port": "OpenPocket"
+ },
+ "slot": 26,
+ "global": {
+  "tuner": 440,
+  "hpf": 80,
+  "eq": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "lim": 0,
+  "tunerLights": 1,
+  "lightsOff": false
+ },
+ "usbAudio": {
+  "on": true,
+  "rc": 0,
+  "recording": false,
+  "flowing": false,
+  "playing": false,
+  "sounding": false,
+  "reamp": false,
+  "counts": {
+   "recStarts": 0,
+   "recPackets": 0,
+   "recFrames": 0,
+   "recEmpty": 0,
+   "recFull": 0,
+   "recNoPacket": 0,
+   "recStalls": 0,
+   "recLonger": 0,
+   "recShorter": 0,
+   "recFillLow": 0,
+   "recFillHigh": 0,
+   "playStarts": 0,
+   "playPackets": 0,
+   "playFrames": 0,
+   "playEmpty": 0,
+   "playFull": 0,
+   "blockTicks": 10,
+   "recSkipped": 0,
+   "playSkipped": 0,
+   "blockSwaps": 2
+  }
+ }
+}
