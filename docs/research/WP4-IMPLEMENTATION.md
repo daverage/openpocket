@@ -142,4 +142,11 @@ rule). Per state, the same TESTSIG/guitar-equivalent input:
 Acceptance for the experiment: parity exact (or any difference explained), no faults/rejected/late blocks, and a measured reduction in average and
 worst utilisation over the baseline. If it fails: diagnose the specific implementation failure (join cost, contention, memory traffic, a
 fault) before deciding anything; do not repeat the W2/W4 synthetic experiments unless the real implementation shows a related failure.
-Restore the production image 1006 afterwards (`docs/research/WP4-PROBE.md` has the restore and verification commands).
+Restore the production image 1006 afterwards and verify it:
+
+```
+B=~/Documents/GitHub/Ultrarig/research-private/evidence/wp1-hw-ab/backup
+node tools/op.mjs flash --confirm-flash --package $B/BlackBox_1006.fwsc --manifest $B/manifest.json
+node ../openpocket-iolat/tools/research/iolat/backup.mjs     # presets against presets-before.json
+node tools/research/c2probe/c2ping.mjs                      # second core ON
+```
