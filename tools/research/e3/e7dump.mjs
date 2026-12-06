@@ -36,7 +36,7 @@ function c1w(w, o) {   // 12 words CPU0's then 12 words CPU1's, at word o (72 no
   if (w[o] !== 0x43570001) return w[o] ? `bad magic ${hex(w[o])}` : "none (not an OP_C1W image, or no start recorded)";
   const st = w[o + 12];
   return { level: w[o + 1] & 15, src: (w[o + 1] >> 4) & 15, boot: w[o + 1] >>> 8, pends: w[o + 2], repends: w[o + 3], latchAfterFirstPend: hex(w[o + 4], 2), failWhy: w[o + 5], failCpu: w[o + 6], failEchoes: w[o + 7], failRejected: w[o + 8],
-    latchLive: hex(w[o + 9], 2), cpu1EmuMsgLive: hex(w[o + 10]), dbgMsgLive: hex(w[o + 11]),
+    latchLive: hex(w[o + 9], 2), failEmu: hex(w[o + 10]), failDbg: hex(w[o + 11]),
     stage: hex(st, 4) + " " + STAGE.filter((_, i) => st & (1 << i)).join("+"), handlerEntries: w[o + 13], idles: w[o + 14], idleReturns: w[o + 15], icfgAfterGate: hex(w[o + 16]), bankWord: hex(w[o + 17]), icfgAfterSti: hex(w[o + 18]), taken: w[o + 19],
     failPc: hex(w[o + 20]), failRets: hex(w[o + 21]), failFaultCount: w[o + 22], cpu1StackUsed: w[o + 23] };
 }

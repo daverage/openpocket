@@ -713,7 +713,7 @@ static void e7_collect(void)             /* every word is a read: of RAM, of the
 #if OP_C1W && DSP_CPU1
     {   /* WP3: the wake record (fm1_cpu1.h), plus what only a read now says: the latch, CPU1's EMU_MSG, DBG_MSG, its stack depth. Reads only */
         FM1_CPU1_SYNC();
-        fm1_c1w0[C0_LIVE_LATCH] = FM1_C1W_SET; fm1_c1w0[C0_LIVE_EMU1] = FM1_C1_EMU_MSG; fm1_c1w0[C0_LIVE_DBG] = FM1_DBG_MSG;
+        fm1_c1w0[C0_LIVE_LATCH] = FM1_C1W_SET;
         for (i = 0; i < 12u; i++) {
             w[72 + i] = fm1_c1w0[i]; w[84 + i] = fm1_c1w1[i]; w[96 + i] = fm1_c1w0_prev[i]; w[108 + i] = fm1_c1w1_prev[i];
         }

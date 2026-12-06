@@ -129,7 +129,7 @@ static struct {
 #define FM1_C1W_ASM_BIT "1"
 #endif
 /* CPU0's words (c1w0), then CPU1's (c1w1) on a cache line of their own; the previous boot's copies. 12 words each; indices: */
-enum { C0_MAGIC = 0, C0_CFG, C0_PENDS, C0_REPENDS, C0_LATCH1, C0_FAIL_WHY, C0_FAIL_CPU, C0_FAIL_ECHOES, C0_FAIL_REJ, C0_LIVE_LATCH, C0_LIVE_EMU1, C0_LIVE_DBG };
+enum { C0_MAGIC = 0, C0_CFG, C0_PENDS, C0_REPENDS, C0_LATCH1, C0_FAIL_WHY, C0_FAIL_CPU, C0_FAIL_ECHOES, C0_FAIL_REJ, C0_LIVE_LATCH, C0_FAIL_EMU, C0_FAIL_DBG };
 enum { C1_STAGE = 0, C1_ISR, C1_IDLES, C1_IDLE_RET, C1_ICFG_A, C1_BANK, C1_ICFG_B, C1_TAKEN, C1_FPC, C1_FRETS, C1_FCOUNT, C1_STACK };
 enum { C1S_MAIN = 1u << 0, C1S_BANK = 1u << 1, C1S_GATE = 1u << 2, C1S_STI = 1u << 3, C1S_LOOP = 1u << 4, C1S_IDLE = 1u << 5, C1S_ISR = 1u << 6,
        C1S_TAKEN = 1u << 7, C1S_IDLERET = 1u << 8, C1S_JOBS100 = 1u << 9 };
@@ -314,6 +314,9 @@ static void fm1_cpu1_retire(uint32_t why)
     if (!FM1_CPU1_FALLBACK)
         fm1_cpu1_failure(why, why == FM1_CPU1_FAULT ? fm1_cpu1_fault.pc : fm1_cpu1_mb.misread,
                          why == FM1_CPU1_FAULT ? fm1_cpu1_fault.dbg : 0u);
+#if OP_C1W
+    C0W(C0_FAIL_WHY) = why;
+#endif
     fm1_cpu1_stop();
     fm1_cpu1_bar_set();
     fm1_cpu1_on = 0;
@@ -515,6 +518,12 @@ static int fm1_cpu1_fault_c(const uint32_t *f)
     fm1_cpu1_fault.pc = f[16];
     fm1_cpu1_fault.rets = f[25];
     fm1_cpu1_fault.count++;                     /* (before DBG_MSG clears: see the echo above) */
+#if OP_C1W
+    if (!C1W1(C1_FCOUNT)) {                     /* WP3: the first fault's record, in the exported record (plain stores; from either core) */
+        C0W(C0_FAIL_CPU) = cpu; C0W(C0_FAIL_ECHOES) = fm1_cpu1_fault.echoes; C0W(C0_FAIL_DBG) = dbg; C0W(C0_FAIL_EMU) = fm1_cpu1_fault.emu;
+        C1W1(C1_FPC) = f[16]; C1W1(C1_FRETS) = f[25]; C1W1(C1_FCOUNT) = fm1_cpu1_fault.count;
+    }
+#endif
     was = FM1_DBG_WR_EN & 1u;                   /* (writing 0xE7 toggles the unlock) */
     if (!was)
         FM1_DBG_WR_EN = 0xE7u;

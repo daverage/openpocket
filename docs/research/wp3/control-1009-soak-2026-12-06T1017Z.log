@@ -1,0 +1,22 @@
+{"ev":"poll","n":1,"s":2,"slot":8,"load":43,"peak":47,"late":0,"collectMaxUs":50.58,"rounds":1,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":16,"s":33,"slot":8,"load":43,"peak":47,"late":0,"collectMaxUs":1382.38,"rounds":16,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":31,"s":63,"slot":8,"load":43,"peak":47,"late":0,"collectMaxUs":1382.92,"rounds":31,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":46,"s":94,"slot":8,"load":43,"peak":47,"late":0,"collectMaxUs":1382.92,"rounds":49,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":61,"s":125,"slot":8,"load":43,"peak":47,"late":0,"collectMaxUs":1382.92,"rounds":64,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":76,"s":158,"slot":18,"load":71,"peak":74,"late":0,"collectMaxUs":2215.54,"rounds":80,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":91,"s":189,"slot":18,"load":71,"peak":74,"late":0,"collectMaxUs":2215.54,"rounds":95,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":106,"s":220,"slot":18,"load":71,"peak":74,"late":0,"collectMaxUs":2215.54,"rounds":112,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":121,"s":251,"slot":18,"load":71,"peak":74,"late":0,"collectMaxUs":2215.54,"rounds":127,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":136,"s":282,"slot":18,"load":71,"peak":74,"late":0,"collectMaxUs":2215.54,"rounds":143,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":151,"s":315,"slot":28,"load":59,"peak":62,"late":0,"collectMaxUs":2215.54,"rounds":158,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":166,"s":346,"slot":28,"load":59,"peak":62,"late":0,"collectMaxUs":2215.54,"rounds":175,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":181,"s":377,"slot":28,"load":59,"peak":62,"late":0,"collectMaxUs":2215.54,"rounds":190,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":196,"s":407,"slot":28,"load":59,"peak":62,"late":0,"collectMaxUs":2215.54,"rounds":206,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":211,"s":438,"slot":28,"load":59,"peak":62,"late":0,"collectMaxUs":2215.54,"rounds":222,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":226,"s":471,"slot":2,"load":5,"peak":7,"late":0,"collectMaxUs":2215.54,"rounds":237,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":241,"s":502,"slot":2,"load":5,"peak":7,"late":0,"collectMaxUs":2215.54,"rounds":254,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":256,"s":532,"slot":2,"load":5,"peak":7,"late":0,"collectMaxUs":2215.54,"rounds":269,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":271,"s":563,"slot":2,"load":5,"peak":7,"late":0,"collectMaxUs":2215.54,"rounds":285,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":286,"s":593,"slot":2,"load":5,"peak":7,"late":0,"collectMaxUs":2215.54,"rounds":300,"cpu1on":true,"crashCount":0}
+{"ev":"end","records":289,"changesInStaticWords":0,"changes":[],"collectCostMaxUs":2215.54,"collectCostMaxTicks":53173,"maxLoad":72,"maxPeak":74,"lateBlocks":0,"cpu1LeftSamples":0,"wake":null,"wakeProblems":[],"jobs":211542,"verdict":"PASS"}
+done exit=0

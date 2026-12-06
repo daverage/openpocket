@@ -1,0 +1,46 @@
+{"t":"2026-12-06T10:40:34.499Z","ev":"start","label":"c1w1-1014","seconds":60,"presets":["8:POLY FUZZ","18:POLY OCTAVES","28:Ziggy","2:STUDIO CLEAN"],"rec":{"magic":1160970241,"win":1024,"period":69648,"nmetric":7,"blocks":214175,"late":0,"jobs":214175,"m":{"C1_RUN":{"n":214175,"max":51752,"over":0,"wn":159,"wmax":3638,"wsum":579394,"lmax":3638,"lsum":3708052,"lsum_max":51087354,"nwin":209},"C1_PICK":{"n":214176,"max":4,"over":0,"wn":160,"wmax":4,"wsum":558,"lmax":4,"lsum":3536,"lsum_max":3604,"nwin":209},"C1_TURN":{"n":214178,"max":51755,"over":0,"wn":162,"wmax":3642,"wsum":587217,"lmax":3642,"lsum":3711588,"lsum_max":51090899,"nwin":209},"C0_WAIT":{"n":214179,"max":51730,"over":214179,"wn":163,"wmax":3616,"wsum":586442,"lmax":3669,"lsum":3684223,"lsum_max":51063468,"nwin":209},"C0_ENC":{"n":214180,"max":2008,"over":0,"wn":164,"wmax":1799,"wsum":269253,"lmax":1705,"lsum":1680492,"lsum_max":1681036,"nwin":209},"C0_DEC":{"n":214180,"max":51934,"over":156018,"wn":156,"wmax":3773,"wsum":580296,"lmax":3792,"lsum":3809977,"lsum_max":51213189,"nwin":209},"C0_GAP":{"n":214171,"max":69812,"over":0,"wn":155,"wmax":69686,"wsum":10862591,"lmax":69687,"lsum":71303169,"lsum_max":71303178,"nwin":209}},"cal":{"timerReadTicks":1.5625,"addTicks":3.0625}}}
+
+== slot 8 POLY FUZZ (dwell end)
+blocks 219264 late 0 jobs 219264 period 2902 us; self-cost per timer read 1.5625 ticks, per e3_add 3.0625 ticks (0.13 us) load 43 peak 45 secondCore true
+metric           n  mean us  wmax us    max us    over  worst-win mean  load%  worst%
+C1_RUN      219264  1259.36  1260.96   2156.33       0         2078.75   43.4    71.6
+C1_PICK     219266     0.14     0.17      0.17       0            0.15      0       0
+C1_TURN     219267  1259.51  1261.13   2156.46       0         2078.89   43.4    71.6
+C0_WAIT     219268  1258.39  1260.46   2155.42  219268         2077.78   43.4    71.6
+C0_ENC      219270    68.39    73.63     83.67       0            68.4    2.4     2.4
+C0_DEC      219270  1263.51   1266.5   2163.92  161092         2083.87   43.5    71.8
+C0_GAP      219260  2901.33  2903.58   2908.83       0         2901.33    100     100
+
+== slot 18 POLY OCTAVES (dwell end)
+blocks 224451 late 0 jobs 224451 period 2902 us; self-cost per timer read 1.5625 ticks, per e3_add 3.0625 ticks (0.13 us) load 71 peak 74 secondCore true
+metric           n  mean us  wmax us    max us    over  worst-win mean  load%  worst%
+C1_RUN      224451  2079.06  2082.88   2156.33       0         2080.19   71.6    71.7
+C1_PICK     224454     0.14     0.17      0.17       0            0.15      0       0
+C1_TURN     224441   2079.2  2083.04   2156.46       0         2080.34   71.6    71.7
+C0_WAIT     224442  2078.08  2081.92   2155.42  224442         2079.22   71.6    71.6
+C0_ENC      224445    68.41       75     83.67       0           68.41    2.4     2.4
+C0_DEC      224445  2084.05  2091.58   2163.92  166278         2085.13   71.8    71.9
+C0_GAP      224446  2901.33  2904.88   2908.83       0         2901.33    100     100
+
+== slot 28 Ziggy (dwell end)
+blocks 229738 late 0 jobs 229738 period 2902 us; self-cost per timer read 1.5625 ticks, per e3_add 3.0625 ticks (0.13 us) load 59 peak 62 secondCore true
+metric           n  mean us  wmax us    max us    over  worst-win mean  load%  worst%
+C1_RUN      229738  1719.56  1728.04   2156.33       0         2080.19   59.3    71.7
+C1_PICK     229741     0.15     0.17      0.17       0            0.15      0       0
+C1_TURN     229729   1719.7  1728.21   2156.46       0         2080.34   59.3    71.7
+C0_WAIT     229730  1718.59  1727.13   2155.42  229730         2079.22   59.2    71.6
+C0_ENC      229733    68.41       75     83.67       0           68.41    2.4     2.4
+C0_DEC      229733  1724.89  1733.46   2163.92  171565         2085.13   59.4    71.9
+C0_GAP      229733  2901.33  2905.46   2908.83       0         2901.33    100     100
+
+== slot 2 STUDIO CLEAN (end)
+blocks 234781 late 0 jobs 234781 period 2902 us; self-cost per timer read 1.5625 ticks, per e3_add 3.0625 ticks (0.13 us) load 5 peak 7 secondCore true
+metric           n  mean us  wmax us    max us    over  worst-win mean  load%  worst%
+C1_RUN      234781    150.9   151.63   2156.33       0         2080.19    5.2    71.7
+C1_PICK     234782     0.14     0.17      0.17       0            0.15      0       0
+C1_TURN     234774   151.05   151.79   2156.46       0         2080.34    5.2    71.7
+C0_WAIT     234775   149.93   155.92   2155.42  234775         2079.22    5.2    71.6
+C0_ENC      234777     68.4       75     83.67       0           68.41    2.4     2.4
+C0_DEC      234777   155.05   160.96   2163.92  171749         2085.13    5.3    71.9
+C0_GAP      234777  2901.33   2903.5   2908.83       0         2901.33    100     100
+{"t":"2026-12-06T10:41:34.760Z","ev":"end","snaps":87,"file":"docs/research/wp3/e3-c1w1-1014-2026-12-06T1040Z.log"}

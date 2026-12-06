@@ -25,7 +25,7 @@
  *   50 the crash frame's count (0 = none for the last crash); 51 pc; 52-67 r0-r15; 68 usp; 69 ssp
  *   70-71 spare
  *   72-95 WP3 CPU1 wake record (OP_C1W, else 0): 72-83 CPU0's words (fm1_cpu1.h: magic, cfg = level | src<<4 | boot count<<8, pends, repends, latch after the first pend,
- *         failure why/cpu/echoes/rejected, live latch 0x1EEF1A0, CPU1 EMU_MSG, DBG_MSG), 84-95 CPU1's (stage bits, handler entries, idles, idle returns, icfg after the gate and
+ *         failure why/cpu/echoes/rejected, live latch 0x1EEF1A0, first CPU1 fault's EMU_MSG and DBG_MSG), 84-95 CPU1's (stage bits, handler entries, idles, idle returns, icfg after the gate and
  *         after sti, bank word, taken, failure pc, rets, fault count, stack used); 96-119 the same two groups of the boot before
  */
 #pragma once

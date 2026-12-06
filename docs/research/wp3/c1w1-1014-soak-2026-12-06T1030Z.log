@@ -1,0 +1,21 @@
+{"ev":"poll","n":1,"s":2,"slot":8,"load":43,"peak":47,"late":0,"collectMaxUs":61.17,"rounds":1,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":16,"s":33,"slot":8,"load":43,"peak":47,"late":0,"collectMaxUs":61.17,"rounds":16,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":31,"s":63,"slot":8,"load":43,"peak":47,"late":0,"collectMaxUs":1386.63,"rounds":31,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":46,"s":94,"slot":8,"load":43,"peak":47,"late":0,"collectMaxUs":1389.38,"rounds":49,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":61,"s":125,"slot":8,"load":43,"peak":47,"late":0,"collectMaxUs":1389.38,"rounds":64,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":76,"s":158,"slot":18,"load":71,"peak":74,"late":0,"collectMaxUs":1389.38,"rounds":80,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":91,"s":189,"slot":18,"load":71,"peak":74,"late":0,"collectMaxUs":1389.38,"rounds":95,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":106,"s":220,"slot":18,"load":71,"peak":74,"late":0,"collectMaxUs":1389.38,"rounds":112,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":121,"s":251,"slot":18,"load":71,"peak":74,"late":0,"collectMaxUs":1389.38,"rounds":127,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":136,"s":282,"slot":18,"load":71,"peak":74,"late":0,"collectMaxUs":1389.38,"rounds":143,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":151,"s":315,"slot":28,"load":59,"peak":62,"late":0,"collectMaxUs":1389.38,"rounds":158,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":166,"s":346,"slot":28,"load":59,"peak":62,"late":0,"collectMaxUs":1389.38,"rounds":175,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":181,"s":377,"slot":28,"load":59,"peak":62,"late":0,"collectMaxUs":1389.38,"rounds":190,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":196,"s":407,"slot":28,"load":59,"peak":62,"late":0,"collectMaxUs":1842.92,"rounds":206,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":211,"s":438,"slot":28,"load":59,"peak":62,"late":0,"collectMaxUs":1853.58,"rounds":221,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":226,"s":471,"slot":2,"load":5,"peak":7,"late":0,"collectMaxUs":1853.58,"rounds":237,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":241,"s":502,"slot":2,"load":5,"peak":7,"late":0,"collectMaxUs":1853.58,"rounds":252,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":256,"s":532,"slot":2,"load":5,"peak":7,"late":0,"collectMaxUs":1853.58,"rounds":270,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":271,"s":563,"slot":2,"load":5,"peak":7,"late":0,"collectMaxUs":1853.58,"rounds":285,"cpu1on":true,"crashCount":0}
+{"ev":"poll","n":286,"s":593,"slot":2,"load":5,"peak":7,"late":0,"collectMaxUs":1853.58,"rounds":301,"cpu1on":true,"crashCount":0}
+{"ev":"end","records":289,"changesInStaticWords":0,"changes":[],"collectCostMaxUs":1853.58,"collectCostMaxTicks":44486,"maxLoad":71,"maxPeak":74,"lateBlocks":0,"cpu1LeftSamples":0,"wake":{"level":1,"src":0,"boot":0,"pends":0,"repends":0,"latchAfterFirstPend":"00","failWhy":0,"failCpu":0,"failEchoes":0,"failRejected":0,"latchLive":"00","cpu1EmuMsgLive":"00000000","dbgMsgLive":"00000000","stage":"029F MAIN+BANK+GATE+STI+LOOP+TAKEN+JOBS100","handlerEntries":0,"idles":0,"idleReturns":0,"icfgAfterGate":"00000500","bankWord":"03000000","icfgAfterSti":"00000700","taken":213441,"failPc":"00000000","failRets":"00000000","failFaultCount":0,"cpu1StackUsed":2252},"wakeProblems":[],"jobs":213441,"verdict":"PASS"}

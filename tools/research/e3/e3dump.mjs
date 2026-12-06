@@ -58,7 +58,7 @@ function table(rec, extra = "") {
 let { p: p0, rec: r0 } = await snapshot(); if (process.env.E3DBG) console.error(JSON.stringify(r0));
 if (!r0 || r0.magic !== 0x45330001) { console.error("this image has no E3 record (needs a -DOP_E3=1 image)"); ed.close(); process.exit(2); }
 if (a.includes("--read")) { console.log(table(r0, `load ${p0.load} peak ${p0.peak} secondCore ${p0.secondCore}`)); ed.close(); process.exit(0); }
-const dir = "docs/research/wp2"; mkdirSync(dir, { recursive: true });
+const dir = process.env.E3_DIR || "docs/research/wp2"; mkdirSync(dir, { recursive: true });
 const file = `${dir}/e3-${label}-${new Date().toISOString().replace(/[:.]/g, "").slice(0, 15)}Z.log`; writeFileSync(file, "");
 const log = (o) => { const l = JSON.stringify({ t: new Date().toISOString(), ...o }); appendFileSync(file, l + "\n"); return l; };
 const list = presets.length ? await ed.list() : [];
