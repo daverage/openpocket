@@ -20,6 +20,15 @@
 #ifndef OP_E3
 #define OP_E3 0            /* WP2-E3: the per-service timing record (px_e3.h); a research flag, off in the release */
 #endif
+#ifndef OP_C2PROBE
+#define OP_C2PROBE 0       /* WP4: the contention probe (px_c2probe.h): CPU0 runs DSP-class work beside CPU1's job; a research flag, off in the release */
+#endif
+#ifndef OP_WP4_ERB
+#define OP_WP4_ERB 0       /* WP4 design B (px_audio.h, engine/px_erb_par.h): POLY OCTAVES' bank on both cores; needs OP_E3 and the engine's PX_WP4_ERB; a research flag, off in the release */
+#endif
+#ifndef OP_WP4_CHECK
+#define OP_WP4_CHECK 0     /* WP4 parity image: CPU1 re-runs the single-core bank on sampled calls and compares (needs OP_WP4_ERB; never the timing image) */
+#endif
 #ifndef OP_K6
 #define OP_K6 0            /* WP2-K6: watchdog capture v2 (fm1_sys.h op_wd, fm1_irq.h hook, px_k6.h read-out); a research flag, off in the release */
 #endif
@@ -676,6 +685,91 @@ static uint32_t e3_prof(uint32_t j)
 #else
 #define E3_PROF 0u
 #endif
+#if OP_C2PROBE                                   /* WP4: the contention probe's record, one page a PING after E3's (px_c2probe.h) */
+#define C2P_PROF C2P_NFIG
+static uint32_t c2p_prof(uint32_t j)
+{
+    if (c2p_ping_start(j))
+        c2p_snap((uint32_t)a_c1 | (fm1_cpu1_mb.rejected & 0xFFu) << 8 | (fm1_cpu1_fault.count & 0xFFu) << 16 | (uint32_t)fm1_cpu1_gave_up << 24);
+    return c2p_fig(j);
+}
+/* Revision 2: the evidence a fault of the second core leaves, and the supply / clock state beside it. Main loop, once a pass (cheap unless
+ * something changed): the registers are READ, nothing is written but CPU1's branch trace (C2P_ETM1, below). The fault record (fm1_cpu1_fault)
+ * is the BSP's own: the exception of a fault that the debug unit reports about CPU1 is taken by CPU0, so `pc` and `rets` are CPU0's
+ * (where it was when the fault came) unless fault.cpu says CPU1 took it itself; CPU1's own place is the trace's. */
+#ifndef C2P_ETM1
+#define C2P_ETM1 1              /* CPU1's branch trace: its bank lies 0x200 above CPU0's (as its interrupt bank 0x1EEF300 and EMU bank 0x1EEF2D0 do); switched on once, read after a fault */
+#endif
+#define C2P_ETM_CON(c) (*(volatile uint32_t *)(uintptr_t)(0x1EEF1C0u + (c) * 0x200u))
+#define C2P_ETM_PC(c, i) (*(volatile uint32_t *)(uintptr_t)(0x1EEF1C4u + (c) * 0x200u + 4u * (i)))
+static void c2p_hw_snap(uint32_t *w)       /* C2P_HW_N words: the clock and control registers, the supplies' levels, the battery reading (as e7_collect's) */
+{
+    static const uint32_t clk[8] = {0x10014u, 0x1000Cu, 0x10008u, 0x119A8u, 0x119ACu, 0x119A0u, 0x40204u, 0x1EEE004u};
+    uint32_t i;
+    for (i = 0; i < C2P_HW_N; i++) w[i] = 0u;
+    for (i = 0; i < 8u; i++) w[i] = *(volatile uint32_t *)(uintptr_t)clk[i];
+    w[8] = fm1_vdc14() | (fm1_sysvdd() << 8) | ((uint32_t)fm1_p33_read(FM1_P3_RST_SRC) << 16);
+    for (i = 0; i < 4u; i++) { w[9] |= (uint32_t)fm1_p33_read(i) << (8u * i); w[10] |= (uint32_t)fm1_p33_read(4u + i) << (8u * i); }
+    w[11] = (uint32_t)fm1_p33_read(8u) | ((uint32_t)fm1_p33_read(9u) << 8) | ((uint32_t)fm1_p33_read(0x94u) << 16);
+    w[12] = (uint32_t)op_pwr.vdc0 | ((uint32_t)op_pwr.vdc1 << 8) | ((uint32_t)op_pwr.sys0 << 16) | ((uint32_t)op_pwr.sys1 << 24);
+    w[13] = (uint32_t)op_pwr.dcdc | ((uint32_t)op_pwr.rst << 8) | ((uint32_t)op_pwr.pinr << 16);
+    w[14] = ((uint32_t)bat_raw[0] & 0xFFFFu) | (((uint32_t)bat_raw[1] & 1u) << 16) | ((uint32_t)(bat_pct + 1) << 24);   /* the cell's ADC reading (PC9), the charge bit, the gauge */
+    w[15] = a_blocks;
+}
+static void c2p_service(void)
+{
+    static uint32_t boot_done, etm1_on, start_done, last_seq = ~0u, key_done = ~0u;
+    uint32_t *const x = c2p_fx;
+    uint32_t i;
+    if (!boot_done) {
+        boot_done = 1; c2p_hw_snap(&x[C2P_FX_HW]);
+        if (fm1_crash.magic == FM1_CRASH_MAGIC) {            /* the crash that ended the last boot (a soft reset keeps .noinit): the probe's own record is RAM and is gone */
+            uint32_t *const c = &x[C2P_FX_CRASH];
+            c[0] = 1u; c[1] = fm1_crash.count; c[2] = fm1_crash.vec; c[3] = fm1_crash.pc; c[4] = fm1_crash.rets; c[5] = fm1_crash.emu; c[6] = fm1_crash.dbg;
+            c[7] = fm1_crash.sp; c[8] = fm1_crash.psr; c[9] = fm1_crash.icfg; c[10] = fm1_crash.uptime_ms; c[11] = fm1_crash.early;
+            for (i = 0; i < 4u; i++) c[12 + i] = fm1_crash.etm[i];
+            for (i = 0; i < FM1_CRASH_CTX_N; i++)
+                if (fm1_crash_ctx[i].count == fm1_crash.count && fm1_crash.count) {
+                    c[16] = fm1_crash_ctx[i].count; c[17] = fm1_crash_ctx[i].pc;
+                    for (uint32_t r = 0; r < 16u; r++) c[18 + r] = fm1_crash_ctx[i].r[r];
+                    c[34] = fm1_crash_ctx[i].usp; c[35] = fm1_crash_ctx[i].ssp;
+                }
+        }
+    }
+#if C2P_ETM1
+    if (!etm1_on && fm1_cpu1_on) { C2P_ETM_CON(1) |= 1u; etm1_on = (C2P_ETM_CON(1) & 1u) ? 1u : 2u; }
+#endif
+    const uint32_t seq = c2p_seq, st = c2p_state;
+    if (seq != last_seq) {                 /* a new run: the last one's capture goes (the boot snapshot stays) */
+        last_seq = seq; start_done = 0; key_done = ~0u;
+        for (i = C2P_FX_KEY; i < C2P_FX_HW; i++) x[i] = 0u;
+        for (i = C2P_FX_HW + C2P_HW_N; i < C2P_FX_CHK; i++) x[i] = 0u;
+    }
+    if (st == C2P_RUN && !start_done) { start_done = 1; c2p_hw_snap(&x[C2P_FX_HW + C2P_HW_N]); }
+    const uint32_t fault = fm1_cpu1_fault.count | fm1_cpu1_gave_up, final = st == C2P_DONE || st == C2P_ABORT;
+    if (!final && !fault) return;
+    const uint32_t key = (seq << 16) | (final << 12) | ((uint32_t)fm1_cpu1_gave_up << 8) | (fm1_cpu1_fault.count & 0xFFu);
+    if (key == key_done) return;
+    key_done = key;
+    x[C2P_FX_KEY] = key;
+    x[C2P_FX_FLT_COUNT] = fm1_cpu1_fault.count; x[C2P_FX_FLT_ECHO] = fm1_cpu1_fault.echoes; x[C2P_FX_FLT_CPU] = fm1_cpu1_fault.cpu;
+    x[C2P_FX_FLT_DBG] = fm1_cpu1_fault.dbg; x[C2P_FX_FLT_EMU] = fm1_cpu1_fault.emu; x[C2P_FX_FLT_PC] = fm1_cpu1_fault.pc; x[C2P_FX_FLT_RETS] = fm1_cpu1_fault.rets;
+    x[C2P_FX_MB_REQ] = fm1_cpu1_mb.request; x[C2P_FX_MB_CPL] = fm1_cpu1_mb.complete; x[C2P_FX_MB_REJ] = fm1_cpu1_mb.rejected;
+    x[C2P_FX_MB_MIS] = fm1_cpu1_mb.misread; x[C2P_FX_MB_JOBS] = fm1_cpu1_mb.jobs; x[C2P_FX_MB_FN] = (uint32_t)(uintptr_t)fm1_cpu1_mb.fn;
+    x[C2P_FX_C1ST] = (uint32_t)fm1_cpu1_on | ((uint32_t)fm1_cpu1_gave_up << 8) | ((uint32_t)fm1_cpu1_barred() << 16);
+    x[C2P_FX_STK] = fm1_cpu1_stack_used();
+    { union { float f; uint32_t u; } v; v.f = c2p_sink_f; x[C2P_FX_SINK] = v.u; }
+    x[C2P_FX_RNG] = c2p_rng;
+    x[C2P_FX_ETM0] = C2P_ETM_CON(0); for (i = 0; i < 4u; i++) x[C2P_FX_ETM0 + 1u + i] = C2P_ETM_PC(0, i);
+#if C2P_ETM1
+    if (etm1_on == 1u) { x[C2P_FX_ETM1] = C2P_ETM_CON(1); for (i = 0; i < 4u; i++) x[C2P_FX_ETM1 + 1u + i] = C2P_ETM_PC(1, i); }
+#endif
+    x[C2P_FX_CAPT] = (fault ? 1u : 0u) | (final << 1) | ((etm1_on == 1u ? 1u : 0u) << 2);
+    c2p_hw_snap(&x[C2P_FX_HW + 2u * C2P_HW_N]);
+}
+#else
+#define C2P_PROF 0u
+#endif
 #if OP_E7
 #define E7_PROF E7_NFIG
 static uint32_t e7_cost_max, e7_rounds;
@@ -745,8 +839,8 @@ static uint32_t k6_prof(uint32_t j)
 #else
 #define K6_PROF 0u
 #endif
-#if OP_E3 || OP_E7 || OP_K6
-#define ED_PROF ((uint32_t)PX_NBLK + E3_PROF + E7_PROF + K6_PROF)
+#if OP_E3 || OP_E7 || OP_K6 || OP_C2PROBE
+#define ED_PROF ((uint32_t)PX_NBLK + E3_PROF + C2P_PROF + E7_PROF + K6_PROF)
 static uint32_t ed_prof(uint32_t k)
 {
     if (k < (uint32_t)PX_NBLK) return a_pf[k];
@@ -754,6 +848,10 @@ static uint32_t ed_prof(uint32_t k)
 #if OP_E3
     if (j < E3_PROF) return e3_prof(j);
     j -= E3_PROF;
+#endif
+#if OP_C2PROBE
+    if (j < C2P_PROF) return c2p_prof(j);
+    j -= C2P_PROF;
 #endif
 #if OP_E7
     if (j < E7_PROF) return e7_prof(j);
@@ -974,6 +1072,9 @@ static void app_main(void)
 #if !AUDIO_PROBE
         px_usb_service(now);             /* web installer: handshake, update, UBOOT soft key */
         px_midi_service();               /* USB-MIDI: Program / Control Change in, the pedal's own changes out */
+#if OP_C2PROBE
+        c2p_service();                   /* WP4: the contention probe's fault evidence and hardware snapshots (above) */
+#endif
         lt_style = st_cfg.lights & 3u; lt_off = (st_cfg.lights >> 2) & 1u; lt_c = ui_tn_c; lt_have = ui_tn_have;   /* v75 */
         lights_update(&PRESET, ui_mode == M_TUNER, ui_byp, now);   /* the button lights follow the blocks */
         if (ui_mode != M_TUNER) {        /* DSP load in the status corner: "DSP 42%", "PEAK 150%" (bypassed), "SAFE 42%" */

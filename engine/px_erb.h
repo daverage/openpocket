@@ -382,11 +382,17 @@ static inline void pog_weights(px_erb_octave *state)
     }
     state->pk_i = (uint8_t)i;
 }
+#if PX_WP4_CHECK                                       /* WP4's on-device parity check: the single-core bank also runs on a private copy of the state (px_erb_par.h) */
+extern px_erb_octave *const px_wp4_shadow_st;
+#define ERB_IS_PITCH(e, s) ((s) == &(e)->erb_pitch || (s) == px_wp4_shadow_st)
+#else
+#define ERB_IS_PITCH(e, s) ((s) == &(e)->erb_pitch)
+#endif
 static PX_HOT float erb_bank(const px_engine *e, px_erb_octave *state, float x, float up, float down, float up2, float range)
 {
-    const int stab = state == &e->erb_pitch && (up != 0.0f || e->pog.on) ? e->up_stab : 0;   /* (v98: POG's follower always runs: OCT +2
+    const int stab = ERB_IS_PITCH(e, state) && (up != 0.0f || e->pog.on) ? e->up_stab : 0;   /* (v98: POG's follower always runs: OCT +2
                                                           alone is steadied too, and a voice turned on finds a current level) */
-    if (state == &e->erb_pitch && e->pog.on) {         /* v98 POG OCTAVE HQ: the +1 enriched by the input's own multiples (the 1st,
+    if (ERB_IS_PITCH(e, state) && e->pog.on) {         /* v98 POG OCTAVE HQ: the +1 enriched by the input's own multiples (the 1st,
                                                           3rd and 4th, from each band: what the POGs add, ~25 dB under the octave),
                                                           then each voice through its own voicing; the -1 made as POLY OCTAVE HQ's */
         state->up3 = e->pog.h3 * up; state->mid8 = e->pog.h1 * up; state->pog_dsq = e->pog.dsq;
@@ -441,3 +447,9 @@ static PX_HOT float erb_octaves2(const px_engine *e, px_erb_octave *state, float
 static inline float erb_octaves(const px_engine *e, px_erb_octave *state, float input, float up, float down, float range)
 { return erb_octaves2(e, state, input, up, down, 0.0f, range); }
 
+#ifndef PX_WP4_ERB
+#define PX_WP4_ERB 0                                   /* WP4 design B (docs/research/WP4-IMPLEMENTATION.md): the bank's bands on two cores; research flag */
+#endif
+#if PX_WP4_ERB
+#include "px_erb_par.h"
+#endif

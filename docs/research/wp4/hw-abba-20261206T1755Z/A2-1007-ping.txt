@@ -1,0 +1,2 @@
+BlackBox_1007 v107 E3: second core ON, load 21%, xrun 0
+BlackBox_1007 v107 E3: second core ON, load 43%, xrun 0

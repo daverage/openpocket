@@ -395,7 +395,46 @@ void px_engine_process(px_engine *e, const float *in, float *out, int n);
 enum { PX_PART_ALL };                  /* px_engine_part: the whole chain (the NAM stages are gone) */
 void px_engine_part(px_engine *e, const float *in, float *out, int n, int part);
 extern uint32_t (*px_clock)(void);      /* v38: set by the firmware: px_engine.pf counts each block's time */
+#ifndef PX_WP4_ERB
+#define PX_WP4_ERB 0                                  /* WP4 design B (engine/px_erb_par.h): research flag, off in the release */
+#endif
+#ifndef PX_WP4_CHECK
+#define PX_WP4_CHECK 0                                /* WP4 on-device parity check (a research image only): CPU1 re-runs the single-core bank on sampled calls and compares */
+#endif
+#if PX_WP4_CHECK && !PX_WP4_ERB
+#error "PX_WP4_CHECK needs PX_WP4_ERB"
+#endif
+#if PX_WP4_ERB
+extern int (*px_wp4_fork)(void (*fn)(uint32_t), uint32_t arg);   /* the firmware's: hand a function to the second core (1 = taken) */
+extern int (*px_wp4_join)(void);                                  /* ...and wait for it (0 done, < 0 it failed) */
+extern uint32_t px_wp4_m;                                         /* the first band of the second core's range (of 26) */
+typedef struct {                                                  /* the master's record of its last call and the counters (the firmware's E3 metrics and its split adaptation read it) */
+    uint32_t a0[2], a1[2], j1[2];                                 /* per pass (0 = B1, 1 = B2): posted, the master's own range done, joined */
+    uint32_t b0[2], b1[2];                                        /* the helper's start and end of the pass, as read at the join */
+    uint32_t end, ns, fell, calls, posted;                        /* the end of the reduction; the call's bank steps; passes the master finished itself; calls; posts taken */
+} px_wp4_stat_t;
+extern px_wp4_stat_t px_wp4_stat;
+#define PX_WP4_BANDS 36u                                          /* the bank's bands (px_erb.h ERB_P_BANDS; checked in px_erb_par.h) */
+extern int px_wp4_on;                                             /* the engine runs as the master this block (CPU0): the bank may be shared */
+int px_engine_wp4_wants(const px_engine *e);
+void px_wp4_lane_b(uint32_t arg);
+#if PX_WP4_CHECK
+void px_wp4_check_lane(uint32_t arg);
+int px_wp4_chk_pending(void);                                     /* a sampled call was handed to the second core: join it (fm1_cpu1_wait), then take */
+void px_wp4_chk_drop(void);                                       /* ... or forget it, when the join failed */
+int px_wp4_chk_take(uint32_t *result);                            /* its verdict, once: mismatching output words | 1<<16 if the final state differs; 0xFFFFFFFF = discarded */
+#endif
+#endif
 
+#ifndef OP_C2PROBE
+#define OP_C2PROBE 0                                  /* WP4 contention probe (firmware/px_c2probe.h): research flag, off in the release */
+#endif
+#if OP_C2PROBE
+void px_c2p_init(px_engine *e);                       /* private workload state; needs the engine's init done */
+int  px_c2p_guard_ok(void);                           /* 1 = the guard words around the private blocks are intact */
+void px_c2p_erb_chunk(const px_engine *e);            /* W0: 4 samples through a private ERB bank (e is only an address) */
+void px_c2p_drive_chunk(void);                        /* W1: 8 samples through a private Fuzz Face clipper, oversampled */
+#endif
 #ifdef __cplusplus
 }
 #endif

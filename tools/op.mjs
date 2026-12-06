@@ -106,6 +106,20 @@ const commands = {
   // WP2 E7: read-only diagnostics record (firmware/px_e7.h); with E3 as well ("package-e3e7") to check that E7's reads do not disturb the timing
   "package-e7": () => inContainer(["sh", "-c",
     "OP_CHANNEL=e7 OP_TEST_VERSION=108 OP_DSP_EXTRA='-DOP_E7=1' sh firmware/build.sh"]),
+  // WP4: the contention probe (firmware/px_c2probe.h, docs/research/WP4-PROBE.md): E3 plus the probe; research image, never the installer default
+  "package-c2probe": () => inContainer(["sh", "-c",
+    "OP_CHANNEL=c2probe OP_TEST_VERSION=117 OP_DSP_EXTRA='-DOP_E3=1 -DOP_C2PROBE=1 -DC2P_ETM1=0' sh firmware/build.sh"]),
+  // WP4 design B (docs/research/WP4-IMPLEMENTATION.md): E3 plus POLY OCTAVES' bank on both cores, flag OP_WP4_ERB (default off). The matched baseline is package-e3 at the same clock and voltage
+  "package-wp4": () => inContainer(["sh", "-c",
+    "OP_CHANNEL=wp4 OP_TEST_VERSION=118 OP_DSP_EXTRA='-DOP_E3=1 -DOP_WP4_ERB=1 -DPX_WP4_ERB=1' sh firmware/build.sh"]),
+  // WP4 parity image (version 119): package-wp4 plus CPU1's single-core re-run of sampled calls against the two-core result, bit for bit. A correctness image: its timing is NOT the candidate's; read timing from package-wp4 only
+  "package-wp4-check": () => inContainer(["sh", "-c",
+    "OP_CHANNEL=wp4check OP_TEST_VERSION=119 OP_DSP_EXTRA='-DOP_E3=1 -DOP_WP4_ERB=1 -DPX_WP4_ERB=1 -DOP_WP4_CHECK=1 -DPX_WP4_CHECK=1' sh firmware/build.sh"]),
+  // WP4 recovery test images (research only, never the candidate; flag OP_WP4_RECOVER in firmware/px_audio.h): CPU1 misbehaves once in its 6000th job. 1020: it hangs 12 ms (the join retires it as LATE); 1021: it calls a null pointer (a CPU1 fault)
+  "package-wp4-rec-hang": () => inContainer(["sh", "-c",
+    "OP_CHANNEL=wp4rechang OP_TEST_VERSION=120 OP_DSP_EXTRA='-DOP_E3=1 -DOP_WP4_ERB=1 -DPX_WP4_ERB=1 -DOP_WP4_RECOVER=1' sh firmware/build.sh"]),
+  "package-wp4-rec-fault": () => inContainer(["sh", "-c",
+    "OP_CHANNEL=wp4recfault OP_TEST_VERSION=121 OP_DSP_EXTRA='-DOP_E3=1 -DOP_WP4_ERB=1 -DPX_WP4_ERB=1 -DOP_WP4_RECOVER=2' sh firmware/build.sh"]),
   "package-e3e7": () => inContainer(["sh", "-c",
     "OP_CHANNEL=e3e7 OP_TEST_VERSION=109 OP_DSP_EXTRA='-DOP_E3=1 -DOP_E7=1' sh firmware/build.sh"]),
   // WP2 K6: watchdog capture v2 (fm1_sys.h op_wd, px_k6.h), with E7 for the crash record. "k6" feeds normally; the others stall CPU0 once, 20 s after boot (never flash without approval, unplug between images)

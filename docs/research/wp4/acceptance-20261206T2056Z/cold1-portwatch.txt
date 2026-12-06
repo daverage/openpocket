@@ -1,0 +1,3 @@
+2026-12-06T22:02:51.313Z watching; pedal present: true
+2026-12-06T22:03:21.301Z port gone
+2026-12-06T22:03:34.582Z port back after 13.3 s

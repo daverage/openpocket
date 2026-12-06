@@ -143,6 +143,13 @@ static void px_ua_reamp_in(float *x);
 static volatile uint32_t a_nan_count;
 static int a_running;
 
+#if OP_C2PROBE                                         /* WP4 contention probe (research flag; docs/research/WP4-PROBE.md) */
+#if !DSP_CPU1 || !OP_E3
+#error "OP_C2PROBE needs the second core (DSP_CPU1) and OP_E3 (the mailbox's publish stamp)"
+#endif
+#define C2P_ENG (&g_eng)
+#include "px_c2probe.h"
+#endif
 /* DSP work for one block: a_in -> a_res (gain, clipping) + load measurement. Runs on the 2nd core (CPU1)
  * when available, otherwise on CPU0 in the interrupt. */
 static void dsp_out(void);
@@ -241,7 +248,18 @@ static uint8_t a_job;                                  /* a block is in progress
  * pipelined and layer-split two-core modes are gone.) */
 #if DSP_CPU1
 static void a_c1_off(void) { a_c1 = 0; }               /* one core from now on */
+#if OP_C2PROBE
+static void dsp_job(uint32_t arg)                      /* WP4: the job's own time, by the experiment's kind of block (px_c2probe.h) */
+{
+    (void)arg;
+    if (!c2p_ctx.act) { dsp_block(); return; }
+    const uint32_t t0 = fm1_ticks();
+    dsp_block();
+    c2p_c1_done(t0, fm1_ticks(), fm1_cpu1_mb.tpub);
+}
+#else
 static void dsp_job(uint32_t arg) { (void)arg; dsp_block(); }
+#endif
 #endif
 static void a_collect(void)                            /* collects the block in progress on CPU1 */
 {
@@ -301,8 +319,116 @@ static void a_testsig(void)
     }
 }
 #endif
+#if !OP_WP4_ERB
+#define wp4_chk_wait() ((void)0)
+#endif
+#if OP_WP4_ERB                                         /* WP4 design B (research flag; docs/research/WP4-IMPLEMENTATION.md) */
+#ifndef OP_WP4_CHECK
+#define OP_WP4_CHECK 0
+#endif
+#if OP_WP4_CHECK && !PX_WP4_CHECK
+#error "OP_WP4_CHECK needs the engine's PX_WP4_CHECK"
+#endif
+#define PX_WP4_CHK_DISCARD_V 0xFFFFFFFFu
+#if !DSP_CPU1 || !OP_E3
+#error "OP_WP4_ERB needs the second core (DSP_CPU1) and OP_E3 (its figures)"
+#endif
+#if !PX_WP4_ERB
+#error "OP_WP4_ERB needs the engine's PX_WP4_ERB (build with both: OP_DSP_EXTRA='-DOP_E3=1 -DOP_WP4_ERB=1 -DPX_WP4_ERB=1')"
+#endif
+/* the engine's two hooks: a pass of the bank's bands handed to CPU1 over the mailbox as it is (check word, polling, retirement: unchanged),
+ * and the wait for it (a failure retires CPU1 as today: this call's join returns < 0 and the master finishes the helper's range itself) */
+#ifndef OP_WP4_RECOVER
+#define OP_WP4_RECOVER 0
+#endif
+#if OP_WP4_RECOVER                                     /* research images only (never the candidate): CPU1 misbehaves once, in its REC_AT-th job, then runs the real job (if it is still allowed to):
+                                                        * 1 = it hangs 12 ms (past FM1_CPU1_TIMEOUT_US: the join retires it LATE, the master finishes the helper's range, the block is late),
+                                                        * 2 = it calls a null pointer (a fetch outside the PC limits: a CPU1 fault the way fm1_cpu1_fault_c handles it, retired FAULT) */
+#ifndef OP_WP4_REC_AT
+#define OP_WP4_REC_AT 6000u
+#endif
+static volatile fm1_cpu1_fn wp4_rec_fn;
+static volatile uint32_t wp4_rec_n;
+static void wp4_rec_job(uint32_t arg)
+{
+    if (++wp4_rec_n == OP_WP4_REC_AT) {
+#if OP_WP4_RECOVER == 1
+        const uint32_t t0 = FM1_T4_CNT;
+        while ((uint32_t)(FM1_T4_CNT - t0) < 12000u * FM1_TICKS_PER_US)
+            ;
+#else
+        ((void (*)(void))0)();
+#endif
+    }
+    wp4_rec_fn(arg);
+}
+#endif
+static int wp4_fork(void (*fn)(uint32_t), uint32_t arg)
+{
+#if OP_WP4_RECOVER
+    wp4_rec_fn = fn; fn = wp4_rec_job;
+#endif
+    const int r = fm1_cpu1_run(fn, arg);
+    if (!r && !fm1_cpu1_on) a_c1_off();                /* retired (a fault, a misread: fm1_cpu1_run's own check): one core from now on */
+    return r;
+}
+static int wp4_join(void)
+{
+    const int r = fm1_cpu1_wait();
+    if (r < 0) a_c1_off();
+    return r;
+}
+/* the split's adaptation: every 16 blocks the helper's finish is compared with the master's (both passes summed, ticks from the master's post):
+ * a helper later than the master by one band's cost moves a band to the master, and the other way round. Bounds 2..34: both cores always work. */
+static uint32_t wp4_dsum, wp4_csum, wp4_nblk;
+static inline __attribute__((always_inline)) void wp4_after(uint32_t t0, uint32_t fell0)
+{
+    const uint32_t t1 = fm1_ticks();
+    const px_wp4_stat_t *const w = &px_wp4_stat;
+    uint32_t tm = 0, th = 0, wj[2];
+    for (uint32_t k = 0; k < 2u; k++) {
+        tm += w->a1[k] - w->a0[k];
+        th += (w->b1[k] ? w->b1[k] : w->j1[k]) - w->a0[k];
+        wj[k] = w->j1[k] - w->a1[k];
+    }
+    e3_add(&e3_c0[E3_C0_WMAKE], t1 - t0, E3_LIM_RUN);
+    e3_add(&e3_c0[E3_C0_WJ0], wj[0], E3_LIM_WAIT);
+    e3_add(&e3_c0[E3_C0_WJ1], wj[1], E3_LIM_WAIT);
+    e3_add(&e3_c0[E3_C0_WRED], w->end - w->j1[1], E3_LIM_WAIT);
+    e3_add(&e3_c0[E3_C0_WFELL], w->fell - fell0, 0u);
+    e3_add(&e3_c0[E3_C0_WM], px_wp4_m, 64u);
+    const uint32_t m = px_wp4_m;
+    wp4_dsum += th - tm;                                     /* (signed: a helper earlier than the master adds a negative) */
+    wp4_csum += tm / m + th / (PX_WP4_BANDS - m);           /* what one band moved changes it by: both sides' cost per band */
+    if (++wp4_nblk >= 16u) {
+        int32_t step = (int32_t)wp4_dsum / (int32_t)(wp4_csum ? wp4_csum : 1u);
+        if (step > 3) step = 3; else if (step < -3) step = -3;
+        int32_t nm = (int32_t)m + step;
+        if (nm < 2) nm = 2; else if (nm > (int32_t)PX_WP4_BANDS - 2) nm = (int32_t)PX_WP4_BANDS - 2;
+        px_wp4_m = (uint32_t)nm;
+        wp4_dsum = wp4_csum = wp4_nblk = 0;
+    }
+}
+#if OP_WP4_CHECK                                       /* the parity image (never the timing image): CPU1 must be idle before CPU0 starts a block or sets the engine; the finished check's verdict goes to E3 */
+static void wp4_chk_wait(void)
+{
+    uint32_t r;
+    if (px_wp4_chk_pending() && fm1_cpu1_wait() < 0) { a_c1_off(); px_wp4_chk_drop(); }
+    while (px_wp4_chk_take(&r)) {
+        if (r == PX_WP4_CHK_DISCARD_V) e3_add(&e3_c0[E3_C0_WCHKX], 1u, 0u);
+        else e3_add(&e3_c0[E3_C0_WCHK], r, 0u);          /* n = checks, over = checks that differed, max = the worst (output words | 1<<16 for the state) */
+    }
+}
+#else
+#define wp4_chk_wait() ((void)0)
+#endif
+#endif
 static void a_block(const uint8_t *data, int len)      /* a guitar block: its DSP started, or run */
 {
+#if OP_C2PROBE
+    const uint32_t c2p_now = fm1_ticks();              /* WP4: this block's start (its makespan is measured from here) */
+#endif
+    wp4_chk_wait();                                    /* (WP4 parity image only) */
     a_collect();                                       /* a_in must no longer be read by CPU1 */
     const uint32_t *s = (const uint32_t *)data;
     uint32_t n = (uint32_t)len / 8u;                   /* 2 32-bit words per frame */
@@ -333,8 +459,30 @@ static void a_block(const uint8_t *data, int len)      /* a guitar block: its DS
 #if DSP_CPU1
     if (a_c1) {                                        /* CPU1 runs the chain */
         a_commit();
+#if OP_C2PROBE
+        {
+            const uint32_t sw = a_swc != c2p_sw_seen;
+            c2p_sw_seen = a_swc;
+            c2p_blk_begin(c2p_now, A_BUDGET, a_blocks, sw, a_swin, a_xrun);
+            c2p_tp0 = fm1_ticks();
+        }
+#endif
+#if OP_WP4_ERB
+        if (!a_bypass && !a_hold && !a_ubyp && px_engine_wp4_wants(&g_eng)) {   /* a bank the two cores can share: CPU0 runs the chain here, CPU1 its half of the bank's bands */
+            const uint32_t w_t0 = fm1_ticks(), w_f0 = px_wp4_stat.fell;
+            px_wp4_on = 1;
+            dsp_block();
+            px_wp4_on = 0;
+            if (px_wp4_stat.end) wp4_after(w_t0, w_f0);
+            px_wp4_stat.end = 0;                       /* (a block the bank did not take, the engine's own idle path: no figures) */
+            return;                                    /* (a_job stays 0: the output is made; a_send collects nothing) */
+        }
+#endif
         if (fm1_cpu1_run(dsp_job, 0)) {
             a_job = 1;
+#if OP_C2PROBE
+            c2p_blk_published(A_BUDGET);
+#endif
             return;
         }
         a_c1_off();
@@ -350,7 +498,13 @@ static void a_send(int32_t *d, uint32_t n)             /* an output block filled
 #if OP_UADEV
     uad_send();
 #endif
+#if OP_C2PROBE
+    const uint32_t c2p_tw0 = fm1_ticks();
+#endif
     a_collect();                                       /* the previous block must be finished */
+#if OP_C2PROBE
+    c2p_blk_end(c2p_tw0, A_BUDGET, !a_c1 || fm1_cpu1_mb.rejected || fm1_cpu1_fault.count, a_xrun, a_shed || a_bypass, a_blocks);
+#endif
     if (n > A_FR) n = A_FR;
     for (uint32_t i = 0; i < n; i++) d[2u * i] = d[2u * i + 1u] = a_res[i];
 #if OP_UAUDIO
@@ -362,6 +516,9 @@ static void a_send(int32_t *d, uint32_t n)             /* an output block filled
 #endif
 #if OP_E3
     e3_add(&e3_c0[E3_C0_DEC], fm1_ticks() - e3_t0, E3_LIM_DEC);
+#endif
+#if OP_C2PROBE
+    c2p_after_send();                                  /* (after the output is copied: CPU1 is idle) */
 #endif
 }
 #define A_ORDER_TICKS (A_BUDGET / 4u)                  /* an a_enc this soon after an a_dec is the same interrupt's (it comes within microseconds) */
@@ -418,6 +575,7 @@ static void audio_apply(void)                          /* the preset to the engi
     if (live) { a_xft = 0; for (uint32_t t = 0; a_xf != 0.0f && t < 400u; t++) fm1_delay_us(100); }   /* (40 ms at most) */
     const uint32_t t0 = fm1_ticks();
     if (a_running) fm1_irq_mask(FM1_IRQ_ALNK0);
+    wp4_chk_wait();
     a_collect();                                       /* CPU1 must not process during the recompute */
     px_engine_set(&g_eng, &pp);
     a_swset = fm1_ticks() - t0;
@@ -432,6 +590,7 @@ static void audio_reset(void)                          /* after a NaN: engine re
     px_preset_t pp;
     ui_to_px(&pp);
     if (a_running) fm1_irq_mask(FM1_IRQ_ALNK0);
+    wp4_chk_wait();
     a_collect();
     px_engine_init(&g_eng, 44100.0f);
     px_engine_globals(&g_eng, &a_gl);                  /* v75 (the init cleared them) */
@@ -484,6 +643,13 @@ static void audio_start(void)
     px_engine_init(&g_eng, 44100.0f);
     px_engine_globals(&g_eng, &a_gl);                  /* v75: the global settings, loaded with the store before this */
     px_clock = b_ticks;                                /* v38: each block's time (the tuner page shows it) */
+#if OP_WP4_ERB
+    px_wp4_fork = wp4_fork; px_wp4_join = wp4_join;    /* WP4 design B: the bank's passes over the mailbox (the engine runs as the master only in a_block's wants path) */
+#endif
+#if OP_C2PROBE
+    px_c2p_init(&g_eng);                               /* WP4: the probe's private workload state, and each workload alone (interrupts not yet on) */
+    c2p_boot_cal();
+#endif
     op_stage(ST_ENG_SET, "ENGINE SET...");
 #if DSP_CPU1
     a_c1 = fm1_cpu1_on;                                /* started by app_main at the very start (fm1_cpu1_start) */

@@ -1,0 +1,13 @@
+{"t":"2026-12-06T17:57:00.251Z","ev":"start","label":"A1-1007-p18","seconds":600,"presets":["18:POLY OCTAVES"],"rec":{"magic":1160970241,"win":1024,"period":69648,"nmetric":7,"blocks":8564,"late":0,"jobs":8564,"m":{"C1_RUN":{"n":8564,"max":16025,"over":0,"wn":372,"wmax":14477,"wsum":5242880,"lmax":14547,"lsum":14757381,"lsum_max":15443163,"nwin":8},"C1_PICK":{"n":8557,"max":12,"over":0,"wn":365,"wmax":3,"wsum":1036,"lmax":3,"lsum":2882,"lsum_max":2882,"nwin":8},"C1_TURN":{"n":8558,"max":16028,"over":0,"wn":366,"wmax":14479,"wsum":5258336,"lmax":14550,"lsum":14760263,"lsum_max":15446018,"nwin":8},"C0_WAIT":{"n":8560,"max":16001,"over":8560,"wn":368,"wmax":14464,"wsum":5277299,"lmax":14540,"lsum":14733227,"lsum_max":15418531,"nwin":8},"C0_ENC":{"n":8561,"max":2865,"over":0,"wn":369,"wmax":2865,"wsum":977557,"lmax":2817,"lsum":2712679,"lsum_max":2712679,"nwin":8},"C0_DEC":{"n":8561,"max":16123,"over":0,"wn":370,"wmax":14595,"wsum":5351143,"lmax":14683,"lsum":14858413,"lsum_max":15544670,"nwin":8},"C0_GAP":{"n":8561,"max":69807,"over":0,"wn":369,"wmax":69786,"wsum":25763839,"lmax":69807,"lsum":71303169,"lsum_max":71303169,"nwin":8}},"cal":{"timerReadTicks":1.5625,"addTicks":2.4375}}}
+
+== slot 18 POLY OCTAVES (end)
+blocks 215312 late 0 jobs 215312 period 2902 us; self-cost per timer read 1.5625 ticks, per e3_add 2.4375 ticks (0.1 us) load 72 peak 77 secondCore true
+metric           n  mean us  wmax us    max us    over  worst-win mean  load%  worst%
+C1_RUN      215312  2089.28  2094.83   2249.92       0         2090.16     72      72
+C1_PICK     215313     0.12     0.13       0.5       0            0.12      0       0
+C1_TURN     215315   2089.4  2094.96      2250       0         2090.28     72      72
+C0_WAIT     215317  2088.31  2095.46   2248.92  215317         2089.19     72      72
+C0_ENC      215318   110.37   119.42    123.04       0          110.43    3.8     3.8
+C0_DEC      215318  2093.38  2101.58   2253.96  206749         2094.28   72.1    72.2
+C0_GAP      215319  2901.33  2910.67   2912.21       0         2901.34    100     100
+{"t":"2026-12-06T18:07:01.059Z","ev":"end","snaps":576,"file":"docs/research/wp4/hw-abba-20261206T1755Z/e3logs/e3-A1-1007-p18-2026-12-06T1757Z.log"}
