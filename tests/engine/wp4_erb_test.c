@@ -16,6 +16,7 @@
 #include <stdlib.h>
 
 static int fails;
+static unsigned chk_ok, chk_bad, chk_discard;   /* PX_WP4_CHECK: the on-device parity check's verdicts */
 #define CHECK(c, what) do { if (!(c)) { printf("FAIL %s\n", what); fails++; } } while (0)
 
 typedef struct { const char *name; uint8_t on[10], type[10], p[10][5], order[10]; } P;
@@ -46,6 +47,7 @@ static uint64_t mix(uint64_t h, const void *d, size_t n)
     for (size_t i = 0; i < n; i++) h = (h ^ c[i]) * 1099511628211ull;
     return h;
 }
+static int h_join(void);
 /* one run: the hash of every block's output and of the bank's state after it; `gate` switches the voices at blocks 140 and 280 */
 static uint64_t run(const P *s, int on, int gate, int *wants, int *used)
 {
@@ -60,7 +62,14 @@ static uint64_t run(const P *s, int on, int gate, int *wants, int *used)
             px_engine_knobs(&e, &q);
         }
         if (wants && b == 100) *wants = px_engine_wp4_wants(&e);
+#if PX_WP4_CHECK
+        if (px_wp4_chk_pending()) h_join();                        /* (as the firmware does at the start of a block: CPU1 idle) */
+#endif
         px_engine_process(&e, sig + b * 64, out, 64);
+#if PX_WP4_CHECK
+        if (px_wp4_chk_pending()) h_join();
+        for (uint32_t r; px_wp4_chk_take(&r);) { if (r == 0xFFFFFFFFu) chk_discard++; else if (r) chk_bad++; else chk_ok++; }
+#endif
         h = mix(h, out, sizeof out);
         h = mix(h, &e.erb_pitch, sizeof e.erb_pitch);
     }
@@ -164,6 +173,14 @@ int main(void)
         }
     }
     /* the steady-state cost of the lane path's bookkeeping on the host: how many calls and posts a second */
+#if PX_WP4_CHECK
+#ifdef PX_WP4_TEST_TAMPER
+    CHECK(chk_ok == 0 && chk_bad > 100, "the parity check sees a tampered output (negative control)");
+#else
+    CHECK(chk_ok > 1000 && chk_bad == 0, "the on-device parity check: every sampled call matches the single-core bank, bit for bit");
+#endif
+    printf("parity check: %u calls compared, %u mismatching, %u without a verdict\n", chk_ok + chk_bad, chk_bad, chk_discard);
+#endif
     atomic_store(&quit, 1);
     pthread_join(th, 0);
     if (fails) { printf("wp4 erb: %d FAILED\n", fails); return 1; }

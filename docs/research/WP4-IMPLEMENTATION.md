@@ -90,6 +90,20 @@ All with the pedal's arithmetic (`-fno-builtin -ffp-contract=off`, `firmware/px_
 
 The host test cannot show timing, cache or bus behaviour. It shows that the arithmetic, the ordering and the failure recovery are right.
 
+### 4b. The on-device parity image (flag `PX_WP4_CHECK` / `OP_WP4_CHECK`, `package-wp4-check`, version 1019)
+
+A USB reamp/TESTSIG capture cannot prove sample-exact parity: where the input stream starts against the engine's 64-sample call and the
+decimation phase differs on every start, so two captures never line up bit for bit. So parity is checked **on the chip**, against the original
+code: every 64th two-core call, CPU0 copies the bank's state (2,168 B) and the 64 input samples before the call and keeps the output and a hash
+of the state after it; CPU1 then runs the ORIGINAL single-core `erb_octaves` on the copy and compares every output word and the final state, bit
+for bit. The verdict goes to E3 (`W_CHK`: n = checks, `over` = checks that differed, `max` = the worst; `W_CHK_NV` = samples without a verdict:
+CPU1 busy or retired, or a knob changed under the check). This tests the real two-core band split on the real chip (cache lines shared at the
+band boundary, the mailbox, CPU1's code) against the proven bank.
+It is a correctness image, **not a timing image**: CPU0 waits for a pending check at the start of the next block, which costs time on sampled
+blocks. Timing is read only from 1018. Host: the checker matches 5,476 sampled calls with 0 mismatches and flags all 5,476 when the output is
+tampered; ThreadSanitizer clean. Sizes: flash image 250,556 B, RAM code 51,508 B, pool tail 29,140 B. 1018 is byte-identical with and without the
+check code in the tree (f8a741d9...).
+
 ## 5. Size (builds, `tools/op.mjs`)
 
 | image | flash image | RAM code window | pool tail | RAM total |
@@ -123,7 +137,7 @@ fallback does; the additions are a 256-byte block in `pitch_run` and small frame
 ## 7. Hardware comparison plan (requires the owner's approval; nothing is flashed until then)
 
 Matched images, same clock/voltage/regulator/watchdog, one change: **baseline = E3 image BlackBox_1007; candidate = E3 + WP4 `BlackBox_1018`**
-(`node tools/op.mjs package-wp4`; identity 1018). Presets: Poly Octaves (18) is the subject; Poly Fuzz, Ziggy, Studio Clean as regressions (they
+(`node tools/op.mjs package-wp4`; identity 1018), plus the parity image 1019 once (correctness only). Presets: Poly Octaves (18) is the subject; Poly Fuzz, Ziggy, Studio Clean as regressions (they
 must show the existing path, `W_*` n = 0). A-B-B-A, read with `tools/research/e3/e3dump.mjs`, 10 minutes a state for the A/B reads (routine soak
 rule). Per state, the same TESTSIG/guitar-equivalent input:
 
@@ -135,7 +149,7 @@ rule). Per state, the same TESTSIG/guitar-equivalent input:
 | sync / contention cost | `W_JOIN0/1`, `W_RED`, `C1_PICK`, `W_FELL` |
 | the split's settling | `W_M` |
 | faults, rejected, late blocks | E3 header `late`, `fm1_cpu1_mb.rejected`, fault count, `W_FELL` |
-| numerical / audible parity | USB reamp / TESTSIG capture of both images with the same input, aligned offline; expect identical samples |
+| numerical parity | the parity image 1019 (4b): `W_CHK` over = 0 for the whole run, n in the thousands; the same on the cold start. An audible check by ear/USB capture is secondary (not sample-exact by construction) |
 | RAM + firmware size | section 5 |
 | latency | unchanged by design; confirm with the USB loopback figure |
 

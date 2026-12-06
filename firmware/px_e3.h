@@ -37,6 +37,12 @@ enum { E3_C0_WAIT, E3_C0_ENC, E3_C0_DEC, E3_C0_GAP,
        E3_C0_WRED,      /* the serial tail after B2's join: the helper's terms added in band order, the closing expression, the voicing filters */
        E3_C0_WFELL,     /* passes the master had to finish itself (a post not taken, or the helper failed): 0..4 a block (two engine calls of two passes) */
        E3_C0_WM,        /* the split: the first band of the helper's range (of 36) */
+#ifdef OP_WP4_CHECK
+#if OP_WP4_CHECK
+       E3_C0_WCHK,      /* the parity image only: CPU1's single-core re-run of a sampled call against the two-core result: n checks, over = checks that differed, max = worst (output words | 1<<16 if the state differed) */
+       E3_C0_WCHKX,     /* ... samples without a verdict (CPU1 busy or retired, or a knob changed under the check) */
+#endif
+#endif
        E3_NC0 };
 #else
 enum { E3_C0_WAIT, E3_C0_ENC, E3_C0_DEC, E3_C0_GAP, E3_NC0 };

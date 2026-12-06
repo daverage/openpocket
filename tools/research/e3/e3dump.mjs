@@ -22,6 +22,7 @@ const NBLK = info.nblk, PAGEW = 12, HDR = 8, W = 10, TICKS_US = 24, WIN = 1024;
 const NAMES0 = ["C1_RUN", "C1_PICK", "C1_TURN", "C0_WAIT", "C0_ENC", "C0_DEC", "C0_GAP"];
 // a -DOP_WP4_ERB image (docs/research/WP4-IMPLEMENTATION.md) has six more CPU0 metrics: the master's makespan, the two join waits, the reduction, the passes it finished itself, the split
 const NAMES_WP4 = [...NAMES0, "W_MAKE", "W_JOIN0", "W_JOIN1", "W_RED", "W_FELL", "W_M"];
+const NAMES_CHK = [...NAMES_WP4, "W_CHK", "W_CHK_NV"];   // the parity image (-DOP_WP4_CHECK): CPU1 re-runs sampled calls on the single-core bank; over = calls that differed
 let NAMES = NAMES0, NPAGES = 7;
 const FIELDS = ["n", "max", "over", "wn", "wmax", "wsum", "lmax", "lsum", "lsum_max", "nwin"];
 const us = (t) => Math.round((t / TICKS_US) * 100) / 100;
@@ -38,7 +39,7 @@ async function snapshot() {
     seen.add(pg);
     if (pg === 0 && w[0] === 0x45330001) {
       known = true;   // the metric count (header word 3) says how many pages there are
-      NAMES = w[3] === NAMES_WP4.length ? NAMES_WP4 : NAMES0; NPAGES = Math.ceil((HDR + w[3] * W) / PAGEW);
+      NAMES = w[3] === NAMES_CHK.length ? NAMES_CHK : w[3] === NAMES_WP4.length ? NAMES_WP4 : NAMES0; NPAGES = Math.ceil((HDR + w[3] * W) / PAGEW);
     }
   }
   if (!known || seen.size < NPAGES) return { p, rec: null };

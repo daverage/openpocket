@@ -86,6 +86,7 @@ case "$OP_DSP_EXTRA" in *OP_C2PROBE=1*) RAM_DSP="$RAM_DSP px_c2p_erb_chunk px_c2
 case "$OP_DSP_EXTRA" in *OP_WP4_ERB=1*) RAM_DSP="$RAM_DSP erb_octaves_par erb_l_b1 erb_l_b2 erb_l_pass px_wp4_lane_b";; esac   # WP4 design B: the bank's passes run from RAM, as the audio path does
 RAM_FW="a_enc a_dec a_block a_send a_collect a_commit dsp_block dsp_out dsp_load dsp_job
   fm1_alnk0_irq tn_capture fm1_cpu1_run fm1_cpu1_wait fm1_cpu1_retire b_ticks memcpy memset"
+case "$OP_DSP_EXTRA" in *OP_WP4_CHECK=1*) RAM_DSP="$RAM_DSP px_wp4_check_lane";; esac   # WP4 parity image: CPU1's single-core re-run
 case "$OP_DSP_EXTRA" in *OP_WP4_ERB=1*) RAM_FW="$RAM_FW wp4_fork wp4_join";; esac   # WP4 design B: the hooks the engine's passes call through
 case "$OP_DSP_EXTRA" in *OP_C2PROBE=1*) RAM_FW="$RAM_FW c2p_wram";; esac   # WP4 probe (revision 2): W4, W2's twin, in the RAM code window; W2 (c2p_wflash) stays in the flash
 python3 "$HERE/../tools/ramcode.py" "$O/px_dsp.o" --plain $RAM_DSP

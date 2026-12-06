@@ -319,7 +319,17 @@ static void a_testsig(void)
     }
 }
 #endif
+#if !OP_WP4_ERB
+#define wp4_chk_wait() ((void)0)
+#endif
 #if OP_WP4_ERB                                         /* WP4 design B (research flag; docs/research/WP4-IMPLEMENTATION.md) */
+#ifndef OP_WP4_CHECK
+#define OP_WP4_CHECK 0
+#endif
+#if OP_WP4_CHECK && !PX_WP4_CHECK
+#error "OP_WP4_CHECK needs the engine's PX_WP4_CHECK"
+#endif
+#define PX_WP4_CHK_DISCARD_V 0xFFFFFFFFu
 #if !DSP_CPU1 || !OP_E3
 #error "OP_WP4_ERB needs the second core (DSP_CPU1) and OP_E3 (its figures)"
 #endif
@@ -371,12 +381,26 @@ static inline __attribute__((always_inline)) void wp4_after(uint32_t t0, uint32_
         wp4_dsum = wp4_csum = wp4_nblk = 0;
     }
 }
+#if OP_WP4_CHECK                                       /* the parity image (never the timing image): CPU1 must be idle before CPU0 starts a block or sets the engine; the finished check's verdict goes to E3 */
+static void wp4_chk_wait(void)
+{
+    uint32_t r;
+    if (px_wp4_chk_pending() && fm1_cpu1_wait() < 0) { a_c1_off(); px_wp4_chk_drop(); }
+    while (px_wp4_chk_take(&r)) {
+        if (r == PX_WP4_CHK_DISCARD_V) e3_add(&e3_c0[E3_C0_WCHKX], 1u, 0u);
+        else e3_add(&e3_c0[E3_C0_WCHK], r, 0u);          /* n = checks, over = checks that differed, max = the worst (output words | 1<<16 for the state) */
+    }
+}
+#else
+#define wp4_chk_wait() ((void)0)
+#endif
 #endif
 static void a_block(const uint8_t *data, int len)      /* a guitar block: its DSP started, or run */
 {
 #if OP_C2PROBE
     const uint32_t c2p_now = fm1_ticks();              /* WP4: this block's start (its makespan is measured from here) */
 #endif
+    wp4_chk_wait();                                    /* (WP4 parity image only) */
     a_collect();                                       /* a_in must no longer be read by CPU1 */
     const uint32_t *s = (const uint32_t *)data;
     uint32_t n = (uint32_t)len / 8u;                   /* 2 32-bit words per frame */
@@ -523,6 +547,7 @@ static void audio_apply(void)                          /* the preset to the engi
     if (live) { a_xft = 0; for (uint32_t t = 0; a_xf != 0.0f && t < 400u; t++) fm1_delay_us(100); }   /* (40 ms at most) */
     const uint32_t t0 = fm1_ticks();
     if (a_running) fm1_irq_mask(FM1_IRQ_ALNK0);
+    wp4_chk_wait();
     a_collect();                                       /* CPU1 must not process during the recompute */
     px_engine_set(&g_eng, &pp);
     a_swset = fm1_ticks() - t0;
@@ -537,6 +562,7 @@ static void audio_reset(void)                          /* after a NaN: engine re
     px_preset_t pp;
     ui_to_px(&pp);
     if (a_running) fm1_irq_mask(FM1_IRQ_ALNK0);
+    wp4_chk_wait();
     a_collect();
     px_engine_init(&g_eng, 44100.0f);
     px_engine_globals(&g_eng, &a_gl);                  /* v75 (the init cleared them) */

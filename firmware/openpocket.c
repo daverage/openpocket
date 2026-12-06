@@ -26,6 +26,9 @@
 #ifndef OP_WP4_ERB
 #define OP_WP4_ERB 0       /* WP4 design B (px_audio.h, engine/px_erb_par.h): POLY OCTAVES' bank on both cores; needs OP_E3 and the engine's PX_WP4_ERB; a research flag, off in the release */
 #endif
+#ifndef OP_WP4_CHECK
+#define OP_WP4_CHECK 0     /* WP4 parity image: CPU1 re-runs the single-core bank on sampled calls and compares (needs OP_WP4_ERB; never the timing image) */
+#endif
 #ifndef OP_K6
 #define OP_K6 0            /* WP2-K6: watchdog capture v2 (fm1_sys.h op_wd, fm1_irq.h hook, px_k6.h read-out); a research flag, off in the release */
 #endif
