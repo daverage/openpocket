@@ -31,7 +31,7 @@ with oversampling on private state; W2 64 biquads written out, 5928 bytes of **f
 
 Raw evidence, kept: `docs/research/wp4/c2-pilot-2026-12-06T1319Z.log` (Studio Clean, full decoded record), `c2-run1-2026-12-06T1320Z.log` (Poly Fuzz),
 `c2-crash1-raw-2026-12-06T1338Z.json` (the aborted record's 7152 raw words and the last PING, read before 1006 was restored); copies in
-`Ultrarig/research-private/evidence/wp4/`. The first pilot attempt (`…T1314Z`) completed on the pedal but the driver's wait condition failed
+the maintainers' local evidence store. The first pilot attempt (`…T1314Z`) completed on the pedal but the driver's wait condition failed
 (home preset equal to the target, so `seq` never moved); fixed in `c2dump.mjs` (it now never uses the target as the home preset). Its record was lost
 when the preset was restored and a new experiment began; the second pilot repeated it.
 
@@ -166,7 +166,7 @@ Total diagnostic runtime is well over the owner's 600 s rule. The cold-start and
 
 `flash` of the backup `BlackBox_1006.fwsc` (sha256 26f1740572a82a78c690cf5d60fffba9ae40efb992ed0ea13d207bfcf5ab3b3c): "the pedal reports BlackBox_1006".
 After: 52 presets and 52 slots equal to `presets-before.json` (JSON-equal), slot 26, tuner 440, hpf 80, EQ flat, limiter 0, tuner lights 1, USB audio on, reamp off,
-second core on, load 21 %, 0 xruns. (Files in `Ultrarig/research-private/evidence/wp4/`.)
+second core on, load 21 %, 0 xruns. (Files in the maintainers' local evidence store.)
 
 ## 8. What this means for A (pipeline) and B (ERB band split)
 
@@ -190,14 +190,14 @@ Approve or change: (a) the 1015 image as built (sha above), (b) `C2P_ETM1` on or
 steps by hand (the second core stays off after a fault until then). Flash command, once approved:
 `node tools/op.mjs flash --confirm-flash --package docs/firmware/c2probe/BlackBox_1015.fwsc --manifest docs/firmware/c2probe/manifest.json`,
 then `node tools/research/c2probe/c2dump.mjs chk --read`, then the plan above, then restore 1006 from
-`Ultrarig/research-private/evidence/wp1-hw-ab/backup/` and verify the 52 presets and global settings as in section 7.
+the local pre-run preset backup (kept out of the repository) and verify the 52 presets and global settings as in section 7.
 
 ## 10. Hardware results (2026-12-06, BlackBox_1016 then 1017, both `C2P_ETM1=0`; pedal restored to 1006)
 
 Images: 1016 sha a9d79c0e... (the build the run plan was approved for; its .fwsc was overwritten by an accidental rebuild, symbols/map kept as
 `symbols-1016.txt`, `openpocket-1016.map`). 1017 sha d2f19bad... = 1016 + the previous boot's crash record (`fm1_crash`, `.noinit`) copied into new F-region
 words 128..167 (`C2P_FX_CRASH`; NFX 128 -> 168); same layout (`c2p_wram` 0x01c5ff64, `c2p_wflash` 0x02002b36, 5928 B each), no ETM1 write (literal 0x1EEF3C0 absent),
-host tests (probe logic 9102 words/759 pages, reader, engine parity) pass. Evidence: `docs/research/wp4/c2-{s1,s2,crash2,crash3,s4,s5,s6}-*` (copied to `research-private/evidence/wp4/`).
+host tests (probe logic 9102 words/759 pages, reader, engine parity) pass. Evidence: `docs/research/wp4/c2-{s1,s2,crash2,crash3,s4,s5,s6}-*` (also kept in the maintainers' local evidence store).
 
 ### 10.1 Measured: a second job beside the production chain (CPU0 working while CPU1 runs the chain), per 2903 us block
 | preset (slot) | CPU1 chain J (us, % block) | + publish/enc = makespan | CPU0 work done in that window | sigma1 (CPU1 slowdown) | sigma0 (CPU0 slowdown) | late / >95 % blocks | faults |

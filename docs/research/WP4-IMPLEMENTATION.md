@@ -160,7 +160,7 @@ fault) before deciding anything; do not repeat the W2/W4 synthetic experiments u
 Restore the production image 1006 afterwards and verify it:
 
 ```
-B=~/Documents/GitHub/Ultrarig/research-private/evidence/wp1-hw-ab/backup
+B=<local directory with the production 1006 package, its manifest and the pre-run preset backup (kept out of the repository)>
 node tools/op.mjs flash --confirm-flash --package $B/BlackBox_1006.fwsc --manifest $B/manifest.json
 node ../openpocket-iolat/tools/research/iolat/backup.mjs     # presets against presets-before.json
 node tools/research/c2probe/c2ping.mjs                      # second core ON

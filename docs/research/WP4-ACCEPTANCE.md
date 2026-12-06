@@ -5,9 +5,15 @@ default 0 in the source. Evidence: `docs/research/wp4/acceptance-20261206T2056Z/
 
 ## 1. Decision
 
-The owner accepted the implementation and its measured results (A-B-B-A below), then, during the acceptance run, **stopped the 60-minute soak early and
-asked for the work to be marked as a success**. This document records that decision. It does **not** turn the checklist items that were not run into
-passes: section 3 lists exactly what was and was not done.
+The owner accepted the implementation and its measured results (A-B-B-A below), stopped the 60-minute soak early, and then **accepted WP4 for local
+production integration with the concurrent DSP feature disabled by default** (\`OP_WP4_ERB\` / \`PX_WP4_ERB\` = 0). The measured 34.1 % critical-path reduction,
+the on-chip parity evidence and the partial stability qualification below are preserved as they stand.
+
+**WP4 is not fully production-qualified.** The checklist items in section 3 that were not run are not passes. They stay **explicitly open and are carried
+into WP8 (core qualification)**: the full 60-minute soak, cold starts 2 and 3, parameter extremes and voicings on the chip, preset switching / bypass / effect
+transitions, the by-ear listening assessment, and hardware helper recovery (the research images 1020/1021 stay unflashed and are not part of production
+packaging: \`package\` ships only \`firmware/openpocket.bin\` and the top-level \`docs/firmware/*.fwsc\`). The concurrent path is not extended to Poly Fuzz.
+The firmware packages, preset backups and device-state files of the acceptance run are kept local, not in the repository.
 
 ## 2. Headline results (unchanged from WP4-IMPLEMENTATION.md section 8)
 
@@ -60,16 +66,14 @@ afterwards. **They were not flashed**; each flash needs the owner's approval.
 CPU0 is the master: a CPU0 fault is a pedal reset the mailbox cannot retire. The audio interrupt holds CPU0 longer (about 1.49 ms of 2.90 ms). The two
 cores share cache lines at the band boundary. Unaffected presets measured +0.2..0.5 points (layout effect, section 8.2a). Total work is +12 %.
 
-## 7. Production integration recommendation
+## 7. Production integration (approved locally; flag default 0)
 
-1. Integrate behind the flag, **default 0**, so the production image stays byte-identical until the owner switches it on. The kernel, hooks and tests are
-   ready on branch `wp4-dual-core` (HEAD after this commit); nothing is pushed or merged.
-2. The owner's decision (section 1) stands as the acceptance. The evidence it rests on is the A-B-B-A run, 6,794 on-chip parity checks, one clean cold
-   start and 22 minutes of soak. Before **turning the flag on in a release**, the unrun items are cheap to close and are recommended: cold starts 2 and
-   3, the parameter-extreme and preset-storm runs (`steps-extremes.json`, about 12 minutes, on 1018 and on the parity image 1019 for W_CHK), the helper-recovery
-   images 1020/1021, and a by-ear listen (A/B captures against 1006).
-3. Do not extend to Poly Fuzz or start WP5 on the strength of this record without that decision from the owner.
-4. Keep clock, voltage, regulator, watchdog and audio buffering as they are (unchanged by this work).
+1. WP4 is merged into the local \`main\` behind its flags, **default 0**. Flag-off images are byte-identical to \`main\` before the merge (verified at merge time,
+   see the merge record in WP4-IMPLEMENTATION.md). Nothing is pushed or flashed.
+2. The evidence it rests on: the A-B-B-A run, 6,794 on-chip parity checks, one clean cold start and 22 minutes of soak. Turning the flag **on** in a
+   released image waits for the open items above (WP8).
+3. WP4 stays available behind its flags so that WP5 can be tested alone and combined with concurrent execution.
+4. Clock, voltage, regulator, watchdog and audio buffering are unchanged by this work.
 
 ## 8. State after the run
 

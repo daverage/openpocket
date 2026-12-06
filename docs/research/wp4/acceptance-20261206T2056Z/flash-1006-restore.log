@@ -1,0 +1,19 @@
+flash (FLASH)
+package BlackBox_1006.fwsc: BlackBox_1006, SHA-256 26f1740572a82a78… matches the manifest
+pedal: BlackBox_1018 on "OpenPocket"
+updating BlackBox_1018 -> BlackBox_1006: do not unplug the pedal
+  start
+  loader
+  write: 250 requests
+  write: 500 requests
+  write: 750 requests
+  write: 1000 requests
+  write: 1250 requests
+  write: 1500 requests
+  write: 1750 requests
+  write: 2000 requests
+  write: 2250 requests
+  write: 2500 requests
+  reboot
+  done
+done: the pedal reports BlackBox_1006.

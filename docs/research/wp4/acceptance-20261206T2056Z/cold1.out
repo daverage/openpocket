@@ -1,0 +1,25 @@
+2026-12-06T22:02:51.313Z watching; pedal present: true
+2026-12-06T22:03:21.301Z port gone
+2026-12-06T22:03:34.582Z port back after 13.3 s
+BlackBox_1018 v118 WP4: second core ON, load 21%, xrun 0
+BlackBox_1018 slot 26 global {"tuner":440,"hpf":80,"eq":[0,0,0,0,0],"lim":0,"tunerLights":1,"lightsOff":false} usbAudio true slots 52 presets 8f67af111f9c6dad -> docs/research/wp4/acceptance-20261206T2056Z/cold1-state.json
+{"t":"2026-12-06T22:03:51.066Z","ev":"start","label":"cold1-p18","seconds":60,"presets":["18:POLY OCTAVES"],"rec":{"magic":1160970241,"win":1024,"period":69648,"nmetric":13,"blocks":6782,"late":0,"jobs":6782,"m":{"C1_RUN":{"n":6782,"max":16014,"over":0,"wn":638,"wmax":14516,"wsum":9059500,"lmax":14526,"lsum":14798012,"lsum_max":15480996,"nwin":6},"C1_PICK":{"n":6771,"max":4,"over":0,"wn":627,"wmax":4,"wsum":1796,"lmax":4,"lsum":2977,"lsum_max":3009,"nwin":6},"C1_TURN":{"n":6772,"max":16016,"over":0,"wn":628,"wmax":14519,"wsum":9075758,"lmax":14530,"lsum":14800989,"lsum_max":15483985,"nwin":6},"C0_WAIT":{"n":6773,"max":15990,"over":6773,"wn":629,"wmax":14610,"wsum":9072902,"lmax":14653,"lsum":14773154,"lsum_max":15455687,"nwin":6},"C0_ENC":{"n":6774,"max":2914,"over":0,"wn":630,"wmax":2914,"wsum":1663085,"lmax":2809,"lsum":2703332,"lsum_max":2703332,"nwin":6},"C0_DEC":{"n":6774,"max":16122,"over":0,"wn":631,"wmax":14742,"wsum":9185903,"lmax":14784,"lsum":14909203,"lsum_max":15592844,"nwin":6},"C0_GAP":{"n":6774,"max":69818,"over":0,"wn":630,"wmax":69818,"wsum":43937792,"lmax":69804,"lsum":71303169,"lsum_max":71303169,"nwin":6},"W_MAKE":{"n":0,"max":0,"over":0,"wn":0,"wmax":0,"wsum":0,"lmax":0,"lsum":0,"lsum_max":0,"nwin":0},"W_JOIN0":{"n":0,"max":0,"over":0,"wn":0,"wmax":0,"wsum":0,"lmax":0,"lsum":0,"lsum_max":0,"nwin":0},"W_JOIN1":{"n":0,"max":0,"over":0,"wn":0,"wmax":0,"wsum":0,"lmax":0,"lsum":0,"lsum_max":0,"nwin":0},"W_RED":{"n":0,"max":0,"over":0,"wn":0,"wmax":0,"wsum":0,"lmax":0,"lsum":0,"lsum_max":0,"nwin":0},"W_FELL":{"n":0,"max":0,"over":0,"wn":0,"wmax":0,"wsum":0,"lmax":0,"lsum":0,"lsum_max":0,"nwin":0},"W_M":{"n":0,"max":0,"over":0,"wn":0,"wmax":0,"wsum":0,"lmax":0,"lsum":0,"lsum_max":0,"nwin":0}},"cal":{"timerReadTicks":1.5625,"addTicks":3}}}
+
+== slot 18 POLY OCTAVES (end)
+blocks 27243 late 0 jobs 88608 period 2902 us; self-cost per timer read 1.5625 ticks, per e3_add 3 ticks (0.13 us) load 47 peak 58 secondCore true
+metric           n  mean us  wmax us    max us    over  worst-win mean  load%  worst%
+C1_RUN       88608   241.96   349.79    667.25       0          629.92    8.3    21.7
+C1_PICK      88612     0.11     0.54      7.29       0            0.12      0       0
+C1_TURN      88616   242.06   349.92    667.33       0          630.04    8.3    21.7
+C0_WAIT      88620      2.5    13.42    666.25   40295          628.89    0.1    21.7
+C0_ENC       27247   1486.7   1499.5   1797.54   20459         1487.84   51.2    51.3
+C0_DEC       27247     5.26    13.21    671.75       0          634.47    0.2    21.9
+C0_GAP       27247  2901.33  2908.63   2912.29       0         2901.33    100     100
+W_MAKE       20462  1375.18  1387.17   1685.42       0         1380.31   47.4    47.6
+W_JOIN0      20463     0.74     7.96     61.33     195             1.9      0     0.1
+W_JOIN1      20451     5.69    16.79    166.79   17461            9.07    0.2     0.3
+W_RED        20452    55.47    62.79     67.83   20452           55.68    1.9     1.9
+W_FELL       20452        0        0         0       0               0      0       0
+W_M          20453     0.75     0.75      0.75       0            0.75      0       0
+{"t":"2026-12-06T22:04:51.443Z","ev":"end","snaps":55,"file":"docs/research/wp4/acceptance-20261206T2056Z/e3logs/e3-cold1-p18-2026-12-06T2203Z.log"}
+== cold1 done

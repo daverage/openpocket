@@ -15,7 +15,7 @@ Line numbers refer to this tree.
   verifiable without the map file (open question Q3).
 - **Memory facts (handbook, not measured by us):** no data cache in front of SRAM; the instruction cache (flash XIP)
   is shared by both cores; RAM code fetches ~1.5 cycles/word; "cores do not slow each other's accesses"
-  (`Ultrarig/research-private/optimisation-register.md` P1-3; `docs/HARDWARE-HANDBOOK.md:46-50,454`). The last claim
+  (`docs/HARDWARE-HANDBOOK.md:46-50,454`). The last claim
   is the one WP4 depends on and is unverified for two cores both running RAM code against POOL data.
 - **"Independent voices" in Poly Octaves.** Preset 18 is `PX_PIT_POLYOCT_HQ` (`engine/px_dsp.c:723`). It does not run
   voice loops; it runs one ERB filter bank (`erb_octaves` -> `erb_bank_t`, `engine/px_erb.h:223-360,414-440`) whose
@@ -102,7 +102,7 @@ separate state (`px_banksyn.h` has no reference to `ps_*` or `erb_pitch`; grep).
 Contention is modelled as a slowdown factor sigma >= 1 on work while both cores compute (sigma0 for CPU0, sigma1 for
 CPU1). Sources: SRAM bank/bus arbitration for RAM code fetch and POOL data; the shared i-cache for the flash-resident
 remainder (`triode_block`, unknown inlining); the shared FFT unit (not used by any shipped effect:
-optimisation-register P1-2, so excluded). **sigma is the unknown that decides WP4.** Range carried: 1.0 (handbook
+the maintainers' internal optimisation register, so excluded). **sigma is the unknown that decides WP4.** Range carried: 1.0 (handbook
 claim) to 1.3 (**ESTIMATE**, pessimistic).
 
 Deadline: CPU0 must have the block before `a_send` copies it; completion = ENC + makespan T. Today T = J (CPU1 RUN).
