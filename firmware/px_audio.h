@@ -344,6 +344,9 @@ static void a_block(const uint8_t *data, int len)      /* a guitar block: its DS
 }
 static void a_send(int32_t *d, uint32_t n)             /* an output block filled: the block a_block just started */
 {
+#if OP_E3
+    const uint32_t e3_t0 = fm1_ticks();                /* WP2-E3: this a_send's time (the wait for the job is in it) */
+#endif
 #if OP_UADEV
     uad_send();
 #endif
@@ -356,6 +359,9 @@ static void a_send(int32_t *d, uint32_t n)             /* an output block filled
         px_ua_block(d, n);
         a_uat = fm1_ticks() - t;
     }
+#endif
+#if OP_E3
+    e3_add(&e3_c0[E3_C0_DEC], fm1_ticks() - e3_t0, E3_LIM_DEC);
 #endif
 }
 #define A_ORDER_TICKS (A_BUDGET / 4u)                  /* an a_enc this soon after an a_dec is the same interrupt's (it comes within microseconds) */

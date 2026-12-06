@@ -70,6 +70,9 @@ fm1_crash_ctx_t fm1_crash_ctx[FM1_CRASH_CTX_N] __attribute__((section(".noinit")
 
 extern const char fm1_fatal_stubs[];
 static void fm1_fault(const fm1_crash_t *c);   /* application: report, then reset */
+#if OP_K6
+static void op_wd_enter(const uint32_t *f);     /* WP2-K6 (watchdog capture v2): the first thing the handler does, plain stores only */
+#endif
 
 static void fm1_irq_init(void)
 {
@@ -121,6 +124,9 @@ void fm1_fault_c(uint32_t *f)
     static volatile uint32_t in_fault;
     uint32_t i, count = fm1_crash.magic == FM1_CRASH_MAGIC ? fm1_crash.count : 0;
     uint32_t early = fm1_crash.magic == FM1_CRASH_MAGIC ? fm1_crash.early : 0;
+#if OP_K6
+    op_wd_enter(f);
+#endif
 #if FM1_CPU1
     if (fm1_cpu1_fault_c(f))
         return;

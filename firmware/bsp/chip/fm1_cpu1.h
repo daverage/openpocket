@@ -81,6 +81,9 @@ static struct {
     volatile uint32_t request;                  /* CPU0: the job's number (request + 1 hands fn(arg) over) */
     fm1_cpu1_fn volatile fn;
     volatile uint32_t arg, check;
+#if OP_E3
+    volatile uint32_t tpub;                     /* WP2-E3: CPU0's timer reading when it published the job (px_e3.h) */
+#endif
     volatile uint32_t ready __attribute__((aligned(32)));   /* CPU1: it started */
     volatile uint32_t complete, rejected;       /* the last job it finished; the jobs it would not run */
     volatile uint32_t misread, jobs;            /* the last refused, as it read it; how many it ran */
@@ -142,7 +145,18 @@ void __attribute__((section(".c1_text"), noreturn, used)) fm1_cpu1_main(void)
             fm1_cpu1_fn fn = fm1_cpu1_mb.fn;
             uint32_t arg = fm1_cpu1_mb.arg;
             if (fm1_cpu1_mb.check == FM1_CPU1_CHECK(fn, arg, request)) {
+#if OP_E3
+                const uint32_t e3_tp = fm1_cpu1_mb.tpub, e3_t0 = FM1_T4_CNT;
+#endif
                 fn(arg);                        /* the work itself runs from the flash */
+#if OP_E3
+                {
+                    const uint32_t e3_t1 = FM1_T4_CNT;
+                    e3_add(&e3_c1[E3_C1_RUN], e3_t1 - e3_t0, E3_LIM_RUN);
+                    e3_add(&e3_c1[E3_C1_PICK], e3_t0 - e3_tp, E3_LIM_PICK);
+                    e3_add(&e3_c1[E3_C1_TURN], e3_t1 - e3_tp, E3_LIM_TURN);
+                }
+#endif
                 fm1_cpu1_mb.jobs++;
                 done = request;
                 FM1_CPU1_SYNC();
@@ -274,6 +288,9 @@ static inline int fm1_cpu1_run(fm1_cpu1_fn fn, uint32_t arg)
     fm1_cpu1_mb.fn = fn;
     fm1_cpu1_mb.arg = arg;
     fm1_cpu1_mb.check = FM1_CPU1_CHECK(fn, arg, request);
+#if OP_E3
+    fm1_cpu1_mb.tpub = FM1_T4_CNT;
+#endif
     FM1_CPU1_SYNC();
     fm1_cpu1_mb.request = request;
     FM1_CPU1_SYNC();
@@ -301,8 +318,12 @@ static int fm1_cpu1_wait(void)
             fm1_cpu1_retire(FM1_CPU1_MISREAD);
             return -1;
         }
-        if (fm1_cpu1_mb.complete == fm1_cpu1_mb.request)
+        if (fm1_cpu1_mb.complete == fm1_cpu1_mb.request) {
+#if OP_E3
+            e3_add(&e3_c0[E3_C0_WAIT], fm1_ticks() - t0, E3_LIM_WAIT);
+#endif
             return 0;
+        }
         if ((uint32_t)(fm1_ticks() - t0) >= FM1_CPU1_TIMEOUT_US * FM1_TICKS_PER_US) {
             fm1_cpu1_retire(FM1_CPU1_LATE);
             return -1;

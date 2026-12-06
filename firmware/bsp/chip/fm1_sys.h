@@ -159,14 +159,91 @@ static int fm1_power_stock(void)
 #define FM1_P3_RST_SRC 0x12u
 #define FM1_P3_PR_PWR 0xA0u
 
+#if OP_K6
+#ifndef OP_K6_IRQ
+#define OP_K6_IRQ 0   /* see openpocket.c: interrupt-mode arming is rejected for production */
+#endif
+/* research/io-latency, watchdog diagnostic v2 (WP2-K6: ported from the research branch; every line of it is under OP_K6, default off).
+ * The retained record: .noinit, so a reset keeps it and nothing in start-up clears it. Each boot copies the last boot's `cur`
+ * to `prev` first, then starts a new `cur`: the boot after a reset can read what the one before it had written last.
+ * cur[]: 0 boot seq, 1 progress markers (WDM_*), 2 P33 RST_SRC (sticky), 3 0x100C0 (system reset), 4/5 WDT_CON before/after,
+ * 6/7 VLD_KEEP before/after, 8/9 the undocumented system-side register at 0x13E04 before/after, 10 ICFG word of vector 10,
+ * 11 ICFG word of vector 1, 12 VEC[10], 13 VEC[1], 14 TIMER4 at the last watchdog feed, 15 feeds, 16 main loops, 17 audio blocks,
+ * 18 stage, 19 TIMER4 at the last progress snapshot, 20 CPU1 jobs completed, 21 CPU1 jobs submitted, 22 TIMER4 at the handler's
+ * entry, 23 (vector << 8) | flags (1 vector 10 routed, 2 reset-mode fallback in force, 4 handler entered), 24 global icfg at the last
+ * snapshot, 25 strikes, 26 test mode, 27..29 spare. */
+#define OP_WD_MAGIC 0x57443256u
+#define OP_WD_N 30u
+enum {
+    WDM_ARM = 1u << 0, WDM_CLR = 1u << 1, WDM_TMO = 1u << 2, WDM_IRQ = 1u << 3, WDM_FEEDBIT = 1u << 4, WDM_EXPT = 1u << 5,
+    WDM_EN = 1u << 6, WDM_SYS = 1u << 7, WDM_IRQINIT = 1u << 8, WDM_ROUTE = 1u << 9, WDM_MAIN = 1u << 10, WDM_LOOP = 1u << 11,
+    WDM_TEST = 1u << 12, WDM_ENTER = 1u << 13, WDM_VEC10 = 1u << 14, WDM_VEC1 = 1u << 15, WDM_CAPTURED = 1u << 16,
+    WDM_FALLBACK = 1u << 17, WDM_STRIKES_CLR = 1u << 18
+};
+#define FM1_SYS_WDT_REG (*(volatile uint32_t *)0x13E04u)   /* undocumented system-side register; the SDK's wdt_init ORs 0x10 into it */
+struct op_wd_s { uint32_t magic, strikes, prev[OP_WD_N], cur[OP_WD_N], tdone; };   /* tdone: the deliberate fault (OP_K6_TEST) has run since the power came on */
+struct op_wd_s op_wd __attribute__((section(".noinit")));   /* not static, as fm1_crash: the compiler must not assume a zero start */
+#define OP_WD_MK op_wd.cur[1]
+static void fm1_wdt_feed(void);
+#endif
+
 static void fm1_wdt_arm(uint8_t t)
 {
+#if OP_K6
+    /* the SDK's wdt_init (cpu.a wdt.c) in its order: WDT_CON = 0; WDT_CON = t & 15; wdt_set_irq(1): WDT_CON |= 0x20, |= 0x40, VLD_KEEP bit 6 = 1;
+     * wdt_enable: WDT_CON |= 0x10; then *(0x13E04) |= 0x10 as a 32-bit read-modify-write. Each step leaves a marker. After 3 strikes (the handler
+     * fired in 3 boots in a row) the reset-mode form is used instead (wdt_set_irq(0), wdt_reset_enable): a hardware reset, no interrupt. */
+    uint32_t i, mk = 0;
+    if (op_wd.magic != OP_WD_MAGIC) {
+        op_wd.magic = OP_WD_MAGIC; op_wd.strikes = 0; op_wd.tdone = 0;
+        for (i = 0; i < OP_WD_N; i++) { op_wd.prev[i] = 0; op_wd.cur[i] = 0; }
+    } else {
+        for (i = 0; i < OP_WD_N; i++) { op_wd.prev[i] = op_wd.cur[i]; op_wd.cur[i] = 0; }
+        op_wd.cur[0] = op_wd.prev[0] + 1u;
+    }
+    op_wd.cur[2] = fm1_p33_read(FM1_P3_RST_SRC);
+    op_wd.cur[3] = FM1_RST_SRC;
+    op_wd.cur[4] = fm1_p33_read(FM1_P3_WDT_CON);
+    op_wd.cur[6] = fm1_p33_read(FM1_P3_VLD_KEEP);
+    op_wd.cur[8] = FM1_SYS_WDT_REG;
+    mk |= WDM_ARM; OP_WD_MK = mk;
+    fm1_p33_write(FM1_P3_WDT_CON, 0);                             mk |= WDM_CLR; OP_WD_MK = mk;
+    fm1_p33_write(FM1_P3_WDT_CON, (uint8_t)(t & 0x0Fu));          mk |= WDM_TMO; OP_WD_MK = mk;
+    if (OP_K6_IRQ && op_wd.strikes < 3u) {
+        fm1_p33_or(FM1_P3_WDT_CON, 0x20);                         mk |= WDM_IRQ; OP_WD_MK = mk;
+        fm1_p33_or(FM1_P3_WDT_CON, 0x40);                         mk |= WDM_FEEDBIT; OP_WD_MK = mk;
+        fm1_p33_or(FM1_P3_VLD_KEEP, 0x40u);                       mk |= WDM_EXPT; OP_WD_MK = mk;
+        fm1_p33_or(FM1_P3_WDT_CON, 0x10);                         mk |= WDM_EN; OP_WD_MK = mk;
+        FM1_SYS_WDT_REG |= 0x10u;                                 mk |= WDM_SYS; OP_WD_MK = mk;
+    } else {                                                      /* exactly the production arming: reset mode, no interrupt */
+        fm1_p33_write(FM1_P3_WDT_CON, 0);
+        fm1_p33_and(FM1_P3_VLD_KEEP, (uint8_t)~0x40u);
+        fm1_p33_write(FM1_P3_WDT_CON, (uint8_t)((t & 0x0Fu) | 0x40u));
+        fm1_p33_or(FM1_P3_WDT_CON, 0x10);
+        mk |= WDM_ARM | WDM_FALLBACK | WDM_EN; OP_WD_MK = mk;
+        op_wd.cur[23] |= 2u;
+    }
+    op_wd.cur[5] = fm1_p33_read(FM1_P3_WDT_CON);
+    op_wd.cur[7] = fm1_p33_read(FM1_P3_VLD_KEEP);
+    op_wd.cur[9] = FM1_SYS_WDT_REG;
+    op_wd.cur[25] = op_wd.strikes;
+#else
     fm1_p33_write(FM1_P3_WDT_CON, 0);
     fm1_p33_and(FM1_P3_VLD_KEEP, (uint8_t)~0x40u);           /* WDT_EXPT_EN = 0: plain reset */
     fm1_p33_write(FM1_P3_WDT_CON, (uint8_t)((t & 0x0Fu) | 0x40u));   /* timeout, reset mode, clear */
     fm1_p33_or(FM1_P3_WDT_CON, 0x10);                        /* enable */
+#endif
 }
+#if OP_K6
+static void fm1_wdt_feed(void)
+{
+    fm1_p33_or(FM1_P3_WDT_CON, 0x40);
+    op_wd.cur[14] = FM1_T4_CNT;                              /* the time of the last feed that completed, and how many */
+    op_wd.cur[15]++;
+}
+#else
 static void fm1_wdt_feed(void) { fm1_p33_or(FM1_P3_WDT_CON, 0x40); }
+#endif
 static void fm1_wdt_stop(void) { fm1_p33_write(FM1_P3_WDT_CON, 0); }
 
 /* the watchdog feed and a busy wait with nothing called, for code that runs from RAM (.ram_text) while the flash

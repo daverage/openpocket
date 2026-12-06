@@ -17,10 +17,40 @@
 #define DSP_CPU1 0
 #endif
 #define FELUCCA_ID "FM-1_900"
+#ifndef OP_E3
+#define OP_E3 0            /* WP2-E3: the per-service timing record (px_e3.h); a research flag, off in the release */
+#endif
+#ifndef OP_K6
+#define OP_K6 0            /* WP2-K6: watchdog capture v2 (fm1_sys.h op_wd, fm1_irq.h hook, px_k6.h read-out); a research flag, off in the release */
+#endif
+#ifndef OP_K6_TEST
+#define OP_K6_TEST 0       /* WP2-K6 deliberate fault, once per power-up, 20 s after boot: 1 CPU0 stalls with interrupts off, no feeding; 3 the same with interrupts on; 4 a write to the null page (CPU exception) */
+#endif
+#ifndef OP_K6_IRQ
+#define OP_K6_IRQ 0        /* REJECTED for production (WP2, 2026-12-06): arming the watchdog in interrupt mode removed the hardware reset (two stall tests froze the pedal). OP_K6 keeps the production reset-mode arming unless this is set; do not set it in anything that is flashed for use */
+#endif
+#if (OP_K6_TEST == 1 || OP_K6_TEST == 3)
+#error "OP_K6_TEST 1/3 (CPU0 stall with the watchdog in interrupt mode) is rejected: it froze the pedal, see docs/research/WP2-K6.md"
+#endif
+#if OP_K6_IRQ && !OP_K6
+#error "OP_K6_IRQ needs OP_K6"
+#endif
+#ifndef OP_E7
+#define OP_E7 0            /* WP2-E7: the read-only diagnostics record (px_e7.h); a research flag, off in the release */
+#endif
 #include "fm1_time.h"
 #include "fm1_sys.h"
 #include "fm1_irq.h"
 #include "fm1_guard.h"
+#if OP_E3
+#include "px_e3.h"
+#endif
+#if OP_E7
+#include "px_e7.h"
+#endif
+#if OP_K6
+#include "px_k6.h"
+#endif
 #if DSP_CPU1
 #include "fm1_cpu1.h"
 #endif
@@ -281,6 +311,11 @@ static void hex8(char *b, uint32_t v){ static const char H[]="0123456789ABCDEF";
     for (int i=0;i<8;i++) b[i]=H[(v>>(28-4*i))&15u]; b[8]=0; }
 static void fm1_fault(const fm1_crash_t *c)
 {
+#if OP_K6                                /* WP2-K6: no screen, no waits (the record is what matters): the CPU reset, as the double-fault path */
+    (void)c;
+    *(volatile uint32_t *)0x10000u |= 1u << 4;
+    for (;;) { }
+#endif
     char h[9];
     lcd_rect(0,0,240,240,RED);
     lcd_text(8,8,"CRASH",WHT,RED,2);
@@ -527,6 +562,33 @@ static const char *const ST_NAME[ST_N] = {"?", "INPUTS", "PRESET", "ENGINE INIT"
 volatile struct { uint32_t magic, stage, blocks, load, peak, nans, c1, loops, crash_seen, safe; } op_diag
     __attribute__((section(".noinit")));
 static struct { uint8_t vdc0, vdc1, sys0, sys1, dcdc, rst, pinr; } op_pwr;   /* supplies, reset source, pin reset (fm1_cstart) */
+#if OP_K6
+/* The first thing fm1_fault_c does (fm1_irq.h): the vector and the time, as plain stores, before anything that could fail. The vector is the stub's index (fm1_vec.S):
+ * 10 = the watchdog interrupt (IRQ_RTC_WDT_IDX), 1 = the CPU exception. A strike is counted here and cleared again once the main loop has run 30 s;
+ * three in a row make the next boot arm the watchdog in reset mode (fm1_wdt_arm), which cannot enter this handler. */
+static void op_wd_enter(const uint32_t *f)
+{
+    uint32_t v = (f[19] - (uint32_t)(uintptr_t)fm1_fatal_stubs) / 6u - 1u;
+    op_wd.cur[22] = FM1_T4_CNT;
+    op_wd.cur[23] = (op_wd.cur[23] & 3u) | (v << 8) | 4u;
+    OP_WD_MK |= WDM_ENTER | (v == 10u ? WDM_VEC10 : 0u) | (v == 1u ? WDM_VEC1 : 0u);
+    op_wd.strikes++;
+}
+/* after fm1_irq_init: vector 10 enabled at priority 7 with the fatal stub left in VEC[10], so a watchdog interrupt reaches fm1_fault_c with a full register frame.
+ * Skipped in the reset-mode fallback. Only ICFG is written; the vector table, and every other vector, are as they were. */
+static void op_wd_route(void)
+{
+    uint32_t sh = (10u & 7u) * 4u;
+    OP_WD_MK |= WDM_IRQINIT;
+    if (OP_K6_IRQ && op_wd.strikes < 3u) {
+        FM1_ICFG(10) = (FM1_ICFG(10) & ~(0xFu << sh)) | (0xFu << sh);
+        op_wd.cur[23] |= 1u;
+        OP_WD_MK |= WDM_ROUTE;
+    }
+    op_wd.cur[10] = FM1_ICFG(10); op_wd.cur[11] = FM1_ICFG(1);
+    op_wd.cur[12] = FM1_VEC[10]; op_wd.cur[13] = FM1_VEC[1];
+}
+#endif
 static void op_stage(uint32_t s, const char *txt)
 {
     op_diag.stage = s;
@@ -592,8 +654,121 @@ static uint32_t ed_stat(uint32_t k)                    /* PING, after the flags 
 #endif
 }
 /* PING's profile (14 bits each): each block's share of an audio block's time over the last second (%, a_pf) */
+/* WP2 research records after the blocks' shares (research flags, off in the release): E3's timing record (px_e3.h), then E7's
+ * diagnostics (px_e7.h): each one page a PING (a page id, then 12 words as 3 figures each). The editor asks each figure twice
+ * (low byte, high byte): a page is copied at its first call (e3_ping_start / e7_ping_start). */
+#if OP_E3
+static uint32_t e3_cal, e3_hdr[E3_HDR];   /* e3_cal: the instrumentation's own cost, measured at boot (ticks x16: per timer read << 16 | per e3_add) */
+#define E3_PROF E3_NFIG
+static uint32_t e3_prof(uint32_t j)
+{
+    if (e3_ping_start(j)) {              /* (asked twice a figure: the page is copied at the first call) */
+        e3_hdr[0] = E3_MAGIC; e3_hdr[1] = E3_WIN; e3_hdr[2] = E3_PERIOD; e3_hdr[3] = E3_NMETRIC;
+        e3_hdr[4] = a_blocks; e3_hdr[5] = a_xrun;
+        e3_hdr[7] = e3_cal;
+#if DSP_CPU1
+        e3_hdr[6] = fm1_cpu1_mb.jobs;
+#endif
+        e3_snap(e3_hdr);
+    }
+    return e3_fig(j);
+}
+#else
+#define E3_PROF 0u
+#endif
+#if OP_E7
+#define E7_PROF E7_NFIG
+static uint32_t e7_cost_max, e7_rounds;
+static void e7_collect(void)             /* every word is a read: of RAM, of the clock and control registers, of the P33's analog registers */
+{
+    static const uint32_t clk[8] = {0x10014u, 0x1000Cu, 0x10008u, 0x119A8u, 0x119ACu, 0x119A0u, 0x40204u, 0x1EEE004u};
+    uint32_t i, *w = e7_w;
+    const uint32_t t0 = fm1_ticks();
+    for (i = 0; i < E7_NW; i++) w[i] = 0u;
+    w[0] = E7_MAGIC; w[1] = ms_now(); w[2] = a_blocks; w[3] = e7_cost_max; w[4] = e7_rounds;
+#if DSP_CPU1
+    w[5] = (uint32_t)fm1_cpu1_on | ((uint32_t)fm1_cpu1_gave_up << 4) | ((fm1_cpu1_fault.count & 0xFFu) << 8);
+    w[6] = fm1_cpu1_mb.request; w[7] = fm1_cpu1_mb.complete; w[8] = fm1_cpu1_mb.rejected; w[9] = fm1_cpu1_mb.misread; w[10] = fm1_cpu1_mb.jobs;
+#endif
+    if (fm1_crash.magic == FM1_CRASH_MAGIC) {
+        w[11] = fm1_crash.count; w[12] = fm1_crash.pc; w[13] = fm1_crash.rets; w[14] = fm1_crash.vec; w[15] = fm1_crash.emu;
+        w[16] = fm1_crash.dbg; w[17] = fm1_crash.sp; w[18] = fm1_crash.psr; w[19] = fm1_crash.icfg; w[20] = fm1_crash.uptime_ms; w[21] = fm1_crash.early;
+        for (i = 0; i < 4u; i++) w[22 + i] = fm1_crash.etm[i];
+        for (i = 0; i < FM1_CRASH_CTX_N; i++)             /* the register frame of the last crash, when it is still kept */
+            if (fm1_crash_ctx[i].count == fm1_crash.count && fm1_crash.count) {
+                w[50] = fm1_crash_ctx[i].count; w[51] = fm1_crash_ctx[i].pc;
+                for (uint32_t r = 0; r < 16u; r++) w[52 + r] = fm1_crash_ctx[i].r[r];
+                w[68] = fm1_crash_ctx[i].usp; w[69] = fm1_crash_ctx[i].ssp;
+            }
+    }
+    w[26] = op_diag.stage; w[27] = op_diag.blocks; w[28] = op_diag.load; w[29] = op_diag.peak; w[30] = op_diag.nans;
+    w[31] = op_diag.c1; w[32] = op_diag.loops; w[33] = op_diag.crash_seen; w[34] = op_diag.safe;
+    w[35] = (uint32_t)op_pwr.vdc0 | ((uint32_t)op_pwr.vdc1 << 8) | ((uint32_t)op_pwr.sys0 << 16) | ((uint32_t)op_pwr.sys1 << 24);
+    w[36] = (uint32_t)op_pwr.dcdc | ((uint32_t)op_pwr.rst << 8) | ((uint32_t)op_pwr.pinr << 16);
+    w[37] = fm1_vdc14() | (fm1_sysvdd() << 8) | ((uint32_t)fm1_p33_read(FM1_P3_RST_SRC) << 16);
+    for (i = 0; i < 4u; i++) { w[38] |= (uint32_t)fm1_p33_read(i) << (8u * i); w[39] |= (uint32_t)fm1_p33_read(4u + i) << (8u * i); }
+    w[40] = (uint32_t)fm1_p33_read(8u) | ((uint32_t)fm1_p33_read(9u) << 8) | ((uint32_t)fm1_p33_read(0x94u) << 16);
+    for (i = 0; i < 8u; i++) w[41 + i] = *(volatile uint32_t *)(uintptr_t)clk[i];
+    w[49] = FM1_RST_SRC;
+    const uint32_t d = fm1_ticks() - t0;
+    if (d > e7_cost_max) e7_cost_max = d;
+    e7_rounds++;
+}
+static uint32_t e7_prof(uint32_t j)
+{
+    if (e7_ping_start(j)) {
+        if (e7_round_start()) e7_collect();
+        e7_snap();
+    }
+    return e7_fig(j);
+}
+#else
+#define E7_PROF 0u
+#endif
+#if OP_K6
+#define K6_PROF K6_NFIG
+static void k6_collect(void)             /* the watchdog capture's record, copied (plain reads) */
+{
+    uint32_t i, *w = k6_w;
+    for (i = 0; i < K6_NW; i++) w[i] = 0u;
+    w[0] = K6_MAGIC; w[1] = op_wd.strikes; w[2] = FM1_SYS_WDT_REG; w[3] = op_wd.tdone; w[4] = OP_K6_TEST;
+    for (i = 0; i < OP_WD_N; i++) { w[6 + i] = op_wd.prev[i]; w[36 + i] = op_wd.cur[i]; }
+}
+static uint32_t k6_prof(uint32_t j)
+{
+    if (k6_ping_start(j)) {
+        if (k6_round_start()) k6_collect();
+        k6_snap();
+    }
+    return k6_fig(j);
+}
+#else
+#define K6_PROF 0u
+#endif
+#if OP_E3 || OP_E7 || OP_K6
+#define ED_PROF ((uint32_t)PX_NBLK + E3_PROF + E7_PROF + K6_PROF)
+static uint32_t ed_prof(uint32_t k)
+{
+    if (k < (uint32_t)PX_NBLK) return a_pf[k];
+    uint32_t j = k - (uint32_t)PX_NBLK;
+#if OP_E3
+    if (j < E3_PROF) return e3_prof(j);
+    j -= E3_PROF;
+#endif
+#if OP_E7
+    if (j < E7_PROF) return e7_prof(j);
+    j -= E7_PROF;
+#endif
+#if OP_K6
+    return k6_prof(j);
+#else
+    return 0u;
+#endif
+}
+#else
 #define ED_PROF ((uint32_t)PX_NBLK)
 static uint32_t ed_prof(uint32_t k) { return a_pf[k]; }
+#endif
 #if OP_BLE_TEST             /* the log channel (firmware/ble/ble_diag.h): only this image answers DIAG, the normal firmware does not change */
 #define ED_STATS 8u         /* PING also gives the Bluetooth heap's and tasks' lowest free bytes */
 #define ED_DIAG_LINES 5u
@@ -656,6 +831,23 @@ static void app_main(void)
     }
 #endif
 #if DSP_CPU1
+#if OP_E3
+    e3_reset();                          /* WP2-E3: the record starts empty, before the 2nd core can write to it */
+    {                                    /* the instrumentation's own cost, measured here (interrupts not yet on; the least of 16 runs): */
+        static e3_t cal; uint32_t best_add = 0xFFFFFFFFu, best_rd = 0xFFFFFFFFu;
+        for (uint32_t r = 0; r < 16u; r++) {
+            uint32_t t0 = fm1_ticks();
+            for (uint32_t i = 0; i < 256u; i++) { volatile uint32_t t = fm1_ticks(); (void)t; }
+            uint32_t d_rd = fm1_ticks() - t0;                 /* 256 timer reads */
+            t0 = fm1_ticks();
+            for (uint32_t i = 0; i < 256u; i++) e3_add(&cal, (i * 977u) & 0xFFFFu, E3_LIM_WAIT);
+            uint32_t d_add = fm1_ticks() - t0;                /* 256 e3_add calls */
+            if (d_rd < best_rd) best_rd = d_rd;
+            if (d_add < best_add) best_add = d_add;
+        }
+        e3_cal = ((best_rd * 16u / 256u) << 16) | ((best_add * 16u / 256u) & 0xFFFFu);   /* ticks x16 per timer read (high), per e3_add (low) */
+    }
+#endif
     fm1_cpu1_bar_build(403u);            /* a new build gives the 2nd core another chance (v40.4: its job and the blocks' loops changed) */
     fm1_cpu1_start();                    /* at boot, before audio and interrupts (Felucca) */
 #endif
@@ -680,6 +872,9 @@ static void app_main(void)
     }
 #endif
     for (int i = 0; i < 6; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }
+#if OP_K6
+    OP_WD_MK |= WDM_MAIN;
+#endif
     /* --- report of the previous boot, if it did not finish (or crashed) --- */
     int safe = 0;
     {
@@ -839,10 +1034,33 @@ static void app_main(void)
         {
             static uint32_t t_diag;
             op_diag.loops++;
+#if OP_K6
+            OP_WD_MK |= WDM_LOOP;
+            if (now > 30000u && op_wd.strikes && !(OP_WD_MK & WDM_STRIKES_CLR)) { op_wd.strikes = 0; OP_WD_MK |= WDM_STRIKES_CLR; }
+#if OP_K6_TEST
+            if (now > 20000u && !safe && !op_wd.tdone) {      /* one deliberate fault of CPU0 per power-up (the flag survives resets, not a power loss) */
+                op_wd.tdone = 1u; OP_WD_MK |= WDM_TEST; op_wd.cur[26] = OP_K6_TEST;
+#if OP_K6_TEST == 4
+                *(volatile uint32_t *)0u = 0xDEAD0004u;
+#elif OP_K6_TEST == 3
+                for (;;) { }
+#else
+                fm1_irq_off(); for (;;) { }
+#endif
+            }
+#endif
+#endif
             if (now - t_diag >= 100u) {
                 t_diag = now;
                 op_diag.blocks = a_blocks; op_diag.load = a_load; op_diag.peak = a_peak;
                 op_diag.nans = a_nan_count; op_diag.c1 = a_c1;
+#if OP_K6           /* the progress record: plain stores, every 100 ms */
+                op_wd.cur[16] = op_diag.loops; op_wd.cur[17] = a_blocks; op_wd.cur[18] = op_diag.stage; op_wd.cur[19] = FM1_T4_CNT;
+#if DSP_CPU1
+                op_wd.cur[20] = fm1_cpu1_mb.complete; op_wd.cur[21] = fm1_cpu1_mb.request;
+#endif
+                op_wd.cur[24] = fm1_icfg(); op_wd.cur[25] = op_wd.strikes;
+#endif
             }
         }
 #endif
@@ -945,6 +1163,9 @@ void fm1_cstart(void)
     guard.pending = 1;
     if (guard.failed >= 2u) { guard.failed = 0; guard.pending = 0; fm1_enter_uboot(); }
     fm1_irq_init();
+#if OP_K6
+    op_wd_route();
+#endif
     for (d = _bss_start; d < _bss_end; d++) *d = 0;
     for (d = _bss_hi_start; d < _bss_hi_end; d++) *d = 0;
     for (d = _pool_tail_start; d < _pool_tail_end; d++) *d = 0;

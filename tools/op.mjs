@@ -100,6 +100,18 @@ const commands = {
     "OP_CHANNEL=fuzzface-perf OP_TEST_VERSION=88 OP_DSP_EXTRA=-DPXP_FF_TABLE_EXP sh firmware/build.sh"]),
   "package-rangemaster-perf": () => inContainer(["sh", "-c",
     "OP_CHANNEL=rangemaster-perf OP_TEST_VERSION=89 OP_DSP_EXTRA='-DPXP_FF_TABLE_EXP -DPXP_RM_TABLE_EXP' sh firmware/build.sh"]),
+  // WP2 E3: per-service timing record (firmware/px_e3.h), research image, default off in production
+  "package-e3": () => inContainer(["sh", "-c",
+    "OP_CHANNEL=e3 OP_TEST_VERSION=107 OP_DSP_EXTRA='-DOP_E3=1' sh firmware/build.sh"]),
+  // WP2 E7: read-only diagnostics record (firmware/px_e7.h); with E3 as well ("package-e3e7") to check that E7's reads do not disturb the timing
+  "package-e7": () => inContainer(["sh", "-c",
+    "OP_CHANNEL=e7 OP_TEST_VERSION=108 OP_DSP_EXTRA='-DOP_E7=1' sh firmware/build.sh"]),
+  "package-e3e7": () => inContainer(["sh", "-c",
+    "OP_CHANNEL=e3e7 OP_TEST_VERSION=109 OP_DSP_EXTRA='-DOP_E3=1 -DOP_E7=1' sh firmware/build.sh"]),
+  // WP2 K6: watchdog capture v2 (fm1_sys.h op_wd, px_k6.h), with E7 for the crash record. "k6" feeds normally; the others stall CPU0 once, 20 s after boot (never flash without approval, unplug between images)
+  "package-k6": () => inContainer(["sh", "-c", "OP_CHANNEL=k6 OP_TEST_VERSION=110 OP_DSP_EXTRA='-DOP_K6=1 -DOP_E7=1' sh firmware/build.sh"]),
+  // package-k6-irqoff / -irqon (watchdog interrupt-mode stall tests) REJECTED: they froze the pedal; OP_K6_TEST 1/3 is now a compile error
+  "package-k6-fault": () => inContainer(["sh", "-c", "OP_CHANNEL=k6fault OP_TEST_VERSION=113 OP_DSP_EXTRA='-DOP_K6=1 -DOP_E7=1 -DOP_K6_TEST=4' sh firmware/build.sh"]),
   "package-test": () => inContainer(["sh", "-c", `OP_CHANNEL=midi-test sh firmware/build.sh && mkdir -p build && sha256sum ${TEST} > build/SHA256SUMS-midi-test && cat build/SHA256SUMS-midi-test`]),
   clean() {
     for (const p of ["build", "firmware/build", "firmware/build-ble", "firmware/openpocket.bin", "firmware/openpocket-ble.bin", "firmware/openpocket-midi-test.bin", "docs/firmware/midi-test", "firmware/openpocket-synth2.bin", "docs/firmware/synth2", "docs/firmware/manifest.json", "engine/px_render"]) {
