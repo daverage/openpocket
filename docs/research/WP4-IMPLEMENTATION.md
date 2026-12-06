@@ -214,6 +214,25 @@ All three run the existing single-job path in 1018 (`W_*` n = 0 for them). The s
 **its cause is not diagnosed** (the larger image and RAM code, a changed code layout, the per-block `px_engine_wp4_wants`; none measured). It is
 under 1 % of the block time but it is a regression on presets this work should not touch. Late blocks 0 in every state.
 
+### 8.2a Bounded review of that regression (acceptance step 0; static, no new image)
+
+Compared the linked ELFs of the 1007 (E3 baseline) and 1018 builds (`objdump -d`, instruction streams with absolute addresses masked):
+
+- The functions that carry the Poly Fuzz, Ziggy and Studio Clean single-job path are **instruction-for-instruction identical** in both images: `drive_buffer`
+  (355 instructions, 4 differ, all the absolute address of the same data object), `px_engine_part` (449 instructions, 3 differ, all constant-pool
+  addresses shifted by 96 bytes), `bq_block2`, `bq_chain` (same sizes). Nothing was added to the CPU1 job for these presets.
+- `px_engine_wp4_wants` (222 bytes) is called once a block on CPU0 and returns at the first test for a preset without Poly Octaves. It is outside
+  the CPU1 `C1_TURN` path that the table above measures. `dsp_block` gains one instruction; `a_enc`/`a_collect` were inlined differently, which is
+  not in the measured path.
+- What did change for these presets is only **where things live**: RAM code addresses of the hot functions moved (`drive_buffer` +0xD18,
+  `px_engine_part` +0x165E, so their alignment relative to 16 bytes changed) and the data they read moved by 25,388 bytes (+4 mod 8 on the
+  drive state). That is a layout effect.
+
+Result: **no clearly identified, low-risk cause that can be fixed in the code.** Fixing it would mean padding or pinning section addresses to
+reproduce the old layout, which is a hack that the next change undoes, and cannot be shown to be the cause without more images. Not done. The
+candidate stays 1018, unchanged. The regression is recorded as a measured layout-level cost of +0.2..0.5 points (up to ~12 us a block, under 0.5 % of
+the period) on presets that do not use the two-core path, not as explained.
+
 ### 8.3 Numerical parity on the chip (image 1019, `W_CHK`)
 
 Run with the same reamp stimulus: first with the input silent (the loop playback had failed to start), then with the guitar loops playing
