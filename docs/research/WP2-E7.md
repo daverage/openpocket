@@ -17,7 +17,7 @@ One record of 72 words, gathered once per round (when page 0 is requested) and t
 | 49 | system-side reset source 0x100C0 |
 | 50-69 | register frame of the last crash (r0-r15, usp, ssp) when `fm1_crash_ctx` still holds it |
 
-Stack high-water already comes with every PING (`stackFree`, `irqStackFree`). The pedal is bus/USB powered: there is no battery ADC, so "battery" is the supply levels above.
+Stack high-water already comes with every PING (`stackFree`, `irqStackFree`). The pedal also runs on a battery: the firmware reads the battery divider on PC9 every 2 s for the UI (`openpocket.c`, `draw_battery`), but **E7 does not expose the battery reading** (a gap; the supply levels above are the chip's own rails, not the battery). Battery pedal: unplugging USB does not power-cycle it, use its power switch.
 
 ## Reader
 `node tools/research/e3/e7dump.mjs [--json] [--repeat N --every s]` (PING only). It decodes the words, derives the CPU clock from PLL1 (`(PLL1_CON1[11:0] + 2) * 4/3` MHz when SYS_CLK_CON selects PLL1 x 2/3), and prints the crash record and frame.
