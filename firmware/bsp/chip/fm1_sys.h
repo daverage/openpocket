@@ -160,6 +160,9 @@ static int fm1_power_stock(void)
 #define FM1_P3_PR_PWR 0xA0u
 
 #if OP_K6
+#ifndef OP_K6_IRQ
+#define OP_K6_IRQ 0   /* see openpocket.c: interrupt-mode arming is rejected for production */
+#endif
 /* research/io-latency, watchdog diagnostic v2 (WP2-K6: ported from the research branch; every line of it is under OP_K6, default off).
  * The retained record: .noinit, so a reset keeps it and nothing in start-up clears it. Each boot copies the last boot's `cur`
  * to `prev` first, then starts a new `cur`: the boot after a reset can read what the one before it had written last.
@@ -206,18 +209,17 @@ static void fm1_wdt_arm(uint8_t t)
     mk |= WDM_ARM; OP_WD_MK = mk;
     fm1_p33_write(FM1_P3_WDT_CON, 0);                             mk |= WDM_CLR; OP_WD_MK = mk;
     fm1_p33_write(FM1_P3_WDT_CON, (uint8_t)(t & 0x0Fu));          mk |= WDM_TMO; OP_WD_MK = mk;
-    if (op_wd.strikes < 3u) {
+    if (OP_K6_IRQ && op_wd.strikes < 3u) {
         fm1_p33_or(FM1_P3_WDT_CON, 0x20);                         mk |= WDM_IRQ; OP_WD_MK = mk;
         fm1_p33_or(FM1_P3_WDT_CON, 0x40);                         mk |= WDM_FEEDBIT; OP_WD_MK = mk;
         fm1_p33_or(FM1_P3_VLD_KEEP, 0x40u);                       mk |= WDM_EXPT; OP_WD_MK = mk;
         fm1_p33_or(FM1_P3_WDT_CON, 0x10);                         mk |= WDM_EN; OP_WD_MK = mk;
         FM1_SYS_WDT_REG |= 0x10u;                                 mk |= WDM_SYS; OP_WD_MK = mk;
-    } else {
-        fm1_p33_and(FM1_P3_WDT_CON, (uint8_t)~0x20u);             /* wdt_set_irq(0) */
-        fm1_p33_or(FM1_P3_WDT_CON, 0x40);
+    } else {                                                      /* exactly the production arming: reset mode, no interrupt */
+        fm1_p33_write(FM1_P3_WDT_CON, 0);
         fm1_p33_and(FM1_P3_VLD_KEEP, (uint8_t)~0x40u);
-        fm1_p33_or(FM1_P3_WDT_CON, 0x10);                         /* wdt_enable */
-        fm1_p33_write(FM1_P3_WDT_CON, (uint8_t)(((fm1_p33_read(FM1_P3_WDT_CON)) & 0x9Fu) | 0x40u));   /* wdt_reset_enable */
+        fm1_p33_write(FM1_P3_WDT_CON, (uint8_t)((t & 0x0Fu) | 0x40u));
+        fm1_p33_or(FM1_P3_WDT_CON, 0x10);
         mk |= WDM_ARM | WDM_FALLBACK | WDM_EN; OP_WD_MK = mk;
         op_wd.cur[23] |= 2u;
     }

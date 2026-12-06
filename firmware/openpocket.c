@@ -26,6 +26,15 @@
 #ifndef OP_K6_TEST
 #define OP_K6_TEST 0       /* WP2-K6 deliberate fault, once per power-up, 20 s after boot: 1 CPU0 stalls with interrupts off, no feeding; 3 the same with interrupts on; 4 a write to the null page (CPU exception) */
 #endif
+#ifndef OP_K6_IRQ
+#define OP_K6_IRQ 0        /* REJECTED for production (WP2, 2026-12-06): arming the watchdog in interrupt mode removed the hardware reset (two stall tests froze the pedal). OP_K6 keeps the production reset-mode arming unless this is set; do not set it in anything that is flashed for use */
+#endif
+#if (OP_K6_TEST == 1 || OP_K6_TEST == 3)
+#error "OP_K6_TEST 1/3 (CPU0 stall with the watchdog in interrupt mode) is rejected: it froze the pedal, see docs/research/WP2-K6.md"
+#endif
+#if OP_K6_IRQ && !OP_K6
+#error "OP_K6_IRQ needs OP_K6"
+#endif
 #ifndef OP_E7
 #define OP_E7 0            /* WP2-E7: the read-only diagnostics record (px_e7.h); a research flag, off in the release */
 #endif
@@ -571,7 +580,7 @@ static void op_wd_route(void)
 {
     uint32_t sh = (10u & 7u) * 4u;
     OP_WD_MK |= WDM_IRQINIT;
-    if (op_wd.strikes < 3u) {
+    if (OP_K6_IRQ && op_wd.strikes < 3u) {
         FM1_ICFG(10) = (FM1_ICFG(10) & ~(0xFu << sh)) | (0xFu << sh);
         op_wd.cur[23] |= 1u;
         OP_WD_MK |= WDM_ROUTE;
