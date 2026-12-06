@@ -1,7 +1,8 @@
-# WP4 design B: POLY OCTAVES' bank on two cores (implementation, host-validated; hardware NOT yet run)
+# WP4 design B: POLY OCTAVES' bank on two cores (implementation; host-validated; hardware comparison run 2026-12-06, section 8)
 
-Status: implemented behind two default-off flags, validated on the host, **not flashed**. Everything under "Measured" below is a host
-result or a build size. **No on-pedal benefit has been measured. The percentages in WP4-DESIGN.md and WP4-PROBE.md remain estimates.**
+Status: implemented behind default-off flags, validated on the host, and compared with the matched baseline on the pedal (section 8, approved
+by the owner). Sections 2-6 are design, host results and sizes; **section 8 holds the only on-pedal measurements. This is an experiment, not a
+production acceptance** (3 cold starts and a 60-minute soak are still to do). The percentages in WP4-DESIGN.md and WP4-PROBE.md remain estimates.
 Owner decision this follows: design B (concurrent processing of independent DSP work inside the existing audio block, no extra
 buffering latency), minimum viable split for one workload, the proven CPU1 mailbox untouched.
 
@@ -164,3 +165,72 @@ node tools/op.mjs flash --confirm-flash --package $B/BlackBox_1006.fwsc --manife
 node ../openpocket-iolat/tools/research/iolat/backup.mjs     # presets against presets-before.json
 node tools/research/c2probe/c2ping.mjs                      # second core ON
 ```
+
+## 8. Measured on the pedal (2026-12-06; evidence: `docs/research/wp4/hw-abba-20261206T1755Z/`, `docs/research/wp2/e3-wp4chk-*.log`)
+
+Rig: BlackBox, same clock/voltage/regulator/watchdog in every state, USB audio on in every state, the same 30.7 s guitar-loop stimulus
+(`assets/loops`: chords, riff, lead, arpeggio, chug) played into the pedal over USB reamp (RAM only, `tools/research/wp4/reamp.mjs`), a fresh
+flash (cold start) per state, factory presets, `tools/research/wp4/abba.sh` (A1 = E3 baseline 1007, B1 = E3 + WP4 1018, B2 = 1018, A2 = 1007).
+Poly Octaves 10 minutes per state on a fresh boot; Poly Fuzz, Ziggy, Studio Clean 2 minutes each. Figures are means of the completed E3 windows
+(1024 blocks, ~3 s) of the dwell (`report.md`, `tools/research/wp4/abba_report.mjs`). One 11-minute stimulus, one pedal, one preset set.
+
+### 8.1 Poly Octaves (preset 18): the DSP critical path of a block (dsp_block start to end), period 2,902 us
+
+| | A1 1007 | A2 1007 | B1 1018 | B2 1018 |
+|---|---|---|---|---|
+| path mean us (% of period) | 2087.8 (71.9) | 2087.7 (71.9) | 1375.6 (47.4) | 1375.6 (47.4) |
+| worst 3 s window (%) | 72.0 | 72.0 | 47.4 | 47.4 |
+| largest single block us (%) | 2096.9 (72.3) | 2096.5 (72.2) | 1393.2 (48.0) | 1393.4 (48.0) |
+| PING load mean / peak % | 71.2 / 77 | 71.2 / 77 | 47.0 / 58 | 47.0 / 57 |
+| late blocks / helper passes the master finished itself (FELL) | 0 / - | 0 / - | 0 / 0 | 0 / 0 |
+
+The two A states agree to 0.1 us and the two B states to 0.1 %, so the figures are repeatable on this rig. **Block makespan 2,088 -> 1,376 us
+(-34 %, 1.52x); average utilisation 71.9 -> 47.4 % of the period; worst window 72.0 -> 47.4 %; PING peak 77 -> 57-58 %. Latency is unchanged by
+construction (the output of a block is made inside its interrupt, as the CPU0 fallback already does).** No late block, no fault, no rejected
+job, no helper pass taken back by the master in either B state (E3 `late` 0; `W_FELL` 0).
+
+CPU time per block (E3, B states; baseline for comparison):
+
+| | baseline 1007 | WP4 1018 |
+|---|---|---|
+| CPU0 busy in the interrupt (C0_ENC) | 110 us (the job is handed over) + 2,092 us waiting in `a_send` for it | 1,487 us (the whole DSP block, master) |
+| CPU0 waiting at a join (2 calls x 2 passes) | n/a | JOIN0 0.7 + JOIN1 5.7 us per call = ~13 us a block |
+| CPU1 busy | 2,088 us (one job) | 4 passes x 242 us = ~968 us (C1_RUN), pick-up 0.11 us |
+| serial tail after B2's join (W_RED, per call) | n/a | 55.5 us |
+| the split `m` (first helper band, of 36) | n/a | adapted 14 -> 18 and stayed (both B states) |
+
+Busy time summed over both cores: baseline ~2,198 us, WP4 ~2,455 us (+12 %): the two-core version does more total work (history stores, staging,
+the serial parts, the joins). Whether the extra is memory contention, code, or the mailbox is NOT separated by these figures.
+
+### 8.2 Presets the path must not touch (regressions)
+
+| preset | A1 / A2 path mean % | B1 / B2 path mean % | difference |
+|---|---|---|---|
+| Poly Fuzz (8) | 42.9 / 42.9 | 43.3 / 43.2 | +0.3..0.4 points (+~10 us a block) |
+| Ziggy (28) | 58.0 / 57.9 | 58.2 / 58.4 | +0.2..0.5 points |
+| Studio Clean (2) | 150.9 us | 151.9 / 151.9 us | +1 us |
+
+All three run the existing single-job path in 1018 (`W_*` n = 0 for them). The small increase is repeatable (both B states above both A states) and
+**its cause is not diagnosed** (the larger image and RAM code, a changed code layout, the per-block `px_engine_wp4_wants`; none measured). It is
+under 1 % of the block time but it is a regression on presets this work should not touch. Late blocks 0 in every state.
+
+### 8.3 Numerical parity on the chip (image 1019, `W_CHK`)
+
+Run with the same reamp stimulus: first with the input silent (the loop playback had failed to start), then with the guitar loops playing
+(PING `sounding` true). 6,794 sampled two-core calls in total, each compared with CPU1's re-run of the original single-core bank on the copy of
+the state, every output word and the final state: **0 mismatches, 0 without a verdict, 0 helper passes taken over, 0 late blocks**. About 10
+minutes, one boot. The check runs on the real chip against the real bank with the shared cache, mailbox and band boundary in play. It does not
+yet cover other RANGE/voice settings than the factory preset (those are covered on the host only), a cold start repeated, or a long soak.
+
+### 8.4 What this does and does not show
+
+Shows: on this pedal, with this stimulus and the factory preset, the two-core band split of Poly Octaves is bit-identical to the single-core
+bank on the sampled calls and cuts the block's DSP time by about a third, with a lower peak and no late blocks, at no extra latency.
+Does not show: production readiness (3 physical cold starts and a 60-minute soak are required), behaviour with other voicings, a cause for the
++0.3..0.5 point change on unaffected presets, how much of the +12 % total work is contention, audibility by ear (not assessed), or any other
+workload. A CPU0 fault is a pedal reset that the mailbox cannot retire (section 6).
+
+### 8.5 After the run
+
+Production 1006 restored (flash, `c2ping`: second core ON, load 21 %); all 52 presets and slots identical to the pre-run backup
+(`presets-before.json`); the stored USB audio setting unchanged (on); reamp off. Nothing pushed or merged.

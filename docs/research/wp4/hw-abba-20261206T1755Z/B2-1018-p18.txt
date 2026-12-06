@@ -1,0 +1,19 @@
+{"t":"2026-12-06T18:32:15.502Z","ev":"start","label":"B2-1018-p18","seconds":600,"presets":["18:POLY OCTAVES"],"rec":{"magic":1160970241,"win":1024,"period":69648,"nmetric":13,"blocks":8570,"late":0,"jobs":8570,"m":{"C1_RUN":{"n":8570,"max":16376,"over":0,"wn":378,"wmax":14494,"wsum":5271984,"lmax":14526,"lsum":14798124,"lsum_max":15476216,"nwin":8},"C1_PICK":{"n":8558,"max":13,"over":0,"wn":366,"wmax":13,"wsum":1079,"lmax":4,"lsum":2946,"lsum_max":3129,"nwin":8},"C1_TURN":{"n":8559,"max":16379,"over":0,"wn":367,"wmax":14498,"wsum":5287527,"lmax":14529,"lsum":14801070,"lsum_max":15479307,"nwin":8},"C0_WAIT":{"n":8560,"max":16351,"over":8560,"wn":368,"wmax":14482,"wsum":5291982,"lmax":14600,"lsum":14773924,"lsum_max":15451034,"nwin":8},"C0_ENC":{"n":8561,"max":2809,"over":0,"wn":369,"wmax":2809,"wsum":974220,"lmax":2800,"lsum":2703099,"lsum_max":2703099,"nwin":8},"C0_DEC":{"n":8561,"max":16537,"over":0,"wn":370,"wmax":14773,"wsum":5370427,"lmax":14743,"lsum":14909962,"lsum_max":15588003,"nwin":8},"C0_GAP":{"n":8561,"max":69814,"over":0,"wn":369,"wmax":69705,"wsum":25763841,"lmax":69814,"lsum":71303168,"lsum_max":71303169,"nwin":8},"W_MAKE":{"n":0,"max":0,"over":0,"wn":0,"wmax":0,"wsum":0,"lmax":0,"lsum":0,"lsum_max":0,"nwin":0},"W_JOIN0":{"n":0,"max":0,"over":0,"wn":0,"wmax":0,"wsum":0,"lmax":0,"lsum":0,"lsum_max":0,"nwin":0},"W_JOIN1":{"n":0,"max":0,"over":0,"wn":0,"wmax":0,"wsum":0,"lmax":0,"lsum":0,"lsum_max":0,"nwin":0},"W_RED":{"n":0,"max":0,"over":0,"wn":0,"wmax":0,"wsum":0,"lmax":0,"lsum":0,"lsum_max":0,"nwin":0},"W_FELL":{"n":0,"max":0,"over":0,"wn":0,"wmax":0,"wsum":0,"lmax":0,"lsum":0,"lsum_max":0,"nwin":0},"W_M":{"n":0,"max":0,"over":0,"wn":0,"wmax":0,"wsum":0,"lmax":0,"lsum":0,"lsum_max":0,"nwin":0}},"cal":{"timerReadTicks":1.5625,"addTicks":3}}}
+
+== slot 18 POLY OCTAVES (end)
+blocks 215121 late 0 jobs 834753 period 2902 us; self-cost per timer read 1.5625 ticks, per e3_add 3 ticks (0.13 us) load 47 peak 57 secondCore true
+metric           n  mean us  wmax us    max us    over  worst-win mean  load%  worst%
+C1_RUN      834753    242.3   350.58    682.33       0          629.73    8.3    21.7
+C1_PICK     834757     0.11     0.13      7.33       0            0.13      0       0
+C1_TURN     834765   242.41   350.67    682.46       0          629.85    8.4    21.7
+C0_WAIT     834769     2.67    15.38    681.29  346614           628.7    0.1    21.7
+C0_ENC      215111   1487.5  1499.25   1793.83  206534          1487.9   51.3    51.3
+C0_DEC      215111     5.23    13.17    689.04       0          634.28    0.2    21.9
+C0_GAP      215112  2901.33  2908.92   2912.38       0         2901.34    100     100
+W_MAKE      206537  1375.72  1387.71   1683.58       0         1380.36   47.4    47.6
+W_JOIN0     206538     0.74        8     61.29    1605            1.87      0     0.1
+W_JOIN1     206539      5.5    15.13    167.29  176137            9.07    0.2     0.3
+W_RED       206541    55.44    66.75     71.83  206541           55.64    1.9     1.9
+W_FELL      206541        0        0         0       0               0      0       0
+W_M         206542     0.75     0.75      0.75       0            0.75      0       0
+{"t":"2026-12-06T18:42:15.728Z","ev":"end","snaps":572,"file":"docs/research/wp4/hw-abba-20261206T1755Z/e3logs/e3-B2-1018-p18-2026-12-06T1832Z.log"}
