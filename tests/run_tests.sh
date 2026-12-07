@@ -164,6 +164,8 @@ run_summary 1 build/test_aorder
 echo "== E3 per-service timing record (firmware/px_e3.h)"
 $CC -O1 -Wall -Wno-unused-function -Ifirmware tests/test_e3.c -o build/test_e3
 run_summary 1 build/test_e3
+$CC -O2 -Wall -Ifirmware tests/test_clksel.c -o build/test_clksel   # WP6: the clock selection log (research flag OP_CLKSEL), power cut at every byte, random histories
+run_summary 1 build/test_clksel
 echo "== E7 read-only diagnostics record (firmware/px_e7.h)"
 $CC -O1 -Wall -Wno-unused-function -Ifirmware tests/test_e7.c -o build/test_e7
 run_summary 1 build/test_e7
