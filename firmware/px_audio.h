@@ -364,8 +364,11 @@ static void a_testsig(void)
 #error "OP_WP4_CHECK needs the engine's PX_WP4_CHECK"
 #endif
 #define PX_WP4_CHK_DISCARD_V 0xFFFFFFFFu
-#if !DSP_CPU1 || !OP_E3
-#error "OP_WP4_ERB needs the second core (DSP_CPU1) and OP_E3 (its figures)"
+#if !DSP_CPU1
+#error "OP_WP4_ERB needs the second core (DSP_CPU1)"
+#endif
+#if OP_WP4_CHECK && !OP_E3
+#error "OP_WP4_CHECK (the parity image) needs OP_E3: it reports through the E3 record"
 #endif
 #if !PX_WP4_ERB
 #error "OP_WP4_ERB needs the engine's PX_WP4_ERB (build with both: OP_DSP_EXTRA='-DOP_E3=1 -DOP_WP4_ERB=1 -DPX_WP4_ERB=1')"
@@ -425,12 +428,16 @@ static inline __attribute__((always_inline)) void wp4_after(uint32_t t0, uint32_
         th += (w->b1[k] ? w->b1[k] : w->j1[k]) - w->a0[k];
         wj[k] = w->j1[k] - w->a1[k];
     }
+#if OP_E3                                              /* (the figures only: the split's adaptation below does not need them, so the concurrent bank builds without the research record, WP8) */
     e3_add(&e3_c0[E3_C0_WMAKE], t1 - t0, E3_LIM_RUN);
     e3_add(&e3_c0[E3_C0_WJ0], wj[0], E3_LIM_WAIT);
     e3_add(&e3_c0[E3_C0_WJ1], wj[1], E3_LIM_WAIT);
     e3_add(&e3_c0[E3_C0_WRED], w->end - w->j1[1], E3_LIM_WAIT);
     e3_add(&e3_c0[E3_C0_WFELL], w->fell - fell0, 0u);
     e3_add(&e3_c0[E3_C0_WM], px_wp4_m, 64u);
+#else
+    (void)t1; (void)wj; (void)fell0;
+#endif
     const uint32_t m = px_wp4_m;
     wp4_dsum += th - tm;                                     /* (signed: a helper earlier than the master adds a negative) */
     wp4_csum += tm / m + th / (PX_WP4_BANDS - m);           /* what one band moved changes it by: both sides' cost per band */
