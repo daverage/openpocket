@@ -95,20 +95,20 @@ const commands = {
   // waveform-following synths test (BANK ORGAN, engine/px_banksyn.h): 90 -> 990 (organ), 91 -> 991 (+6 dB), 92 -> 992 (all the bank / lead / square synths, the tracker synths and CROSS OSC retired), 93 -> 993 (12-STRING, BELL PAD, bank leads retired), 94 -> 994 (POLY SHIFTER on the bank, SQUARE SYNTH HQ retired, softer flute breath), 95 -> 995 (DROP TUNE) in docs/firmware/organ-bank/
   "package-organ-bank": () => inContainer(["sh", "-c", "OP_CHANNEL=organ-bank OP_TEST_VERSION=95 sh firmware/build.sh"]),
   "package-synth-tracking": () => inContainer(["sh", "-c",
-    "OP_CHANNEL=synth-tracking OP_TEST_VERSION=84 OP_DSP_EXTRA=-DPX_SYNTH_TRACKING_TEST sh firmware/build.sh"]),
+    "OP_CHANNEL=synth-tracking OP_TEST_VERSION=84 OP_DSP_EXTRA='-DPX_SYNTH_TRACKING_TEST -DOP_IOQ=128 -DOP_WP4_ERB=0 -DPX_WP4_ERB=0' sh firmware/build.sh"]),
   "package-fuzzface-perf": () => inContainer(["sh", "-c",
-    "OP_CHANNEL=fuzzface-perf OP_TEST_VERSION=88 OP_DSP_EXTRA=-DPXP_FF_TABLE_EXP sh firmware/build.sh"]),
+    "OP_CHANNEL=fuzzface-perf OP_TEST_VERSION=88 OP_DSP_EXTRA='-DPXP_FF_TABLE_EXP -DOP_IOQ=128 -DOP_WP4_ERB=0 -DPX_WP4_ERB=0' sh firmware/build.sh"]),
   "package-rangemaster-perf": () => inContainer(["sh", "-c",
-    "OP_CHANNEL=rangemaster-perf OP_TEST_VERSION=89 OP_DSP_EXTRA='-DPXP_FF_TABLE_EXP -DPXP_RM_TABLE_EXP' sh firmware/build.sh"]),
+    "OP_CHANNEL=rangemaster-perf OP_TEST_VERSION=89 OP_DSP_EXTRA='-DPXP_FF_TABLE_EXP -DPXP_RM_TABLE_EXP -DOP_IOQ=128 -DOP_WP4_ERB=0 -DPX_WP4_ERB=0' sh firmware/build.sh"]),
   // WP2 E3: per-service timing record (firmware/px_e3.h), research image, default off in production
   "package-e3": () => inContainer(["sh", "-c",
-    "OP_CHANNEL=e3 OP_TEST_VERSION=107 OP_DSP_EXTRA='-DOP_E3=1' sh firmware/build.sh"]),
+    "OP_CHANNEL=e3 OP_TEST_VERSION=107 OP_DSP_EXTRA='-DOP_E3=1 -DOP_IOQ=128 -DOP_WP4_ERB=0 -DPX_WP4_ERB=0' sh firmware/build.sh"]),
   // WP2 E7: read-only diagnostics record (firmware/px_e7.h); with E3 as well ("package-e3e7") to check that E7's reads do not disturb the timing
   "package-e7": () => inContainer(["sh", "-c",
-    "OP_CHANNEL=e7 OP_TEST_VERSION=108 OP_DSP_EXTRA='-DOP_E7=1' sh firmware/build.sh"]),
+    "OP_CHANNEL=e7 OP_TEST_VERSION=108 OP_DSP_EXTRA='-DOP_E7=1 -DOP_IOQ=128 -DOP_WP4_ERB=0 -DPX_WP4_ERB=0' sh firmware/build.sh"]),
   // WP4: the contention probe (firmware/px_c2probe.h, docs/research/WP4-PROBE.md): E3 plus the probe; research image, never the installer default
   "package-c2probe": () => inContainer(["sh", "-c",
-    "OP_CHANNEL=c2probe OP_TEST_VERSION=117 OP_DSP_EXTRA='-DOP_E3=1 -DOP_C2PROBE=1 -DC2P_ETM1=0' sh firmware/build.sh"]),
+    "OP_CHANNEL=c2probe OP_TEST_VERSION=117 OP_DSP_EXTRA='-DOP_E3=1 -DOP_C2PROBE=1 -DC2P_ETM1=0 -DOP_IOQ=128 -DOP_WP4_ERB=0 -DPX_WP4_ERB=0' sh firmware/build.sh"]),
   // WP4 design B (docs/research/WP4-IMPLEMENTATION.md): E3 plus POLY OCTAVES' bank on both cores, flag OP_WP4_ERB (default off). The matched baseline is package-e3 at the same clock and voltage
   "package-wp4": () => inContainer(["sh", "-c",
     "OP_CHANNEL=wp4 OP_TEST_VERSION=118 OP_DSP_EXTRA='-DOP_E3=1 -DOP_WP4_ERB=1 -DPX_WP4_ERB=1' sh firmware/build.sh"]),
@@ -129,11 +129,11 @@ const commands = {
   // WP5/WP6 research: one build with the given environment, e.g. node tools/op.mjs package-env OP_CHANNEL=clksel OP_TEST_VERSION=141 "OP_DSP_EXTRA='-DOP_CLKSEL=1'" (the same command as on branch wp5-block-overhead)
   "package-env": () => inContainer(["sh", "-c", `${process.argv.slice(3).join(" ")} sh firmware/build.sh`]),
   "package-e3e7": () => inContainer(["sh", "-c",
-    "OP_CHANNEL=e3e7 OP_TEST_VERSION=109 OP_DSP_EXTRA='-DOP_E3=1 -DOP_E7=1' sh firmware/build.sh"]),
+    "OP_CHANNEL=e3e7 OP_TEST_VERSION=109 OP_DSP_EXTRA='-DOP_E3=1 -DOP_E7=1 -DOP_IOQ=128 -DOP_WP4_ERB=0 -DPX_WP4_ERB=0' sh firmware/build.sh"]),
   // WP2 K6: watchdog capture v2 (fm1_sys.h op_wd, px_k6.h), with E7 for the crash record. "k6" feeds normally; the others stall CPU0 once, 20 s after boot (never flash without approval, unplug between images)
-  "package-k6": () => inContainer(["sh", "-c", "OP_CHANNEL=k6 OP_TEST_VERSION=110 OP_DSP_EXTRA='-DOP_K6=1 -DOP_E7=1' sh firmware/build.sh"]),
+  "package-k6": () => inContainer(["sh", "-c", "OP_CHANNEL=k6 OP_TEST_VERSION=110 OP_DSP_EXTRA='-DOP_K6=1 -DOP_E7=1 -DOP_IOQ=128 -DOP_WP4_ERB=0 -DPX_WP4_ERB=0' sh firmware/build.sh"]),
   // package-k6-irqoff / -irqon (watchdog interrupt-mode stall tests) REJECTED: they froze the pedal; OP_K6_TEST 1/3 is now a compile error
-  "package-k6-fault": () => inContainer(["sh", "-c", "OP_CHANNEL=k6fault OP_TEST_VERSION=113 OP_DSP_EXTRA='-DOP_K6=1 -DOP_E7=1 -DOP_K6_TEST=4' sh firmware/build.sh"]),
+  "package-k6-fault": () => inContainer(["sh", "-c", "OP_CHANNEL=k6fault OP_TEST_VERSION=113 OP_DSP_EXTRA='-DOP_K6=1 -DOP_E7=1 -DOP_K6_TEST=4 -DOP_IOQ=128 -DOP_WP4_ERB=0 -DPX_WP4_ERB=0' sh firmware/build.sh"]),
   "package-test": () => inContainer(["sh", "-c", `OP_CHANNEL=midi-test sh firmware/build.sh && mkdir -p build && sha256sum ${TEST} > build/SHA256SUMS-midi-test && cat build/SHA256SUMS-midi-test`]),
   clean() {
     for (const p of ["build", "firmware/build", "firmware/build-ble", "firmware/openpocket.bin", "firmware/openpocket-ble.bin", "firmware/openpocket-midi-test.bin", "docs/firmware/midi-test", "firmware/openpocket-synth2.bin", "docs/firmware/synth2", "docs/firmware/manifest.json", "engine/px_render"]) {

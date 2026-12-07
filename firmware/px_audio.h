@@ -24,7 +24,7 @@
 /* WP7 (docs/research/WP7-AUDIO-SCHEDULING.md): the I/O and DSP quantum. 128 = the release (a service every 2.9 ms). 64 = a research flag: a service every
  * 1.45 ms, the engine's own 64-frame call per service, digital latency 2 x 64 frames instead of 2 x 128. Everything counted in blocks keeps its time (A_QX). */
 #ifndef OP_IOQ
-#define OP_IOQ 128
+#define OP_IOQ 64
 #endif
 #if OP_IOQ != 128 && OP_IOQ != 64
 #error "OP_IOQ must be 128 (the release) or 64 (WP7 research)"

@@ -178,7 +178,7 @@ run_summary 1 build/test_aorder
 $CC -O1 -Wall -Ifirmware -DT_FR=64 tests/test_aorder.c -o build/test_aorder_64      # WP7: the same at 64-frame services
 run_summary 1 build/test_aorder_64
 echo "== E3 per-service timing record (firmware/px_e3.h)"
-$CC -O1 -Wall -Wno-unused-function -Ifirmware tests/test_e3.c -o build/test_e3
+$CC -O1 -Wall -Wno-unused-function -DOP_WP4_ERB=0 -Ifirmware tests/test_e3.c -o build/test_e3   # (WP8 freeze: ERB is on by default; this test is the layout without it)
 run_summary 1 build/test_e3
 $CC -O2 -Wall -Ifirmware tests/test_clksel.c -o build/test_clksel   # WP6: the clock selection log (research flag OP_CLKSEL), power cut at every byte, random histories
 run_summary 1 build/test_clksel

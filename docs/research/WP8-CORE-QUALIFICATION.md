@@ -137,5 +137,60 @@ Owner decisions needed with the approval: (a) the equipment for M15 (a second in
 ## 10. Reproduce
 
 * Build (all candidates): `node tools/op.mjs package-env OP_CHANNEL=wp8c3 OP_TEST_VERSION=152 "OP_DSP_EXTRA='-DOP_IOQ=64 -DOP_WP4_ERB=1 -DPX_WP4_ERB=1'"`; the others by the flags in section 3 (`wp8c1` 150, `wp8c2` 151, `wp8c4` 153, T twins 160-163 with `-DOP_E3=1` added, research images 164-168).
-* Host: `bash tests/run_tests.sh`; release: `node tools/op.mjs build` (27ac21d2401fb49e).
+* Host: `bash tests/run_tests.sh`; release: `node tools/op.mjs build` (before the freeze 27ac21d2401fb49e; after it `openpocket.bin` **31d8a3e3b73e1d2c**, section 11.5).
 * Hardware (after approval): `tools/research/wp7/abba7.sh` (per-state flash + M1 + captures; `RT=0` without the interface), `tools/research/wp4/{state,soak.sh,coldstart.sh,steps-extremes.json}`, `tools/research/e3/e3dump.mjs --steps`, `tools/research/wp4/ab_audio.py`, `node tools/op.mjs dsp`, `tools/research/wp6/clocksel.mjs`, and the new read-only `tools/research/wp8/shedwatch.mjs` (`--stress` needs approval).
+
+## 11. Results (hardware session 2026-12-07, this BlackBox only; configuration 3 selected for the freeze; owner approval to merge not yet given)
+
+Evidence: `research-private/evidence/wp8-hw/` (local, not in this repository): per-state logs, E3 logs, captures, the withdrawn and the retaken listening files. Stages A and B were approved by the owner; stage C (configuration 4, 372 MHz), M12 and M15 were **not run** (deferred by the owner). BlackBox_1006 was restored and verified after stage A and after stage B (state identical to the pre-test file, 52 presets 8f67af111f9c6dad, slot 26, USB audio on / reamp off, second core ON, preset backup identical, register dump identical except the reset-source byte and the boot counter).
+
+### 11.1 Stage A (time-based service figures, research and parity images at 360 MHz)
+
+| Test | Image | Result |
+|---|---|---|
+| M1 configuration 1 / 2 / 3 | 1060 / 1061 / 1062 | all stop rules met (late 0, over 0, RUN max <= 92 %, window <= 85 %, second core on). Poly Octaves worst 1 s window **71.8 % / 58.7 % / 58.5 %** of the period; RUN max 77.4 % / 62.3 % / 63.8 %; configuration 3 GAP max +7.9 % over its 1451 us period (1565 us) |
+| M3/M4 steps-extremes (29 steps, preset storms, toggles) | 1062 | 1,451,281 services, late 0, W_FELL 0, RUN max 934.9 us (64.4 %), window 59.3 %, GAP max 1585 us (+9.2 %, no over-limit), second core on throughout, peak <= 64 % |
+| M2 USB editor activity (10 Hz writes and reads, RANGE sweep, 600 s) | 1062 | about 827,000 services, late 0, over 0, W_FELL 0, peak 48 %. **USB only: Bluetooth-connected activity was not testable (no Bluetooth editor for this firmware)** |
+| A4 on-chip bit-exact parity of the two-core ERB bank | 1064 | steps-extremes, about 7,000 sampled checks, **0 mismatches**, late 0, second core on |
+| A5 CPU1 hangs 12 ms once (M9) | 1065 | one late block (peak 127 % of that block), CPU1 retired, **no reset**, audio continued on one core (load 74-75 %, 60,737 blocks after the event); after the owner's power cycle the second core is ON again |
+| A6 CPU1 calls a null pointer (M9) | 1066 | **invalid test, no result:** the compiler (clang -Os) deleted the constant null call (undefined behaviour), the image injected no fault (disassembly: counter increment and tail call only). Second core stayed on, 0 late: that is the absence of a fault, not a pass |
+| A6b the same through a volatile null pointer (fixture fixed, commit ee27bf3) | 1069 | handled CPU1 fault, CPU1 retired, **late 0**, no reset, audio continued on one core (60,644 blocks, load 75 %, peak 80 %); second core ON after the owner's power cycle |
+
+### 11.2 Stage B (production-flag images)
+
+| Test | Result |
+|---|---|
+| M6 all 52 presets, 6 s each, USB reamp playing | 1050: late 0, clip 0, no bypass, second core 2, **max load 71 %** (Poly Octaves). 1052: late 0, clip 0, no bypass, **max load 61 %**, max peak 70 %. Interrupt stack never used: 6292 B (1050) / 5064 B (1052); main 20612 B |
+| M5 shed stress (RAM only, every block of Poly Octaves on, 30 s, reselect restores) | 1050: shed from 0.5 s, **late 11**, peak 113 %, no bypass, xrun 22. 1051: shed, late 0, peak 96 %, no bypass. **1052: shed from 0.5 s, late 0, peak 101 %, no bypass, second core stayed on, xrun 1.** After each: shed no, late 0, normal load. The safeguard works as designed on all three; the 64-frame core is the least disturbed in terms of late services |
+| M8 soaks, 1052, reamp playing, read-only PING watch | Gig 600 s (load 20 %, peak 24 %), Ziggy 600 s (59 %, 63 %), Poly Octaves 600 s (47 %, 48 %), **Poly Octaves 3600 s (47 %, 48 %)**: late 0, no shed, no bypass, second core on in every one |
+| M7 three physical cold starts (owner unplugged power and USB about 5 s; port back after 6.3 / 6.7 / 7.1 s) | all three: second core ON, xrun 0, slot 26, then 60 s Poly Octaves: load 47 %, peak 58 %, late 0, no shed. **One unexplained transient:** the preset hash read right after cold start 3 returned 735e31d1edac415e; a full preset backup (byte-identical to the pre-test backup) and a recheck minutes later returned the baseline 8f67af111f9c6dad. Data intact; the cause of the single bad read is not known (no repeat in the other two cold starts and none during the many other reads) |
+| M4 footswitch / whole-pedal bypass presses (owner, 90 s watch, Poly Octaves, 1052) | **Finding, not a pass.** Two presses of the whole-pedal bypass made the load safeguard **shed a block twice** when the engine re-engaged (load 80 %, peak 98-99 %; shed cleared by itself after about 4.5 s and 0.5 s; late 0, no forced bypass, second core on). This is a stop-rule trigger of section 4 (shed on a non-stress run); the owner chose "document and continue". **Not compared with 1050**, so it is not known whether it is new with the 64-frame budget (the same re-engage spike is a larger share of 1.45 ms than of 2.90 ms). Open item |
+
+### 11.3 Audio (M11)
+
+The first set of captures (`capture.sh`, ffmpeg avfoundation) was **withdrawn**: the recorder lost samples (18.0-19.4 s for a requested 20 s) and note spacing against the source loop varied by 2-22 %; each file held about 3 s of the 5 s phrase. After a USB replug the input index had also moved (`:1` became the MacBook microphone) and the first 1052 set recorded the wrong device. Both were found by checking length, loop repeat and device, not by the numbers. **The WP4 and WP7 captures made with the same recorder share the weakness.** The retaken set uses a `sounddevice` recorder (no overrun flags, 22.000 s of 22 s) with the loop playing throughout; every file repeats loop to loop at correlation >= 0.998 with a constant 0.05 % playback offset. Each pair is cut at the same loop phase on the dry channel before `ab_audio.py`.
+
+Effects-channel difference (dBFS; the floor is the same image against itself): Ziggy 1050 vs 1052 -54 / -58 (floor -52 / -70), Studio Clean -60 / -58 (floor -60 / -54), Poly Fuzz -41 / -39 (floor -35.6 / -35.7), Poly Octaves -29.5 / -27.9 (floor -27.7 / -29.2; the preset is not repeatable even on one image). Level and band differences are inside the floor spread; impulse counts equal within the floor's own spread (Ziggy 0 / 0, Studio Clean 355 vs 353 and 338 vs 353, Poly Octaves 77 vs 79 and 82 vs 73, Poly Fuzz 40 vs 40 and 40 vs 48). **Objective result: 1052 is not distinguishable from 1050 on these four presets by this method.** The by-ear check is the owner's and is **not done**: blind pairs (X/Y, two loops, same gain, random order, key withheld) are in `evidence/wp8-hw/listen/`. The ear is the only evidence for clicks the 8-sigma impulse count cannot see.
+
+### 11.4 Not done, not passed, limitations (all of them)
+
+* **By ear (Studio Clean, Ziggy, Poly Fuzz, Poly Octaves, live and the blind pairs): not done** (owner, later).
+* **M15 physical latency: not measured.** The NUX NMA-3AAP returns bit-identical input channels. The -2.90 ms is derived from 2 x 64 against 2 x 128 frames of buffering, never measured. **Stage C / configuration 4 / 372 MHz / M12: not run.** The 372 MHz start-up mute (about 15 ms, WP6 D5) is documented only and was not investigated; `OP_CLKSEL` stays 0.
+* **Bluetooth-connected use not tested** (M2 is USB audio and USB editor only).
+* **Bypass re-engage shed (11.2) is unexplained and uncompared with 1050.** One unexplained transient preset-hash read after cold start 3.
+* **Qualified: this BlackBox only.** Not qualified: other units, other silicon or supply variants, **Pocket X** (packages built from the same source, never flashed), battery operation, temperature extremes, multi-hour soaks beyond the single 60-minute run, long-term flash wear.
+* On-chip helper recovery was tested exactly as run: a 12 ms hang once (1065) and a handled null-pointer fault once (1069), each at the 6000th CPU1 job, on preset 18; not every fault type or timing.
+* The first A6 image (1066) was a no-op; its result is not evidence.
+* Footswitch and bypass presses were exercised once, by the owner, for 90 s. Preset up/down and tuner presses were not exercised separately.
+* The shed stress was run only on Poly Octaves, RAM only.
+* The WP4/WP7 capture-based figures (earlier audio nulls) used a recorder that loses samples (11.3).
+* The 1052 production-flag image reports no E3 figures; all service-level figures come from the identical-code timing twin 1062 (E3 adds only the per-service record).
+
+### 11.5 Freeze (local, branch wp8-combined, nothing pushed, main untouched)
+
+* Defaults flipped to configuration 3 (`OP_IOQ` 64, `OP_WP4_ERB` 1, `PX_WP4_ERB` 1, in all six places of section 7); comments updated.
+* **The first no-flag rebuild was NOT identical to 1052 and was caught by the identity gate:** `firmware/build.sh` decided which functions go to RAM by looking for the text `OP_WP4_ERB=1` in the extra flags, so with ERB on by default the two-core bank would have run from flash. `build.sh` now places them in RAM unless `OP_WP4_ERB=0` is given.
+* **Freeze identity:** `node tools/op.mjs package-env OP_CHANNEL=wp8c3 OP_TEST_VERSION=152` with **no -D flags** gives BlackBox_1052 **f423740a7a5f5f002d14ec8cae70d0f561887ec5cb5ca577c35a6910df58d888** and PocketX_1052 61765ebefbcbe7cd..., byte-identical to the qualified and flashed image (also `openpocket-wp8c3.bin` byte for byte).
+* Older research commands in `tools/op.mjs` (e3, e7, c2probe, k6, k6-fault, e3e7, synth-tracking, fuzzface-perf, rangemaster-perf) are pinned to their old settings with `-DOP_IOQ=128 -DOP_WP4_ERB=0 -DPX_WP4_ERB=0`; checked by rebuilding 1060 (a312b0ec15478032) and 1050 (89e8da6ca8153455) from the pinned flags under the new defaults: identical to the recorded hashes. The WebAssembly engine stays single-core (`engine/wasm.sh` passes `-DPX_WP4_ERB=0`; wasm bytes unchanged, only `px_engine.wasm.sources` refreshed); `tests/run_tests.sh` pins the E3 layout test to ERB off. `bash tests/run_tests.sh` passes (exit 0; Playwright page tests skipped, not installed).
+* **New release reference:** plain `node tools/op.mjs build`: `openpocket.bin` **31d8a3e3b73e1d2c16527736f074da425f625716f5cec9a716236da18d3e7bee**, BlackBox_1005 03db629a01794716, PocketX_1005 123b42992f3e4a8d (they replace 27ac21d2401fb49e, 7247ec2aa669a271). **This changes what the plain release is: two-core 64-frame ERB.**
+* Merge to main, a new release package in `docs/firmware`, a Pocket X flash and any push need the owner's approval.

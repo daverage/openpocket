@@ -27,7 +27,7 @@
 #define E3_W 10u                                /* words per metric (struct e3_t) */
 enum { E3_C1_RUN, E3_C1_PICK, E3_C1_TURN, E3_NC1 };
 #ifndef OP_WP4_ERB
-#define OP_WP4_ERB 0
+#define OP_WP4_ERB 1
 #endif
 #if OP_WP4_ERB          /* WP4 design B (docs/research/WP4-IMPLEMENTATION.md): the master's own figures, one record per block the engine ran as the master */
 enum { E3_C0_WAIT, E3_C0_ENC, E3_C0_DEC, E3_C0_GAP,

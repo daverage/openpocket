@@ -396,7 +396,7 @@ enum { PX_PART_ALL };                  /* px_engine_part: the whole chain (the N
 void px_engine_part(px_engine *e, const float *in, float *out, int n, int part);
 extern uint32_t (*px_clock)(void);      /* v38: set by the firmware: px_engine.pf counts each block's time */
 #ifndef PX_WP4_ERB
-#define PX_WP4_ERB 0                                  /* WP4 design B (engine/px_erb_par.h): research flag, off in the release */
+#define PX_WP4_ERB 1                                  /* WP4 design B (engine/px_erb_par.h): default ON since the WP8 freeze (configuration 3); -DPX_WP4_ERB=0 builds the earlier cores (the simulator engine) */
 #endif
 #ifndef PX_WP4_CHECK
 #define PX_WP4_CHECK 0                                /* WP4 on-device parity check (a research image only): CPU1 re-runs the single-core bank on sampled calls and compares */

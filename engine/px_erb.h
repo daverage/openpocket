@@ -448,7 +448,7 @@ static inline float erb_octaves(const px_engine *e, px_erb_octave *state, float 
 { return erb_octaves2(e, state, input, up, down, 0.0f, range); }
 
 #ifndef PX_WP4_ERB
-#define PX_WP4_ERB 0                                   /* WP4 design B (docs/research/WP4-IMPLEMENTATION.md): the bank's bands on two cores; research flag */
+#define PX_WP4_ERB 1                                   /* WP4 design B (docs/research/WP4-IMPLEMENTATION.md): the bank's bands on two cores; default ON since the WP8 freeze (configuration 3) */
 #endif
 #if PX_WP4_ERB
 #include "px_erb_par.h"

@@ -21,7 +21,7 @@
 #define OP_E3 0            /* WP2-E3: the per-service timing record (px_e3.h); a research flag, off in the release */
 #endif
 #ifndef OP_IOQ
-#define OP_IOQ 128         /* WP7 research: the audio I/O and DSP quantum in frames (px_audio.h): 128 = the release, 64 = a service every 1.45 ms and half the digital latency; docs/research/WP7-AUDIO-SCHEDULING.md */
+#define OP_IOQ 64          /* WP7 research: the audio I/O and DSP quantum in frames (px_audio.h): 128 = the pre-WP8 release, 64 (the default since the WP8 freeze) = a service every 1.45 ms and half the digital latency; docs/research/WP7-AUDIO-SCHEDULING.md */
 #endif
 #if OP_IOQ == 64
 #define E3_FR 64u          /* (px_e3.h: its limits follow the block) */
@@ -32,7 +32,7 @@
 #define OP_C2PROBE 0       /* WP4: the contention probe (px_c2probe.h): CPU0 runs DSP-class work beside CPU1's job; a research flag, off in the release */
 #endif
 #ifndef OP_WP4_ERB
-#define OP_WP4_ERB 0       /* WP4 design B (px_audio.h, engine/px_erb_par.h): POLY OCTAVES' bank on both cores; needs the second core and the engine's PX_WP4_ERB (OP_E3 only adds its figures); a research flag, off in the release */
+#define OP_WP4_ERB 1       /* WP4 design B (px_audio.h, engine/px_erb_par.h): POLY OCTAVES' bank on both cores; needs the second core and the engine's PX_WP4_ERB (OP_E3 only adds its figures); default ON since the WP8 freeze (configuration 3), -DOP_WP4_ERB=0 builds the earlier cores */
 #endif
 #ifndef OP_WP4_CHECK
 #define OP_WP4_CHECK 0     /* WP4 parity image: CPU1 re-runs the single-core bank on sampled calls and compares (needs OP_WP4_ERB; never the timing image) */
