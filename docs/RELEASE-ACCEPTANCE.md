@@ -14,3 +14,4 @@ No checklist of this name existed before 2026-12-07 (searched; the nearest are `
 | 8 | Publish: push, release package in `docs/firmware`, Pocket X flash | NOT APPROVED | Owner approval required |
 
 Nothing is pushed and nothing is flashed without the owner's approval.
+| 8 | WP9 LOWEST OCTAVE HQ layout (branch wp9-lowest-note, flag `PX_LOW_LAYOUT`, default off) | HARDWARE VALIDATED on one BlackBox 2026-12-07 (timing, 10-min soak, isolation, levels: `docs/research/WP9-LOWEST-NOTE.md` s9); **by-ear verdict OPEN (owner)**, **patent review OUTSTANDING (not legal clearance)**, E2/G2 minor third not isolated at hpf 80 | Owner listens to `evidence/wp9-hw/listen/` (key withheld), decides the default flip and a local merge; counsel on R1/R4 |

@@ -21,9 +21,13 @@ def align(stim, cap):
     d = cap[:, 1]; n = min(len(stim), len(d)); a = stim[:n]; b = d[: n + 4 * R]
     N = 1 << int(np.ceil(np.log2(len(a) + len(b))))
     c = np.fft.irfft(np.fft.rfft(b, N) * np.conj(np.fft.rfft(a, N)), N)[: len(b)]
-    k = int(np.argmax(c)); g = c[k] / (np.dot(a, a) + 1e-30)
+    k = int(np.argmax(c)); g = float(c[k] / (np.dot(a, a) + 1e-30))
     return k, g
+HPF_HZ = 80.0   # the pedal's global input high-pass (the stored default; the host engine renders without it, so it is applied here, 2nd order Butterworth, measured to reproduce the hardware dyads exactly)
 def render_host(exe, stim, rng):
+    if HPF_HZ:
+        from scipy import signal
+        stim = signal.sosfilt(signal.butter(2, HPF_HZ, "hp", fs=R, output="sos"), stim).astype("float32")
     with tempfile.TemporaryDirectory() as d:
         i, o = os.path.join(d, "i"), os.path.join(d, "o"); stim.astype("<f4").tofile(i)
         subprocess.run([exe, str(rng), i, o], check=True); return np.fromfile(o, dtype="<f4")
@@ -61,8 +65,8 @@ def gs_score(wet, takes, gs):
     return dict(frames=len(rows), correct_pct=100 * float(np.mean(Rr <= 0)), isolated_pct=100 * float(np.mean(Rr <= -10)), R_median_db=float(np.median(Rr)))
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("capdir"); ap.add_argument("label"); ap.add_argument("stimdir"); ap.add_argument("exe_base"); ap.add_argument("exe_cand")
-    ap.add_argument("--json"); ap.add_argument("--host", choices=["base", "cand"], default=None, help="which host build predicts this image (default: from the label: ...1055/1053 base, 1056/1054 cand)")
-    a = ap.parse_args()
+    ap.add_argument("--json"); ap.add_argument("--hpf", type=float, default=80.0, help="global input high-pass modelled on the host (0 = none)"); ap.add_argument("--host", choices=["base", "cand"], default=None, help="which host build predicts this image (default: from the label: ...1055/1053 base, 1056/1054 cand)")
+    a = ap.parse_args(); global HPF_HZ; HPF_HZ = a.hpf
     host = a.host or ("cand" if any(s in a.label for s in ("1054", "1056")) else "base")
     exe = a.exe_cand if host == "cand" else a.exe_base
     stim = {n: sf.read(os.path.join(a.stimdir, n + ".wav"), dtype="float32")[0] for n in ("notes", "dyads", "gs")}

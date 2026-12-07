@@ -1,6 +1,6 @@
 # WP9: lowest-note tracking and isolation (LN-1, LN-2, R1, R2, R4)
 
-Host-only work on LOWEST OCTAVE HQ, on branch `wp9-lowest-note` (base: main a8b570f, the frozen development core, **not** fully release-qualified: `docs/RELEASE-ACCEPTANCE.md`). Nothing is flashed, nothing is pushed. The default build is bit-exact to a8b570f; the candidate is the compile flag `-DPX_LOW_LAYOUT=1`.
+Work on LOWEST OCTAVE HQ, on branch `wp9-lowest-note` (base: main a8b570f, the frozen development core, **not** fully release-qualified: `docs/RELEASE-ACCEPTANCE.md`). Sections 1-8 are the host work; **section 9 is the hardware validation (2026-12-07)**. Nothing is pushed or merged. The default build is bit-exact to a8b570f; the candidate is the compile flag `-DPX_LOW_LAYOUT=1`. Technical acceptance only: the patent review is outstanding (section 7) and nothing here is legal clearance.
 
 ## 1. Result in one paragraph
 
@@ -58,7 +58,7 @@ Protected effects: `tests/protected.sh --golden` identical at the default AND wi
 
 * Host (`tests/pitch_qa.sh HEAD`, 7 repeats, a proxy): LOWEST OCTAVE HQ +5.9 % mean / +8.4 % p99 / +9.4 % max; other configs within +-3 % (their code is unchanged, hashes identical: noise). The bank stays at 26 bands; the only added work is one multiply-add per band per bank sample for the adjacent weight and a runtime table choice.
 * Target build (compiled, not run): default `openpocket-wp9base.bin` (BlackBox_1053) b5786e32...; candidate `openpocket-wp9ln.bin` (BlackBox_1054) 61f6f377...: image +72 bytes, RAM 56 088 to 57 256 of 98 304 (+1 168 bytes: the third layout's tables), RAM code window 49 332 to 49 328. LOWEST OCTAVE HQ always takes the single-core bank (the two-core path needs `low_sel` = 0), so the WP4 path is untouched.
-* **No E3 timing for LOWEST OCTAVE HQ was measured on the pedal**; the host figure is the only cost evidence (WP8's 63.8 % figure is Poly Octaves, a different 36-band path that is unchanged). A pedal timing run needs hardware approval.
+* Pedal timing (E3 twins, section 9.2): LOWEST OCTAVE HQ alone is a single-core service of about 430 us (30 % of the 1451 us period); the candidate adds about 9 us (+2 %).
 
 ## 6. Not solved, and side effects (all of them)
 
@@ -89,7 +89,70 @@ python3 -I tools/research/ln_artefacts.py build/ln/render_cand build/ln_render_b
 ```
 GuitarSet is read from `build/guitarset` (or `$GUITARSET`; found at `~/Documents/GitHub/openpocket/build/guitarset`). The sweep tables are `docs/research/wp9/sweep*.txt` (`sets*.txt` are the flag sets that produced them; rank with `ln_rank.py`/`ln_rank_levels.py`, run from the repo root on the json written by `ln_sweep.py --json`).
 
-## 9. Next steps (nothing started)
+## 9. Hardware validation (BlackBox, USB reamp bench; 2026-12-07)
 
-1. Owner reads this and decides. No hardware step is requested yet.
-2. If wanted: (a) E3 timing of LOWEST OCTAVE HQ, candidate against default, and a by-ear A/B on the pedal (needs approval; images built: BlackBox_1053 default twin, BlackBox_1054 candidate); (b) level pass for E2 and RANGE edges; (c) a harmonic-evidence step for weak fundamentals (its own package: the rule cannot see them).
+Images (all flashed with the owner's approval; the E3 timing twins were flashed on the WP8 precedent): BlackBox_1053 default, 1054 candidate (production flags), 1055 default + `-DOP_E3=1`, 1056 candidate + `-DOP_E3=1`. The known-good BlackBox_1006 was restored afterwards: slot 26, global (tuner 440, hpf 80, eq 0, lim 0), USB audio, presets hash 8f67af111f9c6dad and the `preset_backup.mjs` file byte-identical to the one taken before; the register dump differs only in load 20 -> 21 % and the boot counter. Evidence: `research-private/evidence/wp9-hw/` (S0 pre, S1 1055, S2 1056, S3 1053, S4 1054, restore-*, listen/). Method: the stimuli in `evidence/wp9-hw/stim` (0.5 s notes E2..E5, five dyads, four GuitarSet takes) go through the USB reamp into a RAM-only LOWEST OCTAVE HQ preset (`tools/research/wp9/lowset.mjs`); left = effects, right = the dry input, recorded by `sounddevice` at 24 bit; `hw_analyse.py` aligns from the dry channel and divides the wet level by the dry channel's gain (the reamp path is about -7 dB), so hardware and host levels are comparable.
+
+### 9.1 The host model needed the global input high-pass (a correction to sections 4 and 6)
+
+The pedal's stored global has `hpf` 80 Hz; the host renders in sections 1-8 had **no** input high-pass. With a 2nd-order 80 Hz high-pass on the host stimulus the base dyads match the hardware to 0.1 dB (E2B2 5.6, E2B2w 16.6, E2E3 -2.0, E2G2 1.0 dB) and the candidate's E2G2 matches too (5.1). `hw_analyse.py` now models it (`--hpf`, default 80). Consequence: **E2/G2 (a minor third) is not isolated by the candidate on hardware at the default global** (+1.0 base, +5.1 candidate); without the high-pass the host gives -10.7, and even a 40 Hz high-pass (0.3 dB at E2) flips it to +4.1: **the rule is on a knife edge for adjacent-band dyads**. The other dyads and the GuitarSet figure are not affected the same way (below).
+
+### 9.2 Load, timing, stability
+
+E3 timing (60 s per row, `chords.wav` looped; C1_RUN is the single-core DSP service; period 1451 us; windowed mean / worst window; 0 late blocks and 0 over-limit in every row of both images):
+
+| config | default 1055 | candidate 1056 |
+|---|---|---|
+| slot 18 (Poly Octaves) as stored, no LOWEST | 198 / 350 us | 203 / 347 us |
+| LOWEST OCTAVE HQ alone (RANGE 0) | 426 / 461 us (29 %) | 435 / 470 us (30 %) |
+| slot 18 chain + LOWEST, RANGE 0 | 447 / 462 us (31 %) | 456 / 470 us (31 %) |
+| ... RANGE 1 / 25 / 50 / 100 | 430 / 448 / 427 / 448 | 437 / 452 / 433 / 456 us (worst window 477 us = 33 %) |
+| slot 8 (Poly Fuzz) with LOWEST in place of its pitch block | 1053 / 1054 us (73 %) | 1060 / 1058 us (73 %) |
+| slot 8 as stored | 631 / 634 us | |
+| slot 28 (Ziggy) with LOWEST in place of its pitch block | 747 / 751 us | 755 / 753 us |
+| slot 28 as stored | 856 / 852 us | |
+
+The candidate costs +9 us (+2 %) over the default at the same chain. LOWEST OCTAVE HQ is a **heavy** block: it always takes the single-core bank, so it runs the whole bank on CPU1 (about 430 us alone, 30 %), where the stored presets' pitch blocks (e.g. Poly Octaves) use the two-core split (CPU1 198 us plus CPU0 encode 744 us), so the 'as stored' rows are not like-for-like with the LOWEST rows. The heaviest chain tried, slot 8 with LOWEST, reaches 73 % of the period (WP8 stop rule: 92 %); no late block anywhere. The largest single service seen was 1315 us (91 % of the period) in a run that was already in the counter when the slot-28 run started (the E3 maximum is cumulative since boot; it appears after a preset switch and is the same in the as-stored runs, so it is not attributed to LOWEST). Not done: the deliberate overload (shed) stress.
+
+Stability on the production images (`soak.sh`; reamp playing `chords.wav`; `shedwatch.mjs` read only; LOWEST in the full slot 18 chain, RAM only): **1054 (candidate): 600 s at RANGE 0 load 32-33 %, peak 35 %, then 120 s each at RANGE 1, 50, 100 (load 32-33 %, peak 33 %)**; **1053 (default): 120 s at RANGE 0 (load 31 %, peak 34 %), 60 s each at RANGE 1, 50, 100**. Every run: late 0, no shed, no bypass, second core on at the start and the end, xrun 0. The production images match their timing twins on the audio (per-note level mean difference -0.2 / +0.1 dB, sd 1.2 / 1.5 dB = the repeat noise of section 9.4).
+
+### 9.3 Isolation on hardware (RANGE 0, with the high-pass)
+
+| | default | candidate | host prediction (with high-pass) |
+|---|---|---|---|
+| E2B2 unwanted - wanted, dB | +5.6 | **-57.1** (the capture's floor; the host says -96) | +5.6 / -96 |
+| E2B2 weak (quarter amplitude E2) | +16.6 | +10.1 | +16.6 / +10.0 |
+| E2E3 | -2.0 | **-67.4** | -2.0 / -110 |
+| E2G2 | +1.0 | **+5.1 (not isolated, 4 dB worse than default)** | +1.0 / +5.1 |
+| D2A2 weak | +15.7 | +14.6 (unsolved) | +17.7 / +16.4 |
+| GuitarSet engine output, lowest note correct (183 frames) | 66.1 % | **85.8 %** | 66.7 % / 85.8 % |
+| ... isolated by 10 dB | 55.7 % | 79.2 % | 55.7 % / 79.8 % |
+| median R, dB | -15.0 | -24.3 | -15.1 / -24.5 |
+
+So the host result is confirmed on the pedal for the cases the layout was built for (a clean E2 under B2 or E3, and real guitar), and the known failures (weak fundamentals, the minor third) stay as listed in section 6. The weak-fundamental limitation remains a known issue; no trivial fix exists (the rule cannot see a weak fundamental).
+
+### 9.4 Level and RANGE on hardware (notes E2..E5, level in dB re the input, hardware/host with the high-pass)
+
+* RANGE 0 and 100 (identical on the host): hardware minus host, mean +0.9 / +0.4 dB (candidate), +0.5 / +0.9 (default); sd 1.1 / 2.0 (candidate), 0.8 / 1.0 (default); no note beyond 5.2 dB.
+* **E2: default +4.1 dB, candidate +11.0 dB, so +6.9 dB (host +6.7).** The mean over F#2..E5 is unchanged: +7.7 dB default, +7.6 dB candidate (RANGE 0), so a global trim is not justified. Relative to that mean E2 moves from -3.6 dB (default) to +3.4 dB (candidate): the same size in the other direction, inside the note-to-note spread each image already has (default 0.3 to 10.8 dB, candidate 3.9 to 12.5 dB for F#2..E5). **Decision: no compensation.** A trim for E2 would have to be a per-band gain in the layout, which is a voicing change that would also move B2; the owner's rule is to compensate only justified differences, and this one is a re-balance, not a regression. E2..A3 ripple: 8.0 default against 6.5 candidate at RANGE 0 (8.3 / 8.7 at RANGE 100).
+* **Repeatability:** the same note differs between two nominally identical hardware runs (RANGE 0 against 100) with sd 1.0 dB (default) and **2.2 dB (candidate)**, up to 3.4 / **6.2 dB** (3 / 12 notes beyond 2 dB). The host reproduces this with input perturbations far below the noise floor (-90 dBFS noise or a one-sample shift: sd 1.1-1.6 dB default, 1.8-2.1 dB candidate, up to 5.4 dB): the shifted partials of neighbouring bands interfere and the sum depends on their phase. It is a property of the algorithm, not of the hardware, and the candidate has more of it. Not judged audible or not by me.
+* RANGE 1: matches the host (candidate hardware minus host, sd 0.1 dB); default and candidate per-note levels agree within 2 dB, neck mean -23.6 / -23.7 dB.
+* **RANGE 25 and 50: the cut region is unchanged in kind and not resolved per note.** Within about six semitones of the cut the notes alternate between in and out by up to 20-25 dB in **both** images, on the host and on the hardware; which individual note is in differs between hardware and host (sd of the per-note difference 10 dB, default 4.6 / 9.8, candidate 10.1 / 9.8: the notes sit on the edge, the hardware's converter clock and noise decide). Neck means differ from the default by +2.2 dB (RANGE 25) and -1.4 dB (RANGE 50). The edge notes cannot be predicted per note, hardware or host.
+
+### 9.5 Listening
+
+Blind, level-matched pairs from the two twin captures (same stimulus, same RANGE; each pair matched to the same RMS over the excerpt; X/Y order random): `research-private/evidence/wp9-hw/listen/` (`*_WET_*` the octave alone, `*_MIX_*` dry + octave 1:1; items: E2 to E3 notes, a fifth over low E, a bass change under a chord, two GuitarSet comping excerpts). The key `listen-KEY.json` was not opened by me. **No listening was done by me; the by-ear verdict (tone, onset, artefacts, E2 level) is the owner's.**
+
+### 9.6 Protected effects
+
+Unchanged by construction and by test: the default build is bit-exact to a8b570f (host `tests/protected.sh --golden` for the default and for `-DPX_LOW_LAYOUT=1`, see section 8); the stored presets' hash is unchanged after every stage and after the restore; slots 8, 18 and 28 as stored ran with the same loads on both images.
+
+### 9.7 What was not done
+
+One BlackBox; USB reamp bench (a recording through the pedal's input, not a guitar with its pickup load); no cold starts, footswitch or bypass re-engage, no Bluetooth use, no shed/overload stress, no 60-minute soak (10 min by the owner's decision), no Pocket X, no listening by me, no player-level latency measurement. The WP8 open items stay open: by-ear, bypass re-engage shed against 1050, Bluetooth, M15 latency (-2.90 ms is derived, not measured), Pocket X qualification, Stage C 372 MHz parked, one unexplained transient preset-hash read.
+
+## 10. Recommendation and next steps
+
+1. **Adopt the candidate as the LOWEST OCTAVE HQ layout, subject to the owner's listening and legal go-ahead** (technical acceptance: isolation confirmed on the pedal, +2 % DSP cost, no late blocks, soaks clean, defaults and protected effects unchanged). Flip `PX_LOW_LAYOUT` to 1 on this branch only after the owner has heard X/Y and agrees, then rebuild the images and the checks in section 8; **merge locally only on the owner's go**. Nothing is pushed.
+2. Patent review stays OUTSTANDING (R1 partial, R4 blocked, counsel): technical acceptance is **not** legal clearance and the layout change should not ship before counsel has seen section 7.
+3. Known issues to carry: weak fundamentals, the E2/G2 minor third (knife edge; at the default hpf 80 it is not isolated), RANGE 25/50 edge notes, higher per-note sensitivity (sd 2.2 dB), E2 +6.9 dB.
