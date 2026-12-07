@@ -109,6 +109,8 @@ Host verification (`bash tests/run_tests.sh`, all in the suite):
 | `test_ioq_sched.py` (section 6) | ok: release 256 frames, candidate 128 frames; B overlaps on Ziggy; the candidate leaves 8 % or more of the interval on every measured preset |
 | `rtlat.py selftest` | finds known delays of 3.000, 11.317 and 54.840 ms with and without the reference, std 0.000 |
 
+Integration check: `git merge-tree` of this branch with `wp5-block-overhead` and with `wp6-clock-selection` conflicts only in `tools/op.mjs` (adjacent package entries); the firmware files merge without conflict (`px_e3.h` with WP5, `tests/run_tests.sh` with WP6). The clock selection runs before audio starts and does not see the quantum.
+
 ## 8. Hardware comparison (prepared; needs the owner's approval to flash)
 
 Flashing is **not** done. Proposal, in the manner of WP5:
