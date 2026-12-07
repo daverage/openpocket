@@ -1,7 +1,7 @@
 # WP5: block overhead, PL-2, O5 (compiler optimisation)
 
 Branch `wp5-block-overhead`, off main 9768e56 (WP4 merged with `OP_WP4_ERB` / `PX_WP4_ERB` default 0).
-Date of the hardware A/B: 2026-12-06/07. Nothing in this work changes the production firmware.
+Date of the hardware A/B: 2026-12-06/07. **Status: accepted as complete by the owner (2026-12-07); the master register is updated; no further WP5 experiments and no production merge.** Nothing in this work changes the production firmware.
 
 ## Recommendation (definitive)
 
@@ -11,7 +11,7 @@ Date of the hardware A/B: 2026-12-06/07. Nothing in this work changes the produc
 | PL-2 (band-outer ERB bank) | **reject** | Host proxy: bit-identical, but -7.7..-9.0 % on 4 of 5 configurations and +7.5 % on one; the plan's stop rule (< 10 %) is not met; on chip WP4's total work grew +12 %, the opposite of the proxy's premise. |
 | O5: DSP (`px_dsp.c`) at -O3 instead of -O2 | **reject as a production default; keep the build override** | Single-core, measured on chip: Studio Clean -1.2 %, Ziggy -0.25 %, Poly Fuzz -0.5 %, Poly Octaves +0.1 % (no gain on the heaviest preset). Costs +3.9 KB flash and +3.0 KB of the RAM code window, and the compiler's -O3 code is not proven bit-identical on the target. Only with WP4 concurrency does it show a real, still small, gain (-1.6 % on the Poly Octaves critical path). WP4 is off in production, so there is nothing to retain it for today. Revisit only if WP4 is ever promoted: then -O3 is a candidate, behind its own parity and soak. |
 | O5: firmware (`openpocket.c`) at -O2 instead of -Os | **reject** | No gain (0.2..0.5 % *slower* than -Os on all four presets), +25 KB flash (image 268,952 B, past 256 KiB), and the image came up with the wrong package identity (see 3.3). |
-| Fixed per-block cost | **no change made**; the measured split is below, with candidate items | The fixed part is ~64 us (2.2 % of the 2,902 us block period) and is constant across presets; it is only visible on light presets. Not worth a code change on its own; no audible or load-relevant benefit on the presets that matter. |
+| Fixed per-block cost | **no change made**; the measured split is below, with candidate items | The fixed part is ~57 to 64 us (about 2 % of the 2,902 us block period, the upper figure including the instrumentation) and is constant across presets; it is only visible on light presets. Not worth a code change on its own; no audible or load-relevant benefit on the presets that matter. |
 | Build overrides `OP_DSP_OPT` / `OP_FW_OPT`, `package-env`, `OP_E3_SPLIT` + `PX_PHASES` | **keep on the branch as research tooling** | Default-neutral: flag-off plain and E3 builds are byte-identical to main (27ac21d2401fb49e, 820fe5ba8b07dba8). |
 
 Not done, and not claimed: WP4 stays "merged with the flag off, not fully production-qualified". Its WP8 open items (full 60 min soak, cold starts 2+3, parameter extremes, bypass/transitions, listening, hardware helper recovery) are unchanged by this work.
@@ -54,6 +54,8 @@ Job time per block, mean us (C1_RUN; with WP4 Poly Octaves it is the CPU0 critic
 | Poly Fuzz | 1234.70 / 1236.20 | 1228.31 / 1230.30 | 1239.83 | 1246.68 / 1246.04 | 1232.30 |
 | Poly Octaves | 2080.64 / 2081.60 | 2083.00 / 2083.22 | 2085.82 | 1491.70 / 1491.77 (W_MAKE 1375.0) | 1467.22 (W_MAKE 1350.3) |
 
+**Measurement boundaries (WP4 comparisons).** The figure 1,376 us (WP4 documents; W_MAKE here 1,375.0 us) is the *helper's* processing time on CPU1, not the block's cost. The block's critical path with WP4 on Poly Octaves is the CPU0 time, C0_ENC + C0_DEC = 1,491.7 us (1018) and 1,467.2 us (1033); this is the figure to use for comparisons of WP4 against the single-core 2,081 us and between WP4 variants. Helper time is reported only as a secondary figure. Worst-window load is likewise taken from CPU0.
+
 Effects (means of the repeated states):
 - DSP -O3 vs 1007: Studio Clean -1.80 us (-1.2 %), Ziggy -4.1 (-0.25 %), Poly Fuzz -6.2 (-0.50 %), Poly Octaves +2.1 (+0.10 %). The A1/A2 floor is 0.0..1.5 us and O3a/O3b 0.0..2.0 us, so the Studio Clean and Poly Fuzz gains are real but small and the Poly Octaves difference is noise.
 - firmware -O2 vs 1007: +0.27 (+0.2 %), +8.7 (+0.5 %), +4.4 (+0.35 %), +4.7 (+0.2 %): no gain, slightly worse.
@@ -72,7 +74,7 @@ After flashing 1031 (firmware at -O2) the flash tool aborted: "After restart, ex
 
 ## 4. Where the fixed per-block cost goes (`OP_E3_SPLIT` image 1032, Studio Clean)
 
-Mean us per 128-sample block (the split image itself costs ~7 us more than 1007: 157.7 against 150.8):
+Mean us per 128-sample block. **These phase times include the split instrumentation's own cost**: the split image costs 6.9 us more per block than 1007 in total (157.7 against 150.8), spread over its timer reads, so the true fixed cost is about 57 to 64 us, not an exact 64:
 
 | Phase | us | Notes |
 |---|---|---|
@@ -84,7 +86,7 @@ Mean us per 128-sample block (the split image itself costs ~7 us more than 1007:
 | S_COMMIT + S_LOAD | 0.7 | |
 | rest | ~1.7 | job pick/turn, timer reads |
 
-So ~64 us per block (P_PRE + P_IN + P_POST + S_OUT, 2.2 % of the 2,902 us period) is independent of the preset; it dominates only on near-empty presets (Studio Clean 5 % load). The only candidates, if this ever matters, are P_POST's per-sample branches and P_IN's DC/hum loops (fusing them with the neighbouring loops). Each would need a bit-exact proof and a hardware A/B, and would cut at most ~20 us (< 0.7 % of the period). Not done.
+So up to ~64 us per block (about 57 us after the probe cost; P_PRE + P_IN + P_POST + S_OUT, 2.2 % of the 2,902 us period) is independent of the preset; it dominates only on near-empty presets (Studio Clean 5 % load). The only candidates, if this ever matters, are P_POST's per-sample branches and P_IN's DC/hum loops (fusing them with the neighbouring loops). Each would need a bit-exact proof and a hardware A/B, and would cut at most ~20 us (< 0.7 % of the period). Not done.
 
 ## 5. Reproduce
 
@@ -95,5 +97,5 @@ So ~64 us per block (P_PRE + P_IN + P_POST + S_OUT, 2.2 % of the 2,902 us period
 ## 6. Open items (not part of WP5)
 
 - WP4 open items for WP8 (see `WP4-ACCEPTANCE.md`).
-- Why fw -O2 misses the package-identity patch (not needed unless -O2 is ever wanted).
+- Why fw -O2 misses the package-identity patch: closed by the owner, not to be investigated further.
 - Fixed-cost items in section 4, only if a very light preset's load ever becomes relevant.
