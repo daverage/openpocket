@@ -20,6 +20,14 @@
 #ifndef OP_E3
 #define OP_E3 0            /* WP2-E3: the per-service timing record (px_e3.h); a research flag, off in the release */
 #endif
+#ifndef OP_IOQ
+#define OP_IOQ 128         /* WP7 research: the audio I/O and DSP quantum in frames (px_audio.h): 128 = the release, 64 = a service every 1.45 ms and half the digital latency; docs/research/WP7-AUDIO-SCHEDULING.md */
+#endif
+#if OP_IOQ == 64
+#define E3_FR 64u          /* (px_e3.h: its limits follow the block) */
+#else
+#define E3_FR 128u
+#endif
 #ifndef OP_C2PROBE
 #define OP_C2PROBE 0       /* WP4: the contention probe (px_c2probe.h): CPU0 runs DSP-class work beside CPU1's job; a research flag, off in the release */
 #endif
@@ -1084,7 +1092,7 @@ static void app_main(void)
                 t_cpu = now; ld_shown = a_ld;
                 mid_c1_off = a_c1 ? 0u : (fm1_cpu1_gave_up ? fm1_cpu1_gave_up : 0xFFu);   /* v41: why the 2nd core stopped (MIDI page) */
                 char c[16];
-                int late = a_xrun && a_blocks - a_xrun_at < 700u;   /* a block ran late in the last 2 s: "DSP 88%!" in red */
+                int late = a_xrun && a_blocks - a_xrun_at < 700u * A_QX;   /* a block ran late in the last 2 s: "DSP 88%!" in red */
                 uint32_t ld = a_bypass ? a_peak : a_load;
                 ui_dg.load = ld; ui_dg.peak = a_peak; ui_dg.cl[0] = ui_dg.cl[1] = 0u;   /* (v42: the diagnostics page) */
                 ui_dg.cores = (uint8_t)(a_c1 ? 1u : 0u);

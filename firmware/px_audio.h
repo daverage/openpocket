@@ -21,6 +21,18 @@
 #include <stdint.h>
 #include <math.h>
 #include "px_dsp.h"
+/* WP7 (docs/research/WP7-AUDIO-SCHEDULING.md): the I/O and DSP quantum. 128 = the release (a service every 2.9 ms). 64 = a research flag: a service every
+ * 1.45 ms, the engine's own 64-frame call per service, digital latency 2 x 64 frames instead of 2 x 128. Everything counted in blocks keeps its time (A_QX). */
+#ifndef OP_IOQ
+#define OP_IOQ 128
+#endif
+#if OP_IOQ != 128 && OP_IOQ != 64
+#error "OP_IOQ must be 128 (the release) or 64 (WP7 research)"
+#endif
+#if OP_IOQ != 128 && OP_C2PROBE
+#error "OP_IOQ != 128 is not combined with the contention probe (its figures are per 128-frame block)"
+#endif
+#define A_QX (128u / OP_IOQ)                                   /* blocks per 128 frames: 1 or 2 */
 #include "px_shed.h"
 
 /* ===================== JieLi I2S driver API (SDK iis.h) ===================== */
@@ -73,7 +85,9 @@ int gpio_set_pull_up(uint32_t g, int on)     { jl_rmw(g, 0x10, on); return 0; }
 int gpio_set_pull_down(uint32_t g, int on)   { jl_rmw(g, 0x14, on); return 0; }
 
 /* ===================== engine + interrupt-time processing ===================== */
-#define A_FR     128u                                  /* frames per I2S block */
+#define PX_U_(x) x##u
+#define PX_U(x) PX_U_(x)
+#define A_FR     PX_U(OP_IOQ)                          /* frames per I2S block (OP_IOQ: 128u in the release; a plain constant, the preprocessor reads it too) */
 #define A_BUDGET (A_FR * 1000000u / 44100u * FM1_TICKS_PER_US)   /* ticks available per block (~2.9 ms) */
 #define G_AMP_EN 9u                                    /* PA9: SGM8905 amp enable */
 
@@ -221,20 +235,40 @@ static void dsp_out(void)                              /* a_out -> a_res: safety
     a_gv = gv;
     if (clip) a_clip++;
 }
+#if OP_IOQ != 128
+static uint32_t a_pair_dt;                             /* WP7: the first call's ticks of a 128-frame pair, until the second comes */
+static uint8_t a_pair_n;
+#endif
 static void dsp_load(uint32_t t0, uint32_t lim)        /* the block's load, the safety bypass (over lim % 8 blocks running) */
 {
-    uint32_t pct = (fm1_ticks() - t0) * 100u / A_BUDGET;
-    a_lds += pct - a_lds / 8u;
-    a_load = a_lds / 8u;
+    const uint32_t dt = fm1_ticks() - t0;
+    uint32_t pct = dt * 100u / A_BUDGET;
+    a_lds += pct - a_lds / (8u * A_QX);
+    a_load = a_lds / (8u * A_QX);
     if (pct > a_peak) a_peak = pct;
     if (pct > a_peak_all) a_peak_all = pct;
     if (pct >= 100u && !a_hold) { a_xrun++; a_xrun_at = a_blocks; }
     a_shed = g_eng.shed;
     if (!a_bypass && !a_hold) {
-        const int r = px_shed_judge(&a_sh, &g_eng, pct, lim);
-        if (r == PX_SHED_DID) a_shed = g_eng.shed;
-        else if (r == PX_SHED_BYPASS) a_bypass = 1;
+#if OP_IOQ != 128
+        /* the safeguard judges what it always judged: 128 frames' load against 128 frames' time (two calls of 64), once per pair. Its counts (4 blocks, 8 blocks, the
+         * grace) and its 85 % keep their meaning, and one heavy call beside a light one is not a block over the limit by itself; a call over its own interval is
+         * counted as late (a_xrun) at once, as at 128 */
+        if (!a_pair_n) { a_pair_dt = dt; a_pair_n = 1; }
+        else {
+            a_pair_n = 0;
+            pct = (a_pair_dt + dt) * 100u / (2u * A_BUDGET);
+#endif
+            const int r = px_shed_judge(&a_sh, &g_eng, pct, lim);
+            if (r == PX_SHED_DID) a_shed = g_eng.shed;
+            else if (r == PX_SHED_BYPASS) a_bypass = 1;
+#if OP_IOQ != 128
+        }
+#endif
     }
+#if OP_IOQ != 128
+    else a_pair_n = 0;
+#endif
     a_blocks++;
 }
 
@@ -443,8 +477,13 @@ static void a_block(const uint8_t *data, int len)      /* a guitar block: its DS
     }
     for (uint32_t i = n; i < A_FR; i++) a_in[i] = 0.0f;
     if (n) {                                           /* input levels L / R (tuner screen) */
+#if OP_IOQ == 128
         a_lvl[0] += (sl / (float)n - a_lvl[0]) * 0.0625f;
         a_lvl[1] += (sr / (float)n - a_lvl[1]) * 0.0625f;
+#else                                                          /* the same time constant over blocks of half the length: 1 - (1 - 0.0625)^(1/2) */
+        a_lvl[0] += (sl / (float)n - a_lvl[0]) * 0.031754f;
+        a_lvl[1] += (sr / (float)n - a_lvl[1]) * 0.031754f;
+#endif
     }
 #if OP_TESTSIG
     a_testsig();
@@ -620,13 +659,20 @@ static uint32_t b_engine(const px_preset_t *pp)        /* % of the real-time bud
 {
     px_engine_set(&g_eng, pp);
     for (uint32_t i = 0; i < A_FR; i++) a_in[i] = 0.3f * sinf((float)i * 0.0157f) + 0.05f * sinf((float)i * 0.11f);
+#if OP_IOQ == 128
     for (int w = 0; w < 4; w++) { px_engine_process(&g_eng, a_in, a_out, 64); px_engine_process(&g_eng, a_in + 64, a_out + 64, 64); }
     fm1_wdt_feed();
     uint32_t t0 = fm1_ticks();
     for (int r = 0; r < 8; r++) { px_engine_process(&g_eng, a_in, a_out, 64); px_engine_process(&g_eng, a_in + 64, a_out + 64, 64); }
+#else                                                          /* (the same 128 frames' work, two 64-frame calls on the one buffer) */
+    for (int w = 0; w < 4; w++) { px_engine_process(&g_eng, a_in, a_out, 64); px_engine_process(&g_eng, a_in, a_out, 64); }
+    fm1_wdt_feed();
+    uint32_t t0 = fm1_ticks();
+    for (int r = 0; r < 8; r++) { px_engine_process(&g_eng, a_in, a_out, 64); px_engine_process(&g_eng, a_in, a_out, 64); }
+#endif
     uint32_t dt = (fm1_ticks() - t0) / 8u;
     fm1_wdt_feed();
-    return dt * 100u / A_BUDGET;
+    return dt * 100u / (A_BUDGET * A_QX);
 }
 static void b_fix2(char *d, uint32_t v100)           /* 123 -> "1.23" */
 {

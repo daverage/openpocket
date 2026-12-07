@@ -3,6 +3,7 @@
  * guitar's block) and a_dec (the output block to fill) once an interrupt, in either order; the output block must hold
  * the sound made from that interrupt's guitar block, whichever came first.
  *   cc -O1 -Wall -Ifirmware tests/test_aorder.c -o build/test_aorder && build/test_aorder
+ * WP7: -DT_FR=64 runs the same checks with the 64-frame quantum (OP_IOQ 64: a service every 1.45 ms).
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -14,7 +15,11 @@ static int made;                                /* the guitar block whose sound 
 static int blocks, sends;
 static void a_block(const uint8_t *data, int len) { (void)len; made = data[0]; blocks++; }
 static void a_send(int32_t *d, uint32_t n) { for (uint32_t i = 0; i < n; i++) d[2u * i] = d[2u * i + 1u] = made; sends++; }
-#define T_BLOCK 69648u                          /* a block in the pedal's ticks (px_audio.h A_BUDGET) */
+#ifndef T_FR
+#define T_FR 128                                 /* frames a service (px_audio.h A_FR) */
+#endif
+#define T_BLOCK (69648u / (128u / T_FR))        /* a block in the pedal's ticks (px_audio.h A_BUDGET) */
+#define T_BUSY (T_BLOCK * 5u / 7u)              /* the interrupt's own work between its two callbacks, 0.72 of a block as before */
 #define A_ORDER_TICKS (T_BLOCK / 4u)
 static uint32_t now;
 static uint32_t fm1_ticks(void) { return now; }
@@ -23,20 +28,20 @@ static uint32_t fm1_ticks(void) { return now; }
 static int fails;
 #define CHECK(c, what) do { if (!(c)) { printf("FAIL %s\n", what); fails++; } } while (0)
 
-static int32_t out[2][2 * 128];                 /* the driver's two halves of the output buffer */
-static uint8_t in[8 * 128];
+static int32_t out[2][2 * T_FR];                 /* the driver's two halves of the output buffer */
+static uint8_t in[8 * T_FR];
 /* one interrupt: guitar block k, output half h; dec_first: the driver found both pending and served the output first */
 static void irq(int k, int h, int dec_first)
 {
     in[0] = (uint8_t)k;
-    for (int i = 0; i < 2 * 128; i++) out[h][i] = -1;
-    now += T_BLOCK - 50000u;
-    if (dec_first) { a_dec(0, (uint8_t *)out[h], 8 * 128, 0); now += 240u; a_enc(0, in, 8 * 128, 1); now += 49760u; }
-    else { a_enc(0, in, 8 * 128, 1); now += 50000u; a_dec(0, (uint8_t *)out[h], 8 * 128, 0); }
+    for (int i = 0; i < 2 * T_FR; i++) out[h][i] = -1;
+    now += T_BLOCK - T_BUSY;
+    if (dec_first) { a_dec(0, (uint8_t *)out[h], 8 * T_FR, 0); now += 240u; a_enc(0, in, 8 * T_FR, 1); now += T_BUSY - 240u; }
+    else { a_enc(0, in, 8 * T_FR, 1); now += T_BUSY; a_dec(0, (uint8_t *)out[h], 8 * T_FR, 0); }
 }
 static int holds(int h, int k)
 {
-    for (int i = 0; i < 2 * 128; i++) if (out[h][i] != k) return 0;
+    for (int i = 0; i < 2 * T_FR; i++) if (out[h][i] != k) return 0;
     return 1;
 }
 
@@ -71,10 +76,10 @@ int main(void)
     {
         const int s0 = sends;
         memset(out, 0xFF, sizeof out);
-        now += T_BLOCK; a_dec(0, (uint8_t *)out[0], 8 * 128, 0);   /* noted, waiting for its a_enc */
-        now += T_BLOCK; a_dec(0, (uint8_t *)out[1], 8 * 128, 0);   /* no a_enc came: this one is filled */
+        now += T_BLOCK; a_dec(0, (uint8_t *)out[0], 8 * T_FR, 0);   /* noted, waiting for its a_enc */
+        now += T_BLOCK; a_dec(0, (uint8_t *)out[1], 8 * T_FR, 0);   /* no a_enc came: this one is filled */
         CHECK(sends == s0 + 1 && holds(1, made), "no input: the second output block in a row is filled at once");
-        now += T_BLOCK; a_dec(0, (uint8_t *)out[0], 8 * 128, 0);
+        now += T_BLOCK; a_dec(0, (uint8_t *)out[0], 8 * T_FR, 0);
         CHECK(sends == s0 + 1 && out[0][0] == -1, "no input: the next one waits again for an a_enc");
         irq(77, 1, 0);                                    /* the input is back, a block later: the block that waited is the output's now */
         CHECK(out[0][0] == -1 && holds(1, 77) && sends == s0 + 2, "the input back: the block noted a block ago is left alone, the new one filled");
@@ -87,7 +92,7 @@ int main(void)
     /* a callback for another channel is not a guitar block */
     {
         const int b0 = blocks;
-        a_enc(0, in, 8 * 128, 0);
+        a_enc(0, in, 8 * T_FR, 0);
         CHECK(blocks == b0, "a_enc for a channel that is not the guitar's does nothing");
     }
     printf("  %u of 100002 interrupts with the output block asked first\n", (unsigned)turned + 1u);

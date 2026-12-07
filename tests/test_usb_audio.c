@@ -95,7 +95,12 @@ static void fm1_delay_ms(uint32_t ms) { (void)ms; }
 #define fm1_usb_ep4_send(p, n) m_send(4, p, n)
 
 /* ---- usb.c, as firmware/px_usb.h builds it (T_REF: as it was built before USB audio) ---- */
-#define A_FR 128u
+#ifndef T_FR
+#define T_FR 128                                 /* WP7: -DT_FR=64 runs the test with the 64-frame quantum (OP_IOQ 64) */
+#endif
+#define T_U_(x) x##u
+#define T_U(x) T_U_(x)
+#define A_FR T_U(T_FR)
 #define RING_PUBLISH() ((void)0)
 #define FELUCCA_OTA 1
 #define FELUCCA_CDC 0
@@ -289,7 +294,7 @@ static int32_t ramp(uint32_t k) { return (int32_t)(k % 20000u) - 10000; }   /* t
 
 static void test_record(double ppm, int late, const char *name)
 {
-    const double dev = 1.0 + ppm * 1e-6, t_poll = 0.5 * T_FS * dev, t_blk = 128.0 / 44117.647 * 1000.0 * T_FS * dev;
+    const double dev = 1.0 + ppm * 1e-6, t_poll = 0.5 * T_FS * dev, t_blk = (double)A_FR / 44117.647 * 1000.0 * T_FS * dev;
     double tp = t_poll, tb0 = t_blk, tb = t_blk, th = T_FS, end = 600.0e3 * T_FS;
     uint32_t made = 0, got = 0, bad = 0, zeros = 0, short_ = 0, pk[3] = {0, 0, 0}, missed0 = 0;
     uint32_t un0, ov0, st0, up0, dn0;
@@ -344,7 +349,7 @@ static void test_record(double ppm, int late, const char *name)
 
 static void test_play(double ppm, const char *name)
 {
-    const double dev = 1.0 + ppm * 1e-6, t_poll = 0.5 * T_FS * dev, t_blk = 128.0 / 44117.647 * 1000.0 * T_FS * dev;
+    const double dev = 1.0 + ppm * 1e-6, t_poll = 0.5 * T_FS * dev, t_blk = (double)A_FR / 44117.647 * 1000.0 * T_FS * dev;
     const double w = 2.0 * 3.14159265358979 * 200.0 / 44100.0;   /* 200 Hz, L; R the same, inverted */
     double tp = t_poll, tb = t_blk, th = T_FS, end = 600.0e3 * T_FS;
     uint32_t sent = 0, acc = 0, n_out = 0, jumps = 0, quiet = 0, lr = 0, fmin = ~0u, fmax = 0, un0, ov0;
@@ -420,24 +425,24 @@ static void test_mix(void)
     enumerate();
     ctrl(0x01, 11, 1, 2, 0, 0);
     for (i = 0; i < 40; i++) play_block(d, 0);
-    CHECK(uo.go && d[0] == 20000 * 256 && d[255] == 20000 * 256, "mix: the computer's playback at MASTER 100: 16 bits to the output's 24");
+    CHECK(uo.go && d[0] == 20000 * 256 && d[2 * A_FR - 1u] == 20000 * 256, "mix: the computer's playback at MASTER 100: 16 bits to the output's 24");
     a_gv = 0.25f;
     play_block(d, 0);
-    CHECK(d[0] == 20000 * 64 && d[255] == 20000 * 64, "mix: it follows MASTER");
+    CHECK(d[0] == 20000 * 64 && d[2 * A_FR - 1u] == 20000 * 64, "mix: it follows MASTER");
     a_gv = 1.0f;
     play_block(d, 6000000);
-    CHECK(d[0] == 8388607 && d[255] == 8388607, "mix: the sum with the pedal's sound is clipped to 24 bits");
+    CHECK(d[0] == 8388607 && d[2 * A_FR - 1u] == 8388607, "mix: the sum with the pedal's sound is clipped to 24 bits");
     play_block(d, -8000000);
     CHECK(d[0] == -8000000 + 20000 * 256, "mix: and added as it is below that");
     a_mute = 1;
     play_block(d, 0);
-    CHECK(d[0] == 0 && d[255] == 0 && !uo.go, "mix: a flash write's mute stops the playback (the output must be zeros)");
+    CHECK(d[0] == 0 && d[2 * A_FR - 1u] == 0 && !uo.go, "mix: a flash write's mute stops the playback (the output must be zeros)");
     a_mute = 0;
     for (i = 0; i < 40; i++) play_block(d, 0);
     CHECK(uo.go && d[0] == 20000 * 256, "mix: it starts again after it");
     ctrl(0x01, 11, 0, 2, 0, 0);
     play_block(d, 1234);
-    CHECK(d[0] == 1234 && d[255] == 1234, "mix: with the stream closed the output is the pedal's alone");
+    CHECK(d[0] == 1234 && d[2 * A_FR - 1u] == 1234, "mix: with the stream closed the output is the pedal's alone");
     {   /* v42: the stream opened again plays what the computer sends now, not what the ring still held of the last one */
         int old = 0, heard = 0;
         CHECK(uo_w - uo_r >= 100u, "mix: (the ring still holds frames of the stream that closed)");
@@ -509,7 +514,7 @@ static void reamp_old(float *x)
 }
 static void test_reamp_clock(double ppm, int old, const char *name)
 {
-    const double dev = 1.0 + ppm * 1e-6, t_poll = 0.5 * T_FS * dev, t_blk = 128.0 / 44117.647 * 1000.0 * T_FS * dev;
+    const double dev = 1.0 + ppm * 1e-6, t_poll = 0.5 * T_FS * dev, t_blk = (double)A_FR / 44117.647 * 1000.0 * T_FS * dev;
     const double w = 2.0 * 3.14159265358979 * 3000.0 / 44100.0;
     enum { SEC = 44118, NSEC = 90 };
     static float y[NSEC * SEC + 4096u];
@@ -595,7 +600,7 @@ static void test_knee(void)                       /* the record stream's level: 
     for (i = 0; i < A_FR; i++) a_out[i] = in[i % 6u];
     k = ua_w;
     px_ua_block(d, A_FR);
-    CHECK(ua_w == k + A_FR, "level: a block of 128 frames into the ring");
+    CHECK(ua_w == k + A_FR, "level: a block of A_FR frames into the ring");
     {
         const int16_t *s = (const int16_t *)&ua_ring[k & (UA_N - 1u)];
         const float t = (4.0f - 0.8f) * 5.0f, m4 = 0.8f + 0.2f * t / (1.0f + t);

@@ -7,7 +7,12 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
-#define A_FR 128u
+#ifndef T_FR
+#define T_FR 128                                 /* WP7: -DT_FR=64 runs it with the 64-frame quantum (OP_IOQ 64) */
+#endif
+#define T_U_(x) x##u
+#define T_U(x) T_U_(x)
+#define A_FR T_U(T_FR)
 static uint32_t fake_ticks;
 static uint32_t fm1_ticks(void) { return fake_ticks; }   /* pinned per run: a_sw1 stamps it, and the two runs must see the same time */
 static float a_in_unused[A_FR], a_out[A_FR];
