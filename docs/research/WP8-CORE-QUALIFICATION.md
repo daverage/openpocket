@@ -194,3 +194,15 @@ Effects-channel difference (dBFS; the floor is the same image against itself): Z
 * Older research commands in `tools/op.mjs` (e3, e7, c2probe, k6, k6-fault, e3e7, synth-tracking, fuzzface-perf, rangemaster-perf) are pinned to their old settings with `-DOP_IOQ=128 -DOP_WP4_ERB=0 -DPX_WP4_ERB=0`; checked by rebuilding 1060 (a312b0ec15478032) and 1050 (89e8da6ca8153455) from the pinned flags under the new defaults: identical to the recorded hashes. The WebAssembly engine stays single-core (`engine/wasm.sh` passes `-DPX_WP4_ERB=0`; wasm bytes unchanged, only `px_engine.wasm.sources` refreshed); `tests/run_tests.sh` pins the E3 layout test to ERB off. `bash tests/run_tests.sh` passes (exit 0; Playwright page tests skipped, not installed).
 * **New release reference:** plain `node tools/op.mjs build`: `openpocket.bin` **31d8a3e3b73e1d2c16527736f074da425f625716f5cec9a716236da18d3e7bee**, BlackBox_1005 03db629a01794716, PocketX_1005 123b42992f3e4a8d (they replace 27ac21d2401fb49e, 7247ec2aa669a271). **This changes what the plain release is: two-core 64-frame ERB.**
 * Merge to main, a new release package in `docs/firmware`, a Pocket X flash and any push need the owner's approval.
+
+### 11.6 Status of main a8b570f (owner decision 2026-12-07, recorded at the start of WP9)
+
+**a8b570f is accepted as the FROZEN DEVELOPMENT CORE. It is NOT fully release-qualified.** It is the base for WP9 and later work; nothing here makes it a release. Still outstanding before any release, all listed in `docs/RELEASE-ACCEPTANCE.md`:
+
+* by-ear listening check by the owner (blind files in `evidence/wp8-hw/listen/`, key withheld);
+* bypass re-engage shed comparison against 1050 (owner presses bypass for 90 s while `shedwatch --slot 18 --seconds 90` runs; the shed acted twice, late 0, uncompared);
+* Bluetooth-connected testing;
+* physical analogue round-trip latency (M15): the -2.90 ms figure is DERIVED from the buffering architecture, NOT measured;
+* Pocket X needs its own qualification before distribution (the qualification here is this BlackBox only);
+* Stage C (372 MHz, configuration 4) is PARKED, not run;
+* one unexplained transient preset-hash read after cold start 3 (data intact) stays open.

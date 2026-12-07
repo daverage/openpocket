@@ -43,6 +43,36 @@ static px_erb_band erb_pband[ERB_P_BANDS];
 static float erb_pfc[ERB_P_BANDS], erb_p_floor2[ERB_P_BANDS];
 static float erb_p_w1[ERB_P_BANDS], erb_p_w2[ERB_P_BANDS];   /* v98 round 3: the +1's and +2's per-band weights (the top bands lifted) */
 static int erb_p_up2_n, erb_p_up3_n;
+/* WP9 LN-1 (host experiment, default off): LOWEST OCTAVE HQ's own layout, fine at the low end and coarse above, so the lowest-note rule
+ * (low_sel) can tell E2 from B2: in the 26-band layout they sit in ADJACENT bands and the rule leaves the adjacent band out of `below`.
+ * PX_LOW_LAYOUT 0 = LOWEST OCTAVE HQ runs on erb_oband as before (bit-exact); 1 = on this layout (the rest of the bank is untouched). */
+#ifndef PX_LOW_LAYOUT
+#define PX_LOW_LAYOUT 0
+#endif
+#if PX_LOW_LAYOUT
+#ifndef ERB_L_BANDS                                    /* the WP9 winner (docs/research/WP9-LOWEST-NOTE.md): 26 bands (the same cost as erb_oband), 30 Hz + 6 % apart (at 80 Hz 35 Hz: E2 and B2 two bands apart), 1.3 x the spacing wide */
+#define ERB_L_BANDS 26
+#define ERB_L_S0    30.0f
+#define ERB_L_SC    0.06f
+#endif
+#ifndef ERB_L_WIDTH
+#define ERB_L_WIDTH 1.3f
+#endif
+#ifndef ERB_L_LOW
+#define ERB_L_LOW   60.0f                              /* the first band's centre (Hz) */
+#endif
+#ifndef LOW_SEL_MIN
+#define LOW_SEL_MIN 0.2f                               /* WP9 LN-2: the threshold of the lowest-note rule (0.1 as shipped) */
+#endif
+#ifndef LOW_ADJ_X
+#define LOW_ADJ_X 1                                    /* WP9 LN-2: the adjacent band counts in `below` at a quarter */
+#define LOW_ADJ_W 0.25f
+#endif
+_Static_assert(ERB_L_BANDS <= PX_ERB_OBANDS, "state arrays hold PX_ERB_OBANDS bands");
+static px_erb_band erb_lband[ERB_L_BANDS];
+static float erb_lfc[ERB_L_BANDS], erb_l_floor2[ERB_L_BANDS];
+static int erb_l_up2_n, erb_l_up3_n;
+#endif
 #define ERB_FULL  ((float)ERB_O_BANDS)
 #ifndef PX_UP_STAB
 #define PX_UP_STAB 1                                   /* v98: 0 = POLY / LOWEST OCTAVE HQ's +1 as before v98 */
@@ -82,13 +112,26 @@ static int erb_p_up2_n, erb_p_up3_n;
 #ifndef LOW_RANGE_BOOST
 #define LOW_RANGE_BOOST 0.7f                           /* Synth2: LOWEST OCTAVE HQ extra make-up at RANGE 1 (x1.7, +4.6 dB) */
 #endif
+#ifndef LOW_ADJ_X
+#define LOW_ADJ_X 0                                    /* WP9 LN-2 (a): 1 = the adjacent band counts in `below` at LOW_ADJ_W (0 = the rule as shipped) */
+#endif
+#ifndef LOW_ADJ_W
+#define LOW_ADJ_W 0.0f
+#endif
+#ifndef LOW_TRANS_X
+#define LOW_TRANS_X 0                                  /* WP9 LN-2 (b): 1 = the ramp between LOW_T0 and LOW_T1 (x low_sel) instead of 1 and 2 */
+#endif
+#ifndef LOW_T0
+#define LOW_T0 1.0f
+#define LOW_T1 2.0f
+#endif
 #ifndef LOW_ATTACK
 #define LOW_ATTACK  0.06f                              /* v73: 1.5 ms at 11.025 kHz */
 #define LOW_RELEASE 0.0018f                            /* v73: 50 ms */
 #endif
-static void erb_layout(px_erb_band *band, float *fc, float *bw, int n, float s0, float sc, float width, float rate)
+static void erb_layout(px_erb_band *band, float *fc, float *bw, int n, float s0, float sc, float width, float rate, float first)
 {
-    float center = ERB_LOW;
+    float center = first;
     for (int i = 0; i < n; ++i, center += s0 + sc * center) {
         const float omega = PI_F * width * (s0 + sc * center) / rate;
         const float a0 = 1.0f / (1.0f + 0.70710678f * sinf(omega));
@@ -107,8 +150,8 @@ static void erb_prepare(px_engine *e)
 {
     const float rate = e->sr * 0.25f;
     if (erb_rate == rate) return;
-    erb_layout(erb_band, erb_fc, erb_bw, PX_ERB_BANDS, ERB_S0, ERB_SC, ERB_WIDTH, rate);
-    erb_layout(erb_oband, erb_ofc, NULL, ERB_O_BANDS, ERB_O_S0, ERB_O_SC, ERB_O_WIDTH, rate);
+    erb_layout(erb_band, erb_fc, erb_bw, PX_ERB_BANDS, ERB_S0, ERB_SC, ERB_WIDTH, rate, ERB_LOW);
+    erb_layout(erb_oband, erb_ofc, NULL, ERB_O_BANDS, ERB_O_S0, ERB_O_SC, ERB_O_WIDTH, rate, ERB_LOW);
     erb_o_up2_n = erb_o_up3_n = 0;
     for (int i = 0; i < ERB_O_BANDS; ++i) {
         if (erb_ofc[i] < ERB_UP2_TOP) erb_o_up2_n = i + 1;
@@ -116,7 +159,7 @@ static void erb_prepare(px_engine *e)
         const float floor2 = (0.25f * erb_ofc[i] - 30.0f) * 0.1f;
         erb_o_floor2[i] = floor2 > 0.0f ? (floor2 < 1.0f ? floor2 : 1.0f) : 0.0f;
     }
-    erb_layout(erb_pband, erb_pfc, NULL, ERB_P_BANDS, ERB_P_S0, ERB_P_SC, ERB_P_WIDTH, rate);
+    erb_layout(erb_pband, erb_pfc, NULL, ERB_P_BANDS, ERB_P_S0, ERB_P_SC, ERB_P_WIDTH, rate, ERB_LOW);
     erb_p_up2_n = erb_p_up3_n = 0;
     for (int i = 0; i < ERB_P_BANDS; ++i) {
         if (erb_pfc[i] < ERB_UP2_TOP) erb_p_up2_n = i + 1;
@@ -129,6 +172,16 @@ static void erb_prepare(px_engine *e)
         erb_p_w1[i] = 1.0f + POG_W1_K * (a1 < 0.0f ? 0.0f : a1 > 1.0f ? 1.0f : a1);
         erb_p_w2[i] = 1.0f + POG_W2_K * (a2 < 0.0f ? 0.0f : a2 > 1.0f ? 1.0f : a2);
     }
+#if PX_LOW_LAYOUT
+    erb_layout(erb_lband, erb_lfc, NULL, ERB_L_BANDS, ERB_L_S0, ERB_L_SC, ERB_L_WIDTH, rate, ERB_L_LOW);
+    erb_l_up2_n = erb_l_up3_n = 0;
+    for (int i = 0; i < ERB_L_BANDS; ++i) {
+        if (erb_lfc[i] < ERB_UP2_TOP) erb_l_up2_n = i + 1;
+        if (erb_lfc[i] < 1800.0f) erb_l_up3_n = i + 1;
+        const float floor2 = (0.25f * erb_lfc[i] - 30.0f) * 0.1f;
+        erb_l_floor2[i] = floor2 > 0.0f ? (floor2 < 1.0f ? floor2 : 1.0f) : 0.0f;
+    }
+#endif
     for (int i = 0; i < 8; ++i) {
         const float offset = (float)(2 * i + 1);
         const float window = 0.54f + 0.46f * cosf(2.0f * PI_F * offset / 30.0f);
@@ -228,9 +281,17 @@ PX_AINL static inline float erb_bank_t(px_erb_octave *state, float x, float up, 
     const int gate = SPLIT && range < (float)ERB_P_BANDS;
     int low_next = -1; float top_next = 0.0f;
     const float gate_on = gate ? state->gate_on : 0.0f, gate_top = state->gate_top;
+#if PX_LOW_LAYOUT
+    const int lowl = !SPLIT && state->low_sel > 0.0f;  /* WP9 LN-1: LOWEST OCTAVE HQ on its own layout */
+    const px_erb_band *const bands = SPLIT ? erb_pband : lowl ? erb_lband : erb_oband;
+    const float *const floor2s = SPLIT ? erb_p_floor2 : lowl ? erb_l_floor2 : erb_o_floor2;
+    const int nb = SPLIT ? ERB_P_BANDS : lowl ? ERB_L_BANDS : ERB_O_BANDS, up2n = SPLIT ? erb_p_up2_n : lowl ? erb_l_up2_n : erb_o_up2_n,
+              up3n = SPLIT ? erb_p_up3_n : lowl ? erb_l_up3_n : erb_o_up3_n;
+#else
     const px_erb_band *const bands = SPLIT ? erb_pband : erb_oband;
     const float *const floor2s = SPLIT ? erb_p_floor2 : erb_o_floor2;
     const int nb = SPLIT ? ERB_P_BANDS : ERB_O_BANDS, up2n = SPLIT ? erb_p_up2_n : erb_o_up2_n, up3n = SPLIT ? erb_p_up3_n : erb_o_up3_n;
+#endif
     float raised = 0.0f, lowered = 0.0f, raised2 = 0.0f;
     float lowered2 = 0.0f, raised3 = 0.0f, mid8 = 0.0f;
     float below = 0.0f, neighbour = 0.0f;              /* v73: the level of the bands under this one (bar the next) */
@@ -257,12 +318,22 @@ PX_AINL static inline float erb_bank_t(px_erb_octave *state, float x, float up, 
             const float lvl = power * inv;             /* |z| */
             *env += (lvl - *env) * (lvl > *env ? LOW_ATTACK : LOW_RELEASE);
             const float den = *env + 1e-12f, se = sel * den;
-            if (below < 0.5f * se) g = 1.0f;          /* v98: clear of the ramp (by a factor of 2 either side: the same */
-            else if (below > 4.0f * se) g = 0.0f;     /* answer as the division's), no division */
+#if LOW_ADJ_X
+            const float bl = below + LOW_ADJ_W * neighbour;   /* WP9 LN-2: the adjacent band at a fractional weight */
+#else
+            const float bl = below;
+#endif
+#if LOW_TRANS_X
+            { const float r = bl / den;                        /* WP9 LN-2: the ramp from LOW_T0 sel (full) to LOW_T1 sel (blocked) */
+              g = r <= LOW_T0 * sel ? 1.0f : (r >= LOW_T1 * sel ? 0.0f : (LOW_T1 * sel - r) / ((LOW_T1 - LOW_T0) * sel)); }
+#else
+            if (bl < 0.5f * se) g = 1.0f;             /* v98: clear of the ramp (by a factor of 2 either side: the same */
+            else if (bl > 4.0f * se) g = 0.0f;        /* answer as the division's), no division */
             else {
-                const float r = below / den;
+                const float r = bl / den;
                 g = r < sel ? 1.0f : (r > 2.0f * sel ? 0.0f : 2.0f - r / sel);
             }
+#endif
             below += neighbour; neighbour = *env;
         }
         ERB_HOST_COHERE(i, power);

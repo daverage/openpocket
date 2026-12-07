@@ -577,6 +577,21 @@ static float erb_range_band(int value)
     return i;
 }
 
+#if PX_LOW_LAYOUT
+/* WP9 LN-1: RANGE on LOWEST OCTAVE HQ's own layout (the band position of the same note cut; 0 = every band) */
+static float erb_range_band_l(int value)
+{
+    if (value == 0) return (float)ERB_L_BANDS;
+    const float hz = 440.0f * powf(2.0f, ((float)erb_range_note(value) + 0.5f - 69.0f) / 12.0f);
+    float c = ERB_L_LOW, i = 0.0f;
+    while (i < ERB_L_BANDS - 1.0f) { const float next = c + ERB_L_S0 + ERB_L_SC * c; if (hz < next) return i + (hz - c) / (next - c); c = next; i += 1.0f; }
+    return i;
+}
+#define low_range_band erb_range_band_l
+#else
+#define low_range_band erb_range_band
+#endif
+
 static float syn_fuzz_level_db(float level)
 {
     return (level - 0.5f) * (level < 0.5f ? 24.0f : 12.0f);
@@ -946,7 +961,7 @@ static void rc_pitch(px_engine *e)
         e->erb_pitch_range = ERB_FULL;
         if (t == PX_PIT_POLYOCT_HQ) e->erb_pitch_range = neu ? erb_range_pos_p(e->pog.cut_hz) : erb_range_band(raw != t || q[3] > 100 ? (raw != t ? 0 : 100) : q[3]);   /* RANGE: the OC-3's note cut */
         else if (hq) {
-            e->erb_pitch_range = erb_range_band(q[3] > 100 ? 100 : q[3]);                 /* LOWEST OCTAVE HQ has it too (FULL = 0): the octave-down follows the lowest sounding band (v73, erb_bank), with make-up gain */
+            e->erb_pitch_range = low_range_band(q[3] > 100 ? 100 : q[3]);                 /* LOWEST OCTAVE HQ has it too (FULL = 0): the octave-down follows the lowest sounding band (v73, erb_bank), with make-up gain */
             e->erb_pitch.low_sel = LOW_SEL_MIN;
             /* the more RANGE cuts, the more make-up: x1 at FULL (0) and 100, up to x1.7 (+4.6 dB) at 1 (the lowest note alone, which RANGE then thins out) */
             const int v = q[3] > 100 ? 100 : q[3];
