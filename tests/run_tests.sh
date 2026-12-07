@@ -15,6 +15,8 @@
 #  - preset store: save / reload / power cut at every step of a save (firmware/px_store.h on a simulated flash)
 #  - the audio callbacks' order (v42, firmware/px_aorder.h): the I2S driver calls the output's callback before the
 #    input's when its interrupt enters late; every output block must still be the sound of that interrupt's guitar block
+#  - the audio quantum (WP7, OP_IOQ 64): the callbacks' order, the output stage, USB audio at 64-frame services, the engine's output through dsp_out()
+#    at 128 against 64 frames bit for bit, and the service schedule's event model (tests/test_ioq.c, tests/test_ioq_sched.py)
 #  - USB audio (v42): the USB device code and the audio glue (bsp/chip/usb.c, firmware/px_uaudio.h) against a model of
 #    the controller and a computer: with the setting off the descriptors are the earlier device's byte for byte; with
 #    it on, the descriptors, the requests, 10 minutes of each stream with the clocks apart (no gap, no repeat)
@@ -152,6 +154,18 @@ echo "== output stage (O2: dsp_out() with the steady-block bypass against the pr
 tests/dsp_out_extract.sh > build/dsp_out_new.inc
 $CC -O2 -w -fno-builtin -ffp-contract=off -Ibuild tests/test_dsp_out.c -o build/test_dsp_out
 run_summary 1 build/test_dsp_out
+echo "== audio quantum (WP7): dsp_out() on 64-frame blocks, and the engine through it at 128 and at 64 frames, bit for bit"
+$CC -O2 -w -fno-builtin -ffp-contract=off -Ibuild -DT_FR=64 tests/test_dsp_out.c -o build/test_dsp_out_64
+run_summary 1 build/test_dsp_out_64
+$CC -O2 -w -fno-builtin -ffp-contract=off -Iengine -Ifirmware -Ibuild -DT_FR=128 tests/test_ioq.c firmware/px_math.c -lm -o build/test_ioq_128
+$CC -O2 -w -fno-builtin -ffp-contract=off -Iengine -Ifirmware -Ibuild -DT_FR=64 tests/test_ioq.c firmware/px_math.c -lm -o build/test_ioq_64
+build/test_ioq_128 build/ioq_tr_128.bin > build/ioq_128.txt
+build/test_ioq_64 build/ioq_tr_64.bin > build/ioq_64.txt
+if cmp -s build/ioq_128.txt build/ioq_64.txt; then echo "quantum: 10 presets x 3 s through the engine and dsp_out(): the 64-frame output is the 128-frame output, bit for bit"
+else echo "quantum: the 64-frame output differs from the 128-frame output"; diff build/ioq_128.txt build/ioq_64.txt; exit 1; fi
+run_summary 1 python3 -I tests/cmp_ioq.py build/ioq_tr_128.bin build/ioq_tr_64.bin
+run_summary 1 python3 -I tests/test_ioq_sched.py
+run_summary 1 python3 -I tools/research/wp7/rtlat.py selftest
 echo "== pitch quality harness (PL-1: metrics against the committed baselines, both PX_RUNS settings)"
 run_summary 1 python3 -I tests/test_pitch_qa_compare.py
 CC="$CC" run_summary 4 tests/pitch_qa.sh
@@ -161,6 +175,8 @@ run_summary 2 build/test_store
 echo "== audio callbacks' order (the output block is its interrupt's, whichever callback the driver calls first)"
 $CC -O1 -Wall -Ifirmware tests/test_aorder.c -o build/test_aorder
 run_summary 1 build/test_aorder
+$CC -O1 -Wall -Ifirmware -DT_FR=64 tests/test_aorder.c -o build/test_aorder_64      # WP7: the same at 64-frame services
+run_summary 1 build/test_aorder_64
 echo "== E3 per-service timing record (firmware/px_e3.h)"
 $CC -O1 -Wall -Wno-unused-function -Ifirmware tests/test_e3.c -o build/test_e3
 run_summary 1 build/test_e3
@@ -198,6 +214,9 @@ if cmp -s build/usb_desc_off.txt build/usb_desc_ref.txt; then echo "USB AUDIO of
 else echo "USB AUDIO off: the descriptors differ from the earlier device's"; diff build/usb_desc_ref.txt build/usb_desc_off.txt; exit 1; fi
 build/test_usb_audio > build/usb_audio.log || { cat build/usb_audio.log; exit 1; }
 tail -1 build/usb_audio.log
+$CC $UAF -DT_FR=64 tests/test_usb_audio.c -lm -o build/test_usb_audio_64             # WP7: 64-frame blocks into the same rings and bands
+build/test_usb_audio_64 > build/usb_audio_64.log || { cat build/usb_audio_64.log; exit 1; }
+echo "USB audio at 64-frame blocks: $(tail -1 build/usb_audio_64.log)"
 echo "== screen (every page fully drawn)"
 mkdir -p build/ui && $CC -O1 -Wall -Wno-unused-function -Iengine -Ifirmware -o build/uisim tests/uisim.c engine/px_dsp.c firmware/px_math.c -lm
 build/uisim build/ui > build/ui/log.txt

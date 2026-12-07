@@ -120,6 +120,12 @@ const commands = {
     "OP_CHANNEL=wp4rechang OP_TEST_VERSION=120 OP_DSP_EXTRA='-DOP_E3=1 -DOP_WP4_ERB=1 -DPX_WP4_ERB=1 -DOP_WP4_RECOVER=1' sh firmware/build.sh"]),
   "package-wp4-rec-fault": () => inContainer(["sh", "-c",
     "OP_CHANNEL=wp4recfault OP_TEST_VERSION=121 OP_DSP_EXTRA='-DOP_E3=1 -DOP_WP4_ERB=1 -DPX_WP4_ERB=1 -DOP_WP4_RECOVER=2' sh firmware/build.sh"]),
+  // WP7 (docs/research/WP7-AUDIO-SCHEDULING.md): E3 plus the 64-frame audio quantum, flag OP_IOQ (default 128). The matched baseline is package-e3 (1007) at the same clock and voltage. Research images, never the installer default
+  "package-ioq": () => inContainer(["sh", "-c",
+    "OP_CHANNEL=ioq OP_TEST_VERSION=134 OP_DSP_EXTRA='-DOP_E3=1 -DOP_IOQ=64' sh firmware/build.sh"]),
+  // the same with WP4's two-core bank for POLY OCTAVES (the matched baseline is package-wp4, 1018)
+  "package-ioq-wp4": () => inContainer(["sh", "-c",
+    "OP_CHANNEL=ioqwp4 OP_TEST_VERSION=135 OP_DSP_EXTRA='-DOP_E3=1 -DOP_IOQ=64 -DOP_WP4_ERB=1 -DPX_WP4_ERB=1' sh firmware/build.sh"]),
   "package-e3e7": () => inContainer(["sh", "-c",
     "OP_CHANNEL=e3e7 OP_TEST_VERSION=109 OP_DSP_EXTRA='-DOP_E3=1 -DOP_E7=1' sh firmware/build.sh"]),
   // WP2 K6: watchdog capture v2 (fm1_sys.h op_wd, px_k6.h), with E7 for the crash record. "k6" feeds normally; the others stall CPU0 once, 20 s after boot (never flash without approval, unplug between images)

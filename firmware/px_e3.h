@@ -49,7 +49,10 @@ enum { E3_C0_WAIT, E3_C0_ENC, E3_C0_DEC, E3_C0_GAP, E3_NC0 };
 #endif
 #define E3_NMETRIC (E3_NC1 + E3_NC0)
 
-#define E3_PERIOD (128u * 1000000u / 44100u * 24u)   /* one audio block in ticks: px_audio.h A_BUDGET (69,648) */
+#ifndef E3_FR
+#define E3_FR 128u
+#endif
+#define E3_PERIOD (E3_FR * 1000000u / 44100u * 24u)   /* one audio block in ticks: px_audio.h A_BUDGET (69,648) */
 /* the limits "over" counts calls above: RUN and TURN the block period (a job longer than that is a late block); PICK 100 us;
  * WAIT 1 us (any real wait: the job was not ready); ENC and DEC a quarter of the period; GAP a quarter late */
 #define E3_LIM_RUN E3_PERIOD
