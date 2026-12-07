@@ -39,7 +39,7 @@ static uint32_t uad_lo = 52u, uad_hi = 108u, uad_prime = 80u, uad_tgt = 208u;
 #define OP_CLKSEL 0
 #endif
 #if OP_CLKSEL    /* WP6: the clock selection log, one sector (firmware/px_clksel.h) */
-#define FL_CK_OK(off, n) FL_IN(off, n, 0xEC000u, 0xED000u)
+#define FL_CK_OK(off, n) FL_IN(off, n, 0xEF000u, 0xF0000u)
 #else
 #define FL_CK_OK(off, n) 0
 #endif

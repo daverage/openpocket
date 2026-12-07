@@ -3,7 +3,7 @@
  * Design and decisions: docs/research/WP6-CLOCK-SELECTION.md.
  *
  * One candidate clock above the stock 360 MHz (372 MHz: PLL1 multiplier 279) on the boot loader's own supplies: this code never touches a
- * voltage or the regulator. The selection and its failure history live in one append-only log in the flash sector CK_SEC (0xEC000: the
+ * voltage or the regulator. The selection and its failure history live in one append-only log in the flash sector CK_SEC (0xEF000: the
  * first 0xF00 bytes, 8-byte entries; 0xF00..0xFFF stay erased, the update loader reads that area), written only at the stock clock,
  * before the candidate is applied. A power cut inside any write leaves a valid log: an entry is a word and its complement, programmed
  * once into erased flash, and a torn entry is skipped.
@@ -23,7 +23,7 @@
 #pragma once
 #include <stdint.h>
 
-#define CK_SEC     0xEC000u
+#define CK_SEC     0xEF000u
 #define CK_ENT     8u
 #define CK_MAXE    (0xF00u / CK_ENT)      /* 480 entries */
 #define CK_MAGIC   0xC10C0000u

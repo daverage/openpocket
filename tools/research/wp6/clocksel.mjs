@@ -1,6 +1,6 @@
 // WP6 research: the clock selection of an OP_CLKSEL image (command 34, firmware/openpocket.c ck_cmd).
 //   node tools/research/wp6/clocksel.mjs status | select 372 | clear [--json]   |   peek [all | 0..10] [--hex]
-// peek reads (never writes) the sectors 0xE5000 + 4 KiB x n, n = 0..10 (0xEC000 is n = 7), to see what a sector holds before the log uses it.
+// peek reads (never writes) the sectors 0xE5000 + 4 KiB x n, n = 0..10 (0xEF000 is n = 10), to see what a sector holds before the log uses it.
 // status reads only; select appends one SELECT record to the log sector; clear erases that sector (stock clock again).
 import { Editor } from "../../../docs/pxedit.js";
 import { nodeMidiAccess } from "../../midi-node.mjs";
