@@ -35,8 +35,16 @@ static uint32_t uad_lo = 52u, uad_hi = 108u, uad_prime = 80u, uad_tgt = 208u;
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 /* the app may only write the OTA staging area (its loader + update record), the preset store (px_store.h) and,
  * v37, the NAM user models (px_models.h) */
+#ifndef OP_CLKSEL
+#define OP_CLKSEL 0
+#endif
+#if OP_CLKSEL    /* WP6: the clock selection log, one sector (firmware/px_clksel.h) */
+#define FL_CK_OK(off, n) FL_IN(off, n, 0xEC000u, 0xED000u)
+#else
+#define FL_CK_OK(off, n) 0
+#endif
 #define FL_RANGE_OK(off, n) (FL_IN(off, n, FL_OTA_LO, FL_OTA_HI) || FL_IN(off, n, 0xF0000u, 0xF4000u) || \
-                             FL_IN(off, n, 0xE8000u, 0xEC000u) || FL_IN(off, n, 0xC0000u, 0xE0000u) || FL_IN(off, n, 0xF4000u, 0xFC000u))
+                             FL_IN(off, n, 0xE8000u, 0xEC000u) || FL_IN(off, n, 0xC0000u, 0xE0000u) || FL_IN(off, n, 0xF4000u, 0xFC000u) || FL_CK_OK(off, n))
 
 /* the package identity, patched by pxpkg.py ("OP-PRODUCT:" + identity, 32 bytes, exactly once in the app) */
 #ifndef OP_BUILD_NUM                   /* the build number: 900 + the version ("9" + a two-digit version; openpocket.c sets it from v100) */
