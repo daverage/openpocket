@@ -26,7 +26,7 @@ Voltage limits (datasheets of all eight AC791N variants in the public SDK reposi
 
 **D4 Supply precondition.** A candidate clock is applied only if, read at boot: VDC14 = 3, SYSVDD = 11, ANA_CON0 bit 3 (DC-DC) clear, and the clock registers are stock. The always-on P33 keeps supplies across a warm reset, so after a research image raised them the check refuses the candidate and the unit runs stock. Nothing is written.
 
-**D5 Persistent selection: one append-only log in the flash sector 0xEC000** (`firmware/px_clksel.h`). 8-byte entries (a word and its complement) in the first 0xF00 bytes; 0xF00-0xFFF stay erased (the update loader reads that area). Entries: SELECT m, ATTEMPT, OK, HOLD, BAD m, STRIKE n. Writes happen only at the stock clock. The sector is outside the application area (a firmware update does not touch it), outside the preset store and the scene extension (0xE8000-0xEC000), and not covered by `FL_RANGE_OK` today: the integration widens it by exactly this sector. A full log (480 entries, 240 candidate boots) is compacted at boot to SELECT plus STRIKE.
+**D5 Persistent selection: one append-only log in the flash sector 0xEF000** (changed from 0xEC000 after the first hardware step, see section 7) (`firmware/px_clksel.h`). 8-byte entries (a word and its complement) in the first 0xF00 bytes; 0xF00-0xFFF stay erased (the update loader reads that area). Entries: SELECT m, ATTEMPT, OK, HOLD, BAD m, STRIKE n. Writes happen only at the stock clock. The sector is outside the application area (a firmware update does not touch it), outside the preset store (0xF0000) and the scene extension (0xE8000-0xEC000), blank on this unit (4096 of 4096 bytes 0xFF, read with `clocksel.mjs peek`), and not covered by `FL_RANGE_OK` today: the integration widens it by exactly this sector. A full log (480 entries, 240 candidate boots) is compacted at boot to SELECT plus STRIKE.
 
 **D6 Automatic fallback.**
 - Boot at a candidate: write ATTEMPT at the stock clock, read it back, then set the clock. A failed write or read-back means the stock clock.
@@ -43,7 +43,7 @@ Voltage limits (datasheets of all eight AC791N variants in the public SDK reposi
 ## 3. What would be implemented (all behind `OP_CLKSEL`, default 0, flag-off builds byte-identical to main)
 1. `fm1_clock_set_mult` and `fm1_clock_set_mult_ram` ported unchanged from the research branch (`firmware/bsp/chip/fm1_clock.h`).
 2. Boot hook at the start of `app_main`: read the log with `fl_read_ram` (no plain window needed), decide, write the mark with `fl_prog_ram`, set the clock, set the alive mark after OK.
-3. `FL_RANGE_OK` widened by 0xEC000-0xED000.
+3. `FL_RANGE_OK` widened by 0xEF000-0xF0000.
 4. The report: the clock multiplier, log state (selection, strikes, last decision) in the existing PING fields or E7 words, so c2ping / the harness can read them.
 5. `tools/research/wp6/clocksel.mjs`: `status`, `select 372`, `clear` (host side), reading and writing only that sector.
 6. Fault-injection builds (`OP_CLKSEL_FAULT=early|late`: a CPU0 stall 10 s or 40 s after boot, only while a candidate clock runs) for the fallback tests. Software fault, no electrical risk.
@@ -74,3 +74,26 @@ Flashes: 4 to 5 images (H1, H4, H5, optional H7, restore). Owner physical action
 - Which supply variant of the AC791N this unit is (the datasheet limit is a family value); the DC-DC mode at default levels remains untested and unneeded.
 - Whether 20 s is the right OK window and whether a late reset from unrelated software should demote the clock (the design chooses safety: it does, until the next SELECT).
 - WP4 and WP8 items as above.
+
+## 7. Hardware results (unit with BlackBox_1006 baseline; owner approved design and sequence 2026-12-07; run 2026-12-07/08)
+
+Rules kept: boot-loader supplies only (VDC14 3, SYSVDD 11, LDO read at every step), no regulator or voltage write, no recovery or raised-supply image, nothing pushed. Images: `clksel` 1041 (first run), 1044 (fixes), 1047 (log sector moved), `clkearly` 1048, `clklate` 1049.
+
+### 7.1 Findings from the first hardware step (they changed the build, not the design)
+1. **The sector 0xEC000 was not blank.** `status` on 1041 read a log of 0 records but `full 1`, six times the same: the scan found no erased entry. A read-only `peek` command (added in 1044, reads 0xE5000-0xF0000, never writes) showed stock cabinet records there: header `CAB`, `WANGS212_ECM` at 0xEC000, `VOX_AC30` at 0xED000, `FRMAN112` at 0xEE000, as the handbook's stock `pd40j` range (0xBF000-0xFF000) says. OpenPocket does not read them, but they are the unit's stock leftovers, so nothing was erased. The log moved to **0xEF000**, which is fully blank and used by nothing (preset store starts at 0xF0000; the update loader's record scan sees only the erased 0xF00-0xFFF tail). The host tests could not catch this: they start from a blank sector.
+2. **The runtime flash read was not interrupt-masked** (`fl_read_ram` switches the SFC off; `ota_fread` reads in 256-byte windows with interrupts off). Boot reads are unaffected (interrupts off); run-time reads (status, select, OK mark) now use the same windows. The erase command now uses `fl_erase4k` (masked), not the bare RAM function.
+3. **The alive mark matched stale RAM.** On the first boot after the flash, `late` read 1: the updater's staging left the magic constant (it is a literal in the image) where `.noinit` lives. The mark now carries a check word that must match the multiplier. Reads 0 since (1044, 1047).
+4. `select` now refuses to write into a sector that is not blank or full (error, nothing written).
+5. **A firmware update on a qualified unit costs its selection.** After OK was written at 372 (1047 running), flashing 1048 with the normal updater ended in a warm reset that kept `.noinit`: the next start read it as a late reset and wrote BAD at once (log 12 records, selection 0, stock 360). This is the safe direction and it proves the late-reset path on the real chip, but in production a firmware update would clear a unit's 372. Fix, not built: clear the alive mark in the update path before its `fm1_reboot` (`px_usb.h`, `usb.ota_req`), which helps from the first version that has it. Decision for the owner (open item 4 below).
+
+### 7.2 Results, H1-H5 (all as designed; flag-off build still byte-identical to main, openpocket.bin 27ac21d2401fb49e)
+| Step | Result |
+|---|---|
+| H1 `clksel` 1047 | Before select: 360 MHz (PLL1 field 268), log empty and blank, VDC14 3, SYSVDD 11, second core on. `select 372` (record SELECT 279). After a power cycle: PLL1 field 277 (372 MHz), ATTEMPT written; after 20 s OK written; supplies unchanged; `op.mjs dsp` 20 s each: Gig 21 % / Ziggy 57 % / Poly Octaves 69 %, **0 late, 0 clip, 2 cores, no bypass**. |
+| H2 | Three power cycles: 372 MHz each time, one ATTEMPT and one OK per boot (log 7 records), 0 late, strikes 0. |
+| H3 | Power off about 5 s after power-on (before OK): next start stock 360, HOLD written, strikes 1, no BAD; the start after that 372 with ATTEMPT, OK, strikes 0. |
+| H4 `clkearly` 1048 | Select 372, power cycle: ATTEMPT at 372, CPU0 stalls at 10 s, watchdog reset about 8 s later, start at stock with HOLD (strikes 1); power cycle: second ATTEMPT, stall, reset, **BAD** (selection cleared), stock. Three further power cycles: stock, no new record (17 records). |
+| H5 `clklate` 1049 | Select 372, power cycle: ATTEMPT, **OK at 20 s**, stall at 40 s, watchdog reset, the next start writes **BAD at once** (decision LATE), stock. |
+
+### 7.3 Not done yet (paused by the owner at the start of H6)
+H6 (reselect, five cold starts, 10-minute soaks on Gig, Ziggy, Poly Octaves, one 60-minute soak), optional H7, and H8 (restore 1006, compare 52 presets and the state hash 8f67af111f9c6dad). State at the pause: pedal on BlackBox_1047, log cleared and SELECT 372 written, stock 360 until the next power-on, which would attempt 372. Recommendation so far: the mechanism is sound and every failure path tested works on the chip; keep `OP_CLKSEL` default 0 and decide on adoption only after H6.
