@@ -386,6 +386,9 @@ static void a_testsig(void)
 #endif
 static volatile fm1_cpu1_fn wp4_rec_fn;
 static volatile uint32_t wp4_rec_n;
+#if OP_WP4_RECOVER == 2
+static void (*volatile wp4_rec_null)(void) = 0;
+#endif
 static void wp4_rec_job(uint32_t arg)
 {
     if (++wp4_rec_n == OP_WP4_REC_AT) {
@@ -394,7 +397,7 @@ static void wp4_rec_job(uint32_t arg)
         while ((uint32_t)(FM1_T4_CNT - t0) < 12000u * FM1_TICKS_PER_US)
             ;
 #else
-        ((void (*)(void))0)();
+        wp4_rec_null();                               /* a call through a volatile null pointer: a constant null call is undefined behaviour and the compiler deletes it (the first 1066 image injected no fault) */
 #endif
     }
     wp4_rec_fn(arg);
