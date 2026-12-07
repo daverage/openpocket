@@ -38,7 +38,14 @@ enum { ED_INFO = 1, ED_CAT_BLOCK, ED_CAT_TYPE, ED_TEXTS, ED_STATE, ED_SET, ED_OR
        ED_USB_AUDIO,                                           /* v42: 28 */
        ED_FOOTSWITCH,                                          /* v48: 29 */
        ED_SHED,                                                /* v75: 30 */
-       ED_GLOBAL, ED_TUNER, ED_SCENE };                                  /* v75: 31, 32 */
+       ED_GLOBAL, ED_TUNER, ED_SCENE                                    /* v75: 31, 32 */
+#if OP_CLKSEL
+       , ED_CLK                                                /* WP6 research: the clock selection (openpocket.c ck_cmd): 34 */
+#endif
+};
+#if OP_CLKSEL
+static void ck_cmd(const uint8_t *a, uint32_t n);
+#endif
 
 static uint8_t ed_out[1024];
 static uint32_t ed_n;
@@ -426,6 +433,9 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
         ed_b(f); ed_b(f >> 7); ed_b(f >> 14); ed_b(ui_mode == M_TUNER ? 1u : 0u); ed_b(st_cfg.tn);
         break;
     }
+#if OP_CLKSEL
+    case ED_CLK: ck_cmd(a, n); break;
+#endif
 #ifdef ED_DIAG_LINES
     case ED_DIAG: {                                    /* read only: nothing here changes the pedal */
         static char l[ED_DIAG_LEN];

@@ -126,6 +126,8 @@ const commands = {
   // the same with WP4's two-core bank for POLY OCTAVES (the matched baseline is package-wp4, 1018)
   "package-ioq-wp4": () => inContainer(["sh", "-c",
     "OP_CHANNEL=ioqwp4 OP_TEST_VERSION=135 OP_DSP_EXTRA='-DOP_E3=1 -DOP_IOQ=64 -DOP_WP4_ERB=1 -DPX_WP4_ERB=1' sh firmware/build.sh"]),
+  // WP5/WP6 research: one build with the given environment, e.g. node tools/op.mjs package-env OP_CHANNEL=clksel OP_TEST_VERSION=141 "OP_DSP_EXTRA='-DOP_CLKSEL=1'" (the same command as on branch wp5-block-overhead)
+  "package-env": () => inContainer(["sh", "-c", `${process.argv.slice(3).join(" ")} sh firmware/build.sh`]),
   "package-e3e7": () => inContainer(["sh", "-c",
     "OP_CHANNEL=e3e7 OP_TEST_VERSION=109 OP_DSP_EXTRA='-DOP_E3=1 -DOP_E7=1' sh firmware/build.sh"]),
   // WP2 K6: watchdog capture v2 (fm1_sys.h op_wd, px_k6.h), with E7 for the crash record. "k6" feeds normally; the others stall CPU0 once, 20 s after boot (never flash without approval, unplug between images)
