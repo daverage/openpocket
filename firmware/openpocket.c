@@ -922,12 +922,27 @@ static void rst_names(char *l, uint32_t r)
 #if OP_CLKSEL
 #include "fm1_clock.h"
 #include "px_clksel.h"
-static struct { uint32_t magic, mult; } ck_alive __attribute__((section(".noinit")));   /* set when OK is written; a warm reset keeps it, a power-off does not */
+static struct { uint32_t magic, mult, chk; } ck_alive __attribute__((section(".noinit")));   /* set when OK is written; a warm reset keeps it, a power-off does not */
 #define CK_ALIVE_MAGIC 0x434B4C56u
+/* the check word: the updater's RAM can hold the magic as a literal (seen on the first flash), but not a matching mult and chk */
+static inline uint32_t ck_alive_chk(uint32_t mult) { return (mult * 0x9E3779B1u) ^ 0xA5C3E17Bu; }
 static struct { uint32_t applied; ck_state_t st; ck_dec_t dec; uint8_t late, supply, okdone, wr, clk_rc; } ck_rep;
 static uint8_t ck_buf[0xF00];
 
-static int ck_read(void) { return FL_FAR(fl_read_ram)(CK_SEC, ck_buf, sizeof ck_buf); }
+static int ck_read_boot(void) { return FL_FAR(fl_read_ram)(CK_SEC, ck_buf, sizeof ck_buf); }      /* at boot: the interrupts are off */
+/* at run time the SFC is off during a read: the interrupts masked in 256-byte windows, as ota_fread does */
+static int ck_flread_rt(uint32_t off, uint8_t *d, uint32_t n)
+{
+    while (n) {
+        uint32_t k = n > 256u ? 256u : n, f = irq_save();
+        int rc = FL_FAR(fl_read_ram)(off, d, k);
+        irq_restore(f);
+        if (rc) return rc;
+        off += k; d += k; n -= k;
+    }
+    return 0;
+}
+static int ck_read_rt(void) { return ck_flread_rt(CK_SEC, ck_buf, sizeof ck_buf); }
 /* at boot (interrupts off): fl_prog_ram directly, as fl_write would turn the interrupts on at its end */
 static int ck_prog_boot(uint32_t slot, uint32_t w0, uint32_t w1)
 {
@@ -941,7 +956,7 @@ static int ck_entry_is(uint32_t slot, uint32_t w0) { return ck_rd32(ck_buf + slo
 /* the start: stock clock first (a warm reset may have left PLL1 on), read the log, write the mark, then the candidate clock. interrupts are off. */
 static void ck_boot(void)
 {
-    const int late = ck_alive.magic == CK_ALIVE_MAGIC && ck_alive.mult != CK_STOCK_MULT;
+    const int late = ck_alive.magic == CK_ALIVE_MAGIC && ck_alive.chk == ck_alive_chk(ck_alive.mult) && ck_alive.mult != CK_STOCK_MULT;
     uint32_t k = 0, a = 0;
     ck_alive.magic = 0;
     ck_rep.applied = CK_STOCK_MULT;
@@ -949,20 +964,20 @@ static void ck_boot(void)
     ck_rep.late = (uint8_t)late;
     ck_rep.supply = (fm1_vdc14() == 3u && fm1_sysvdd() == 11u && !(fm1_p33_read(FM1_P3_ANA_CON0) & 0x08u) && fm1_clock_is_stock()) ? 1u : 0u;
     fm1_wdt_feed();
-    if (ck_read()) { ck_rep.wr = 0xE1u; return; }                /* unreadable: stock */
+    if (ck_read_boot()) { ck_rep.wr = 0xE1u; return; }           /* unreadable: stock */
     ck_rep.st = ck_scan(ck_buf);
     if (ck_rep.st.sel && ck_rep.st.sel != CK_STOCK_MULT && ck_rep.st.full && ck_rep.supply) {   /* compaction, at the stock clock */
         uint32_t o[4], n = ck_compact_plan(&ck_rep.st, o), i;
         if (ck_erase_boot()) { ck_rep.wr = 0xE2u; return; }
         for (i = 0; i < n; i++) if (ck_prog_boot(i, o[i], ~o[i])) { ck_rep.wr = 0xE3u; return; }
         fm1_wdt_feed();
-        if (ck_read()) { ck_rep.wr = 0xE1u; return; }
+        if (ck_read_boot()) { ck_rep.wr = 0xE1u; return; }
         ck_rep.st = ck_scan(ck_buf);
     }
     ck_rep.dec = ck_decide(&ck_rep.st, ck_rep.supply, late, &k, &a);
     if (k) {
         const uint32_t w = ck_word(k, a), slot = ck_rep.st.n;
-        if (ck_prog_boot(slot, w, ~w) || ck_read() || !ck_entry_is(slot, w)) { ck_rep.wr = 0xE4u; ck_rep.dec.mult = CK_STOCK_MULT; return; }   /* no mark, no candidate */
+        if (ck_prog_boot(slot, w, ~w) || ck_read_boot() || !ck_entry_is(slot, w)) { ck_rep.wr = 0xE4u; ck_rep.dec.mult = CK_STOCK_MULT; return; }   /* no mark, no candidate */
         ck_rep.wr = (uint8_t)k;
         ck_rep.st = ck_scan(ck_buf);
     }
@@ -974,16 +989,16 @@ static int ck_append_rt(uint32_t kind, uint32_t arg)
 {
     int rc = 0;
     st_audio_hold(1);
-    if (ck_read()) rc = -1;
+    if (ck_read_rt()) rc = -1;
     else {
         ck_state_t st = ck_scan(ck_buf);
         const uint32_t w = ck_word(kind, arg);
         uint8_t e[8]; uint32_t i;
-        if (st.n >= CK_MAXE) rc = -2;
+        if (st.n >= CK_MAXE || st.full) rc = -2;                  /* full, or not blank (foreign data): `clear` first */
         else {
             for (i = 0; i < 4u; i++) { e[i] = (uint8_t)(w >> (8 * i)); e[4 + i] = (uint8_t)(~w >> (8 * i)); }
             if (fl_write(CK_SEC + st.n * CK_ENT, e, 8u)) rc = -3;
-            else if (ck_read() || !ck_entry_is(st.n, w)) rc = -4;
+            else if (ck_read_rt() || !ck_entry_is(st.n, w)) rc = -4;
         }
     }
     st_audio_hold(0);
@@ -994,7 +1009,7 @@ static void ck_ok_service(uint32_t now)
     static uint8_t done;
     if (done || ck_rep.applied == CK_STOCK_MULT || now < CK_OK_MS) return;
     done = 1;
-    if (ck_append_rt(CK_OK, 0) == 0) { ck_alive.mult = ck_rep.applied; ck_alive.magic = CK_ALIVE_MAGIC; ck_rep.okdone = 1; }
+    if (ck_append_rt(CK_OK, 0) == 0) { ck_alive.mult = ck_rep.applied; ck_alive.chk = ck_alive_chk(ck_rep.applied); ck_alive.magic = CK_ALIVE_MAGIC; ck_rep.okdone = 1; }
     else ck_rep.okdone = 0xE0u;
 }
 #if OP_CLKSEL_FAULT
@@ -1010,8 +1025,16 @@ static void ck_cmd(const uint8_t *a, uint32_t n)
     int rc = 0;
     const uint32_t op = n ? a[0] : 0u;
     if (op == 1u && n >= 3u) rc = ck_append_rt(CK_SELECT, ((uint32_t)a[1] << 7) | a[2]);
-    else if (op == 2u) { uint32_t took; st_audio_hold(1); rc = FL_FAR(fl_erase4k_ram)(CK_SEC, &took); st_audio_hold(0); }
-    if (ck_read()) rc = rc ? rc : -5;
+    else if (op == 2u) { uint32_t took; st_audio_hold(1); rc = fl_erase4k(CK_SEC, &took); st_audio_hold(0); }
+    else if (op == 3u) {                                 /* read only: 64 bytes of 0xE5000-0xF0000 (a1 = block 0..63, a2 = sector 0..10), two nibble bytes each */
+        uint8_t pk[64]; uint32_t i;
+        if (n < 3u || a[1] > 63u || a[2] > 10u) { ed_b(2); return; }
+        rc = ck_flread_rt(0xE5000u + ((uint32_t)a[2] << 12) + ((uint32_t)a[1] << 6), pk, sizeof pk);
+        ed_b(rc ? 1u : 0u);
+        for (i = 0; i < sizeof pk && !rc; i++) { ed_b(pk[i] >> 4); ed_b(pk[i] & 15u); }
+        return;
+    }
+    if (ck_read_rt()) rc = rc ? rc : -5;
     const ck_state_t st = ck_scan(ck_buf);
     ed_b((uint32_t)(rc ? 1 : 0));
     ed_b(ck_rep.applied >> 7); ed_b(ck_rep.applied);
