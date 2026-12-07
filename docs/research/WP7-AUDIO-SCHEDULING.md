@@ -10,7 +10,7 @@ Built on, and not repeated: `io-latency/STAGE1-LATENCY.md` (L1-L5, candidate B),
 2. **Buffer copies, ownership and the output write are already minimal** (section 4). No change is worth making there.
 3. **One lever remains: the service interval.** Today the I2S service, the engine call and the output block are all 128 frames although the engine already runs in 64-frame calls (`PX_MAX_BLOCK`). With a 64-frame service **and** a 64-frame DSP quantum the digital latency halves to 128 frames (2.90 ms) and the engine sees exactly the same sequence of 64-frame calls, so its output is the same bits (tested).
 4. **Candidate B's failure is understood and avoided by construction.** B ran a 128-frame job inside a 64-frame service (1.74 ms of work in a 1.45 ms interval on Ziggy). The candidate runs 64 frames of work in a 64-frame interval: 0.5-0.7 of the interval on every measured preset (model, section 6).
-5. **Implemented as research flag `OP_IOQ` (default 128), host-tested, images built (1034, 1035).** Whether it is a validated improvement is decided by the hardware comparison of section 8: a 2.90 ms drop of the round trip with no late service, no shed, identical USB-reamp output. **Until then: no claim of a latency gain.**
+5. **Implemented as research flag `OP_IOQ` (default 128), host-tested, images built (1034, 1035) and run on hardware (section 8b, 2026-12-07).** Digital side validated: 0 late services in four A B A B states, a 10-minute Poly Octaves soak (760,397 services) and the WP4 combination; Poly Octaves ends at 72 % of the interval (model: 83 %); parity at the floor. The physical -2.90 ms was **not measured** (the interface gave identical input channels, so no reference); it is the frame-count model. **No change to the default: the flag stays off until WP8's combined qualification.**
 6. **If the comparison fails, the decision is to keep the current architecture** (section 9 lists what would make that so). The heaviest case, Poly Octaves on one core, has the least margin (model: the heavier of its two 64-frame calls may be 1.12 x half the block before a service passes 92 % of its interval).
 
 ## 1. What was reused
@@ -111,9 +111,9 @@ Host verification (`bash tests/run_tests.sh`, all in the suite):
 
 Integration check: `git merge-tree` of this branch with `wp5-block-overhead` and with `wp6-clock-selection` conflicts only in `tools/op.mjs` (adjacent package entries); the firmware files merge without conflict (`px_e3.h` with WP5, `tests/run_tests.sh` with WP6). The clock selection runs before audio starts and does not see the quantum.
 
-## 8. Hardware comparison (prepared; needs the owner's approval to flash)
+## 8. Hardware comparison (plan; run on 2026-12-07, results in 8b)
 
-Flashing is **not** done. Proposal, in the manner of WP5:
+Plan (run with the owner's approval, results in section 8b), in the manner of WP5:
 
 Preconditions: pedal on the restored BlackBox_1006 (C1BASE), presets and settings backed up (the existing backup, state hash 8f67af111f9c6dad); no regulator, DC-DC, clock-selection or recovery image in the sequence; the rig cabled: NUX output 1 -> pedal input, pedal output -> NUX input 1, **NUX output 2 -> NUX input 2** (a short cable: the reference that cancels the interface and the start offset); the pedal's USB connected for reamp.
 
@@ -133,6 +133,38 @@ Sequence (`sh tools/research/wp7/abba7.sh OUT STIM.wav`): A1 = BlackBox_1007 (E3
 | USB audio, editor, MIDI, display | respond as on A | freeze, lost port |
 
 Reading: pass on all rows is a **validated improvement of 2.90 ms (50 % of the digital latency)** and the recommendation is to keep `OP_IOQ=64` as a research flag for the owner's integration decision (it is not a production change by itself: 3 cold starts and the WP6-style qualification are still due). A failure only on Poly Octaves with one core means the candidate is rejected for the release, or accepted together with WP4's bank (second stage). Any other failure: retain the current architecture.
+
+## 8b. Hardware results (2026-12-07, owner-approved flashes; one BlackBox, stock 360 MHz, USB reamp, `assets/loops/chords.wav`)
+
+Run: A1 = 1007 (128), B1 = 1034 (64), A2 = 1007, B2 = 1034, a fresh flash each (`abba7.sh`, RT=0), then a 10-minute Poly Octaves soak of 1034, then 1018 (WP4) against 1035 (WP4 + 64). Every package hash was checked against its manifest first. Raw logs: `research-private/evidence/wp7-hw` (+ `wp7-hw-wp4`), tables in `summary-e3.txt`. BlackBox_1006 restored and verified afterwards (below).
+
+**Not measured: the physical round trip.** The NUX NMA-3AAP delivered two bit-identical input channels (an exact in1 = in2 in every test, also through CoreAudio directly), so the reference cable method of section 8 could not be used; the owner chose USB reamp without the round trip (RT=0). The **-2.90 ms** is therefore the frame-count model (128 frames fewer at the pedal's 44,117.6 Hz), **not** a measurement; the measured facts are the service interval (E3 period 2902 -> 1451 us) and that no service is late.
+
+| E3, Poly Octaves (the heaviest) | A1 1007 | A2 1007 | B1 1034 | B2 1034 | B soak 10 min |
+|---|---|---|---|---|---|
+| Service interval (period) | 2902 us | 2902 | 1451 | 1451 | 1451 |
+| Late services / over-limit | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 (760,397 services) |
+| CPU1 RUN, mean (average service execution) | 2079 us = 71.6 % | 2082 = 71.7 % | 1048 = 72.2 % | 1047 = 72.2 % | 1048 = 72.2 % |
+| CPU0 DEC (audio decode incl. wait for CPU1), worst window | 72.0 % of interval | 71.9 % | 72.4 % | 72.5 % | 72.5 % |
+| RUN worst window | 71.9 % | 71.8 % | 72.3 % | 72.3 % | 72.3 % |
+| RUN, single-service maximum (all presets of the run) | 2250 us = 77.5 % | 2249 = 77.5 % | 1174 = 80.9 % | 1175 = 80.9 % | 1175 = 80.9 % |
+| DEC single-service maximum | 2256 us | 2253 | 1176 | 1176 | 1176 |
+| GAP (interval between services) maximum | 2912 us (+10) | 2912 (+10) | 1565 (+114) | 1566 (+115) | 1693 (+242) |
+| Firmware load (mean / peak) | 71 / 74 % | 71 / 74 | 72 / 78 | 71 / 77 | 72 / 77 |
+
+Other presets (same in A and B): Poly Fuzz 42-43 % load, Ziggy 58 %, Studio Clean 5 %. Per-service work halves (Poly Octaves 2079 -> 1048 us) while the share of the interval stays 72 %: the 64-frame quantum scales cleanly, with **no preset above 81 % of its interval at any single service** and a worst window of 72.4 %. Second core up after every state (c2ping), xrun 0, CPU1 never retired. The single-service maxima and the "worst window" columns are cumulative over the whole run (all four presets, including the preset switches), not per preset.
+
+* **Criteria of section 8 (digital rows): all met.** Late 0, over-limit 0, worst-window RUN share 72.4 % (<= 85 %), single-service peak 81 % (< 92 %), second core up, USB audio and MIDI responsive, no freeze.
+* **A1 against A2 repeat to 0.2 %** (every figure above), and B1 against B2 likewise.
+* **Parity (USB-reamp capture, effects channel null, dBFS).** Ziggy: A1/A2 -39.7, A1/B1 -39.9, A2/B2 -40.3; Studio Clean: A1/A2 -37.4, A1/B1 -39.3, A2/B2 -38.3. B against A is **no worse than A1 against A2** (the loop is not sample-locked, so about -37 to -40 dBFS is the floor); impulse counts (about 2200-2500) equal in every capture, no click train, no silence.
+* **Not instrumented:** shed and bypass have no counter in the E3 record. No sign of either (late 0, xrun 0, parity null at the floor), but they were not read directly.
+* **Observation (not a criterion): service-start jitter.** The maximum GAP on 1034 is +114 us (+242 us in the soak) over the 1451 us interval, against +10 us on 1007 (cause not investigated). It never made a service late (late 0, over 0) and the RUN peak (1174 us) plus the jitter stays inside the interval, but it is the first number to watch in WP8's combined qualification and under editor/Bluetooth/MIDI load.
+
+**Second stage, WP4 + WP7 (1035 against 1018, one A B pair, same stimulus):** 1035 is clean: late 0, over 0, second core up, xrun 0; Poly Octaves (two-core ERB bank) 47 % load in both, worst window 58.5 % against 58.6 %; Poly Fuzz 43/43 %, Ziggy 57/58 %, Studio Clean 5/5 %; single-service peaks 63 % (B) and 62 % (A). Parity: the 1018/1035 pair gave Ziggy -40.1 and Studio Clean -35.3 dBFS; the Studio Clean figure is one capture of 1018 that is an outlier (1655 impulses, level -39.74 dBFS against 2200-2600 and -39.1 elsewhere): 1018 and 1035 each null against the 1007 captures at -37 to -38 dBFS, the same floor. No defect found in the combination; one pair and no repeat, so this is a compatibility check, not a qualification.
+
+**Restore (verified).** BlackBox_1006 flashed from the WP1 backup package; afterwards: 52 presets hash 8f67af111f9c6dad and a fresh preset backup identical to the pre-run one, current slot 26, global settings and USB audio on unchanged, reamp off, second core ON (load 21 %, xrun 0), PLL1_CON0 0x0940022B / PLL1_CON1 0x07503115 (372 MHz), VDC14 3, SYSVDD 11; every register identical to `regdump-before.txt` except the reset-source byte and boot counter.
+
+**Recommendation for the integration (WP8).** `OP_IOQ=64` is **validated on the digital side** (no late service in 4 states, a 10-minute soak and the WP4 combination; Poly Octaves, the model's tightest case, ends at 72 % and not 83 %, so the model was conservative) and keeps its **research flag, default off, until WP8's combined qualification**. The physical -2.90 ms is still a model figure: before it is quoted, measure it with a rig that gives independent input channels (interface loopback or two-input interface) or the unlocked A-B round trip. Still open, as in section 9: three physical cold starts, Pocket X, 372 MHz with WP6, long use with the editor/Bluetooth, and the GAP jitter above.
 
 ## 9. Decision rule and what is left open
 
