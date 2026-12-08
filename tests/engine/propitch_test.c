@@ -2,7 +2,7 @@
  *  - the type's defaults are SHIFT +12 semitones, FINE 0, MIX 100 (fully wet)
  *  - a 220 Hz sine shifted by -12..+12 semitones lands within 10 cents
  *  - a low chord (E2 B2 E3 G#3) shifted by +7 and -5: the shifted partials outweigh the original ones
- *  - latency: a pluck's wet onset comes 60..160 ms after the input's (the engine is about 110 ms late)
+ *  - the attack is not delayed: a pluck's wet onset is within 3 ms of the input's (the time-domain engine of DROP TUNE; the earlier spectral engine was ~90 ms late and was dropped)
  *  - finite and bounded at every knob's 0 / 50 / 100; silent on silence; SHIFT 0 keeps the level */
 #include <stdio.h>
 #include <string.h>
@@ -40,7 +40,7 @@ int main(void)
         for (double hz = want * 0.97; hz < want * 1.03; hz += 0.1) { const double pw = dft_power(out + 66150, 16384, hz); if (pw > best) { best = pw; bh = hz; } }
         printf("sine %+d: %+.1f cents\n", st, 1200 * log2(bh / want));
         CHECK(fabs(1200 * log2(bh / want)) < 10, "a 220 Hz sine at %+d lands on %.1f Hz (want %.1f)", st, bh, want);
-        if (st == 0) { double a = 0, b = 0; for (int i = 66150; i < 82000; i++) { a += in[i - 4800] * in[i - 4800]; b += out[i] * out[i]; } CHECK(b > 0.8 * a && b < 1.2 * a, "SHIFT 0 keeps the level (%.2f)", b / a); }
+        if (st == 0) { double a = 0, b = 0; for (int i = 66150; i < 82000; i++) { a += in[i] * in[i]; b += out[i] * out[i]; } CHECK(b > 0.8 * a && b < 1.2 * a, "SHIFT 0 keeps the level (%.2f)", b / a); }
     }
     static const float CH[4] = {82.41f, 123.47f, 164.81f, 207.65f};
     for (int i = 0; i < N; i++) { float s = 0; for (int c = 0; c < 4; c++) for (int h = 1; h <= 6; h++) s += 0.05f / h * sinf(6.2831853f * CH[c] * h * i / 44100.0f + h + c); in[i] = s; }
@@ -63,7 +63,7 @@ int main(void)
         const uint8_t q[5] = {knob_for(-5), 50, 100, 0, 0}; render(q);
         int io = -1, oo = -1; for (int i = on0 - 200; i < N; i++) { if (io < 0 && fabsf(in[i]) > 0.05f) io = i; if (oo < 0 && fabsf(out[i]) > 0.05f) oo = i; }
         printf("pluck: input onset %d, wet onset %d (%.2f ms later)\n", io, oo, (oo - io) / 44.1);
-        CHECK(io > 0 && oo - io > 60 * 44 && oo - io < 160 * 44, "the latency is 60..160 ms (%.1f ms)", (oo - io) / 44.1);
+        CHECK(io > 0 && oo >= io - 2 && oo - io < 133, "the attack is not delayed (%.2f ms)", (oo - io) / 44.1);
     }
     static const uint8_t KN[3] = {0, 50, 100};
     for (int k = 0; k < 3; k++) for (int v = 0; v < 3; v++) {
