@@ -14,8 +14,10 @@
 #include <math.h>
 #include <string.h>
 #include <stdint.h>
+#ifdef LAB_OPT
 #include <stdio.h>
 #include <stdlib.h>
+#endif
 #ifndef TD_N
 #define TD_N 4096                      /* history ring, power of two */
 #endif
@@ -59,20 +61,14 @@ static void td_lowpass(td_t *t, float fc_over_fs)             /* RBJ 2nd-order B
     const float w0 = 6.2831853f * fc_over_fs, c = cosf(w0), al = sinf(w0) / 1.41421356f, a0 = 1.0f + al;
     t->aab[0] = (1.0f - c) * 0.5f / a0; t->aab[1] = (1.0f - c) / a0; t->aab[2] = t->aab[0]; t->aab[3] = -2.0f * c / a0; t->aab[4] = (1.0f - al) / a0;
 }
+static void td_set_ratio(td_t *t, float r) { t->ratio = r; t->inc = 1.0f - r; }     /* a turned control: the voices follow at once (the callers glide r) */
 static void td_init(td_t *t, double st, const td_opt_t *o)
 {
     memset(t, 0, sizeof *t); t->o = *o; t->ratio = (float)pow(2.0, st / 12.0); t->inc = 1.0f - t->ratio;
     t->w = 8; t->v[0].on = 1; t->v[0].D = (float)o->d0; t->v[0].g0 = t->v[0].g1 = 1.0f; t->v[0].x = 1.0f;
     if (o->aa && t->ratio > 1.0f) td_lowpass(t, 0.45f / t->ratio);
 }
-/* normalised correlation of the history before position ref0 with the history before c0, cl samples, stride js */
-static float td_corr(const float *b, int ref0, int c0, int cl, int js)
-{
-    float acc = 0.0f, en = 1e-9f; const int m = TD_N - 1;
-    for (int j = 0; j < cl; j += js) { const float x = b[(ref0 - j) & m], y = b[(c0 - j) & m]; acc += x * y; en += y * y; }
-    return acc / sqrtf(en);
-}
-/* the same, normalised by both energies (the value is in [-1, 1]); refen is the reference window's energy */
+/* normalised correlation (in [-1, 1]) of the history before ref0 with the history before c0, cl samples at stride js; refen is the reference window's energy */
 static float td_ncorr(const float *b, int ref0, int c0, int cl, int js, float refen)
 {
     float acc = 0.0f, en = 1e-9f; const int m = TD_N - 1;
@@ -129,7 +125,7 @@ static int td_job_run(td_t *t, int budget)
     while (budget > 0 && !j->fin) {
         if (j->stage == 0) {                                         /* around the last good offset */
             if (j->cur == 0) { j->lo = (int)j->oprev - o->trk; j->hi = (int)j->oprev + o->trk; if (j->lo < j->nc) j->lo = j->nc; if (j->hi > o->omax) j->hi = o->omax; j->cur = j->lo; j->bc = -1e30f; j->bs = -1e30f; j->st = 4; }
-            if (j->cur > j->hi) { if (getenv("TDDBG")) fprintf(stderr, "stage0 oprev %.0f lo %d hi %d best %d bc %.3f nc %d\n", j->oprev, j->lo, j->hi, j->best, j->bc, j->nc); if (j->bc >= (j->qfull - 0.1f > 0.4f ? j->qfull - 0.1f : 0.4f)) { j->stage = 2; j->cur = 0; } else { j->stage = 1; j->cur = 0; j->nfull++; j->full_ = 1; } continue; }
+            if (j->cur > j->hi) { if (j->best > j->lo && j->best <= j->hi - j->st && j->bc >= (j->qfull - 0.1f > 0.4f ? j->qfull - 0.1f : 0.4f)) { j->stage = 2; j->cur = 0; }   /* tracked: the peak is inside the window (a peak on its edge may be beyond it) */ else { j->stage = 1; j->cur = 0; j->nfull++; j->full_ = 1; } continue; }
             const float c = td_job_eval(t, j->cur, o->js); budget -= per; { const float sc = c - o->pen * (float)j->cur / (float)o->omax; if (sc > j->bs) { j->bs = sc; j->bc = c; j->best = j->cur; } } j->cur += j->st;
         } else if (j->stage == 1) {                                   /* the whole range, coarse */
             if (j->cur == 0) { j->lo = j->nc; j->hi = o->omax; j->cur = j->lo; j->bc = -1e30f; j->bs = -1e30f; j->st = o->cs; }
@@ -143,7 +139,7 @@ static int td_job_run(td_t *t, int budget)
                     const float cm = td_job_eval(t, j->best - 1, o->js), cp = td_job_eval(t, j->best + 1, o->js), c0 = j->bc, den = cm - 2.0f * c0 + cp; budget -= 2 * per;
                     if (den < -1e-12f) { frac = 0.5f * (cm - cp) / den; if (frac > 1.0f) frac = 1.0f; if (frac < -1.0f) frac = -1.0f; }
                 }
-                if (j->full_) j->qfull = j->bc; j->oprev = (float)j->best; j->cv[0] = frac; j->fin = 1; if (getenv("TDDBG")) fprintf(stderr, "  done best %d bc %.3f frac %.2f Dpred %.1f R0 %d\n", j->best, j->bc, frac, j->Dpred, j->R0); break;
+                if (j->full_) j->qfull = j->bc; j->oprev = (float)j->best; j->cv[0] = frac; j->fin = 1; break;
             }
             const float c = td_job_eval(t, j->cur, o->js); budget -= per; { const float sc = c - o->pen * (float)j->cur / (float)o->omax; if (sc > j->bs) { j->bs = sc; j->bc = c; j->best = j->cur; } } j->cur += 1;
         }
@@ -193,7 +189,7 @@ static float td_sample(td_t *t, float xin)
         if (t->inc > 1e-7f && o->mode == 2) {
             int lead = o->lead; { const int lg = (int)((float)o->leadgeo / t->inc); if (lg < lead) lead = lg; if (lead < 64) lead = 64; }
             if (mv->D >= dmax - (float)o->L * t->inc - (float)lead * t->inc) {
-                memset(jb, 0, 0); const float oprev = jb->oprev, qfull = jb->qfull; const int nsync = jb->nsync, nfull = jb->nfull; memset(jb, 0, sizeof *jb); jb->oprev = oprev; jb->qfull = qfull; jb->nsync = nsync; jb->nfull = nfull;
+                const float oprev = jb->oprev, qfull = jb->qfull; const int nsync = jb->nsync, nfull = jb->nfull; memset(jb, 0, sizeof *jb); jb->oprev = oprev; jb->qfull = qfull; jb->nsync = nsync; jb->nfull = nfull;
                 jb->active = 1; jb->remain = lead; t->lead_eff = lead; jb->refen = 1e-9f; for (int q = 0; q < o->cl; q += (o->js < 1 ? 1 : o->js)) { const float xv = t->buf[(t->w - (int)mv->D - q) & (TD_N - 1)]; jb->refen += xv * xv; } jb->ref = k; jb->R0 = t->w - (int)mv->D; jb->Dref0 = mv->D; jb->Dpred = mv->D + t->inc * (float)lead;
                 jb->nc = 0; /* smallest o that keeps the candidate inside the history: lambda <= Dref0 - 3 */
                 { const int need = (int)(jb->Dpred - (float)o->d0 - (mv->D - 3.0f)) + 1; jb->nc = need > o->omin ? need : o->omin; if (jb->nc < 0) jb->nc = 0; }

@@ -120,6 +120,11 @@ for runs in 1 0; do
   $CC -O2 -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/whammy_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/whammy_test
   run_summary 1 build/whammy_test
 done
+# WP10 DROP TUNE (new pitch id, built only with -DPX_DROPTUNE: the default build never contains it): defaults, semitones 0..-12 within 10 cents, chord, attack, bounds (both pitch paths)
+for runs in 1 0; do
+  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -DPX_DROPTUNE -Iengine tests/engine/droptune_test.c firmware/px_math.c -lm -o build/droptune_test_$runs
+  run_summary 1 build/droptune_test_$runs
+done
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/global_test.c firmware/px_math.c -lm -o build/global_test
 run_summary 1 build/global_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/triode_test.c firmware/px_math.c -lm -o build/triode_test
