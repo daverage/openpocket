@@ -276,6 +276,22 @@ static __attribute__((noinline)) float td_sample(td_t *t, float xin)
     if ((t->macs_cnt++ & 63) == 63) { if (t->macs_blk > t->macs_max) t->macs_max = t->macs_blk; t->macs_blk = 0; }
     return y;
 }
+/* A cascade's second stage while its ratio is 1 (the shift is within +-12 st): it only delays by d0, so it need not run. td_relaxed: one fully faded voice at d0. td_relax: crossfade the voice back to d0 (once the ratio is 1 it would keep whatever delay it had). td_feed: the idle stage's sample (history kept, a plain read at d0) */
+static inline int td_relaxed(const td_t *t)
+{
+    int n = 0, k = 0; for (int i = 0; i < TD_NV; i++) if (t->v[i].on) { n++; k = i; }
+    return n == 1 && t->v[k].x >= 1.0f && t->v[k].g1 >= 1.0f && t->v[k].g0 >= 1.0f && t->v[k].D == (float)t->o.d0;
+}
+static inline void td_relax(td_t *t)
+{
+    int n = 0; for (int i = 0; i < TD_NV; i++) n += t->v[i].on;
+    if (n == 1) td_start(t, (float)t->o.d0, 512, 0);
+}
+static inline float td_feed(td_t *t, float x)
+{
+    t->buf[t->w & (TD_N - 1)] = x; t->w++;
+    return t->buf[(t->w - t->o.d0) & (TD_N - 1)];
+}
 /* ---- lab hooks (tools/research/wp10/ps_lab.c) ---- */
 #ifdef LAB_OPT
 static td_t TD, TD2; static td_opt_t TDO; static double TD_ST; static int TD_CASC;
@@ -290,7 +306,8 @@ static size_t td_lab_init(const cfg_t *c)
     TDO.pen = (float)lab_opt(c, "pen", TDO.pen); TDO.lead = (int)lab_opt(c, "lead", TDO.lead); TDO.jsc = (int)lab_opt(c, "jsc", TDO.jsc); TDO.leadgeo = (int)lab_opt(c, "leadgeo", TDO.leadgeo); TDO.bud = (int)lab_opt(c, "bud", TDO.bud); TDO.trk = (int)lab_opt(c, "trk", TDO.trk);
     TDO.dsoft = (int)lab_opt(c, "dsoft", 0); TDO.rehold = (int)lab_opt(c, "rehold", TDO.rehold); TDO.lmin = (int)lab_opt(c, "lmin", 0); TDO.cthr = (float)lab_opt(c, "cthr", TDO.cthr); TDO.onth = (float)lab_opt(c, "onth", TDO.onth); TDO.onfloor = (float)lab_opt(c, "onfloor", TDO.onfloor); TDO.Dr = (int)lab_opt(c, "Dr", TDO.Dr); TDO.hold = (int)lab_opt(c, "hold", TDO.hold);
     TD_CASC = (int)lab_opt(c, "casc", 0);
-    if (TD_CASC) { const double s1 = c->st > 12 ? 12 : c->st; td_init(&TD, s1, &TDO); td_init(&TD2, c->st - s1, &TDO); return 2 * sizeof(td_t); }   /* WHAMMY beyond +-12 st: two stages in series */
+    if (TD_CASC) { const double s1 = c->st > 12 ? 12 : c->st; td_opt_t o2 = TDO; o2.ucl = (int)lab_opt(c, "s2ucl", o2.ucl); o2.ujs = (int)lab_opt(c, "s2ujs", o2.ujs); o2.ucs = (int)lab_opt(c, "s2ucs", o2.ucs); o2.uomax = (int)lab_opt(c, "s2uomax", o2.uomax); o2.ulead = (int)lab_opt(c, "s2ulead", o2.ulead); o2.uL = (int)lab_opt(c, "s2uL", o2.uL);
+        td_init(&TD, s1, &TDO); td_init(&TD2, c->st - s1, &o2); return 2 * sizeof(td_t); }   /* WHAMMY beyond +-12 st: two stages in series */
     td_init(&TD, c->st, &TDO); return sizeof(td_t);
 }
 static void td_lab_run(const float *x, float *y, int n) { for (int i = 0; i < n; i++) y[i] = TD_CASC ? td_sample(&TD2, td_sample(&TD, x[i])) : td_sample(&TD, x[i]); }

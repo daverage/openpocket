@@ -1,6 +1,6 @@
 /* WP10 WHAMMY on PRO PITCH SHIFT's time-domain voice (built with -DPX_DROPTUNE -DPX_PROPITCH), through the whole engine, both pitch paths (PX_RUNS 1 and 0).
  *  - POLY SHIFTER and DOWN TUNE are retired in this build (empty names), WHAMMY and PRO PITCH SHIFT are live
- *  - a 220 Hz sine shifted by -24..+24 semitones lands within 15 cents (SHIFT knob = (st / 48 + 0.5) * 100)
+ *  - a 220 Hz sine shifted by -12..+12 semitones lands within 15 cents (SHIFT knob = (st / 24 + 0.5) * 100)
  *  - SHIFT 0 is the dry signal (the feather), MIX 0 is the dry signal
  *  - a SHIFT sweep across the whole knob range (and back) while a chord plays stays finite and bounded
  *  - the attack is not delayed (a pluck's wet onset is within 3 ms of the input's)
@@ -31,14 +31,14 @@ static double dft_power(const float *x, int n, double hz)
     for (int i = 0; i < n; i++) { const double w = 0.5 - 0.5 * cos(2 * M_PI * i / n); re += w * x[i] * cos(2 * M_PI * hz * i / 44100.0); im += w * x[i] * sin(2 * M_PI * hz * i / 44100.0); }
     return re * re + im * im;
 }
-static uint8_t knob_for(int st) { return (uint8_t)((st * 100 + 24 * 100 + 24) / 48); }   /* the first knob value that shows st (WHAMMY: -24..+24) */
-static double st_of(uint8_t k) { return ((double)k / 100.0 - 0.5) * 48.0; }   /* what the knob really sets (0.48 st a step) */
+static uint8_t knob_for(int st) { return (uint8_t)((st * 100 + 12 * 100 + 12) / 24); }   /* the first knob value that shows st (WHAMMY: -12..+12) */
+static double st_of(uint8_t k) { return ((double)k / 100.0 - 0.5) * 24.0; }   /* what the knob really sets (0.24 st a step) */
 int main(void)
 {
     CHECK(px_type_retired(PX_B_PITCH, PX_PIT_POLYSHIFT), "POLY SHIFTER is retired");
     CHECK(px_type_retired(PX_B_PITCH, PX_PIT_DROPTUNE), "DOWN TUNE is retired");
     CHECK(!px_type_retired(PX_B_PITCH, PX_PIT_WHAMMY) && !px_type_retired(PX_B_PITCH, PX_PIT_PROPITCH), "WHAMMY and PRO PITCH SHIFT are live");
-    static const int ST[] = {-24, -19, -12, -7, -1, 1, 7, 12, 19, 24};
+    static const int ST[] = {-12, -9, -7, -3, -1, 1, 3, 7, 9, 12};
     for (int v = 0; v < (int)(sizeof ST / sizeof ST[0]); v++) {
         const int st = ST[v];
         for (int i = 0; i < N; i++) in[i] = 0.2f * sinf(6.2831853f * 220.0f * i / 44100.0f);
