@@ -18,7 +18,7 @@
 #define SP_NMAX 2048
 #endif
 #define SP_PMAX 64
-typedef struct { int N, hop, maxpk, interp, lock, resid, ntap; float thr_db, floor_abs, tol; } sp_opt_t;
+typedef struct { int N, hop, maxpk, interp, lock, resid, ntap, lobe, lobew; float thr_db, floor_abs, tol; } sp_opt_t;
 typedef struct { float k, psi, w; int on; } sp_trk_t;           /* a partial: destination bin position, synthesis phase, destination frequency (rad/internal sample) */
 typedef struct {
     sp_opt_t o; int N, M; float ratio;
@@ -76,7 +76,7 @@ static void sp_irfft(sp_t *s, const float *Xr, const float *Xi, float *x)   /* X
     for (int n = 0; n < M; n++) { x[2 * n] = s->zr[n] * sc; x[2 * n + 1] = s->zi[n] * sc; }
 }
 static float sp_i0(float x) { float t = 1.0f, sum = 1.0f; const float q = x * x * 0.25f; for (int k = 1; k < 30; k++) { t *= q / ((float)k * (float)k); sum += t; } return sum; }
-static void sp_defaults(sp_opt_t *o) { o->N = 1024; o->hop = 512; o->maxpk = 40; o->interp = 1; o->lock = 1; o->resid = 0; o->ntap = 95; o->thr_db = -60.0f; o->floor_abs = 1e-5f; o->tol = 1.2f; }
+static void sp_defaults(sp_opt_t *o) { o->N = 1024; o->hop = 512; o->maxpk = 40; o->interp = 1; o->lock = 1; o->resid = 0; o->ntap = 95; o->thr_db = -60.0f; o->floor_abs = 1e-5f; o->tol = 1.2f; o->lobe = 0; o->lobew = 4; }
 static void sp_init(sp_t *s, double st, const sp_opt_t *o)
 {
     memset(s, 0, sizeof *s); s->o = *o; s->N = o->N; s->M = o->N / 2; s->ratio = (float)pow(2.0, st / 12.0);
@@ -141,6 +141,19 @@ static void sp_frame(sp_t *s)
         }
         if (p < SP_PMAX) { ntr[p].on = 1; ntr[p].k = kd; ntr[p].psi = psi; ntr[p].w = wd; }
         const float th = s->o.lock ? psi - php : 0.0f, cr = cosf(th), ci = sinf(th);
+        if (s->o.lobe) {                                                   /* inverse-FFT additive synthesis: the peak is re-created as the Hann window's spectrum at its exact new position */
+            const float d0 = kap - (float)k, hw0 = d0 == 0.0f ? 1.0f : sinf(3.14159265f * d0) / (3.14159265f * d0) / (1.0f - d0 * d0);
+            const float amp = s->mag[k] / (hw0 > 0.3f ? hw0 : 0.3f);                           /* the sinusoid's own amplitude (window gain removed) */
+            const float pr = s->Xr[k] / (s->mag[k] + 1e-20f), pi_ = s->Xi[k] / (s->mag[k] + 1e-20f);
+            const float er = pr * cr - pi_ * ci, ei = pr * ci + pi_ * cr;   /* unit phasor e^{i psi} (analysis phase rotated onto the synthesis phase) */
+            const int jc = (int)floorf(kd + 0.5f), L = s->o.lobew;
+            for (int j = jc - L; j <= jc + L; j++) {
+                if (j < 1 || j > M - 1) continue;
+                const float dd = (float)j - kd; const float w = (dd == 0.0f) ? 1.0f : sinf(3.14159265f * dd) / (3.14159265f * dd) / (1.0f - dd * dd);
+                s->Yr[j] += amp * w * er; s->Yi[j] += amp * w * ei;
+            }
+            continue;
+        }
         const int a = p == 0 ? 0 : valley[p - 1] + 1, b = valley[p];
         int j0 = (int)ceilf((float)a + sh), j1 = (int)floorf((float)b + sh); if (j0 < 1) j0 = 1; if (j1 > M - 1) j1 = M - 1;
         for (int j = j0; j <= j1; j++) {
@@ -187,7 +200,7 @@ static size_t sp_lab_init(const cfg_t *c)
 {
     sp_defaults(&SPO); SPO.N = (int)lab_opt(c, "N", SPO.N); SPO.hop = (int)lab_opt(c, "hop", SPO.N / 2); SPO.maxpk = (int)lab_opt(c, "maxpk", SPO.maxpk);
     SPO.interp = (int)lab_opt(c, "interp", SPO.interp); SPO.lock = (int)lab_opt(c, "lock", SPO.lock); SPO.thr_db = (float)lab_opt(c, "thr", SPO.thr_db);
-    SPO.ntap = (int)lab_opt(c, "ntap", SPO.ntap); SPO.tol = (float)lab_opt(c, "tol", SPO.tol); SPO.resid = (int)lab_opt(c, "resid", 0);
+    SPO.ntap = (int)lab_opt(c, "ntap", SPO.ntap); SPO.tol = (float)lab_opt(c, "tol", SPO.tol); SPO.resid = (int)lab_opt(c, "resid", 0); SPO.lobe = (int)lab_opt(c, "lobe", 0); SPO.lobew = (int)lab_opt(c, "lobew", 4);
     sp_init(&SP, c->st, &SPO); return sizeof(sp_t);
 }
 static void sp_lab_run(const float *x, float *y, int n) { for (int i = 0; i < n; i++) y[i] = sp_sample(&SP, x[i]); }
