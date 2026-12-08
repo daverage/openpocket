@@ -1026,7 +1026,7 @@ static void rc_pitch(px_engine *e)
         if (!e->dt_on || e->dt_type != PX_PIT_PROPITCH) {
             td_opt_t o; td_defaults(&o);               /* the Drop Tune configuration, plus the up-shift guard */
             o.W = 2048; o.L = 768; o.cl = 512; o.js = 4; o.omax = 1200; o.herm = 1; o.refine = 1; o.onset = 1; o.onth = 20.0f; o.mode = 2; o.aa = 1;
-            o.ucl = 128; o.ujs = 8; o.ucs = 16; o.uomax = 600;   /* the up-shift's synchronous search: bounded for the worst block (pedal: the full search made late blocks at +7 and +12) */
+            o.ucl = 512; o.ujs = 4; o.ucs = 8; o.uomax = 1200; o.ulead = 256; o.uL = 384;   /* the up-shift's search is spread over 256 samples (a synchronous full search made late blocks on the pedal, a light one made the upper registers wobble) and its crossfade is 384 */
             td_init(&e->dt, 0.0, &o); e->dt_on = 1; e->dt_type = PX_PIT_PROPITCH;
         }
         if (e->ps_rt > 1.0f) td_lowpass(&e->dt, 0.45f / e->ps_rt);   /* nothing may fold back over fs/2 after an up-shift */
@@ -2351,6 +2351,18 @@ static __attribute__((noinline)) void ps_voice_run(const float *buf, int w, floa
     *ph = a0; off[0] = o0; off[1] = o1;
 }
 /* PITCH's shifters: POLY OCT, WHAMMY, HARMONY, DETUNE */
+#ifdef PX_DROPTUNE
+static __attribute__((noinline)) void td_run(px_engine *e, float *xb, int n0, float strim)   /* WP10: time-domain voice per sample; the dry is mixed in only if MIX < 100 */
+{
+    const float mm = e->psh.mix, rt = e->ps_rt, gl = e->ps_glide; float r = e->ps_r;
+    for (int k = 0; k < n0; ++k) {
+        r += (rt - r) * gl; td_set_ratio(&e->dt, r);
+        const float x = xb[k], wet = td_sample(&e->dt, x);
+        xb[k] = (x + (wet - x) * mm) * strim;
+    }
+    e->ps_r = r; e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
+}
+#endif
 static __attribute__((noinline)) void pitch_run(px_engine *e, int type, float *xb, int n0, float strim)
 {
 #ifdef PX_DROPTUNE
@@ -2358,16 +2370,7 @@ static __attribute__((noinline)) void pitch_run(px_engine *e, int type, float *x
 #ifdef PX_PROPITCH
         || type == PX_PIT_PROPITCH
 #endif
-        ) {                                            /* WP10: time-domain voice per sample; the dry is mixed in only if MIX < 100 */
-        const float mm = e->psh.mix, rt = e->ps_rt, gl = e->ps_glide; float r = e->ps_r;
-        for (int k = 0; k < n0; ++k) {
-            r += (rt - r) * gl; td_set_ratio(&e->dt, r);
-            const float x = xb[k], wet = td_sample(&e->dt, x);
-            xb[k] = (x + (wet - x) * mm) * strim;
-        }
-        e->ps_r = r; e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
-        return;
-    }
+        ) { td_run(e, xb, n0, strim); return; }          /* WP10 (its own function: pitch_run's frame stays the default build's, the second core's stack has no room on the POLY OCTAVE path) */
 #endif
     if (type == PX_PIT_LOWEST_HQ) {
         for (int k = 0; k < n0; ++k) xb[k] = lowest_pitch_run(e, xb[k]) * strim;
