@@ -1,4 +1,4 @@
-/* WP10 DROP TUNE (PX_PIT_DROPTUNE, built with -DPX_DROPTUNE), through the whole engine, both pitch paths (PX_RUNS 1 and 0).
+/* WP10 DOWN TUNE (PX_PIT_DROPTUNE, built with -DPX_DROPTUNE), through the whole engine, both pitch paths (PX_RUNS 1 and 0).
  *  - the type's defaults are SHIFT -2 semitones, FINE 0, MIX 100 (fully wet)
  *  - a 220 Hz sine shifted by 0..-12 semitones lands within 10 cents
  *  - a low chord (E2 B2 E3 G#3) shifted by -2 and -5: the shifted partials outweigh the original ones

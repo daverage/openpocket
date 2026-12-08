@@ -19,7 +19,7 @@
 #include <stdint.h>
 #include "px_enhance.h"
 #ifdef PX_DROPTUNE
-#include "wp10/px_tdshift.h"                         /* WP10 DROP TUNE (host and firmware: built only with -DPX_DROPTUNE) */
+#include "wp10/px_tdshift.h"                         /* WP10 DOWN TUNE (host and firmware: built only with -DPX_DROPTUNE) */
 #endif
 #ifdef PX_PROPITCH
 #ifndef PX_DROPTUNE
@@ -59,10 +59,10 @@ enum { PX_PIT_OCTAVER, PX_PIT_WHAMMY, PX_PIT_HARMONY, PX_PIT_DETUNE, PX_PIT_POLY
        PX_PIT_POG_HQ,                                   /* v98: POG OCTAVE HQ, POLY OCTAVE HQ's bank with a POG-inspired CHARACTER (docs/research/POG-OCTAVE.md) */
        PX_PIT_POLY2_HQ,                                 /* v104: POLY OCTAVE 2: POG's +1 and -1 voicing at CHARACTER 0, with RANGE and OCT -2 (no OCT +2) */
 #ifdef PX_DROPTUNE
-       PX_PIT_DROPTUNE,                                 /* WP10 DROP TUNE: the whole signal moved down (0..-12 semitones, FINE cents) by the low-latency time-domain engine (engine/wp10/px_tdshift.h), fully wet by default; new id, never PX_PIT_DROP */
+       PX_PIT_DROPTUNE,                                 /* WP10 DOWN TUNE: the whole signal moved down (0..-12 semitones, FINE cents) by the low-latency time-domain engine (engine/wp10/px_tdshift.h), fully wet by default; new id, never PX_PIT_DROP */
 #endif
 #ifdef PX_PROPITCH
-       PX_PIT_PROPITCH,                                 /* WP10 PRO PITCH SHIFT: the whole signal moved -12..+12 semitones (FINE cents) by the same low-latency time-domain engine as DROP TUNE (engine/wp10/px_tdshift.h; the spectral engine px_spro.h was ~110 ms late, owner: too slow); new id */
+       PX_PIT_PROPITCH,                                 /* WP10 PRO PITCH SHIFT: the whole signal moved -12..+12 semitones (FINE cents) by the same low-latency time-domain engine as DOWN TUNE (engine/wp10/px_tdshift.h; the spectral engine px_spro.h was ~110 ms late, owner: too slow); new id */
 #endif
        PX_PIT_COUNT };
 /* Type ids are stored in presets, so they are never renumbered or reused. A RESERVED id belongs to a removed effect (v99: its code is
@@ -304,12 +304,12 @@ typedef struct px_engine_s {
     } pog;
     uint8_t up_stab;                                   /* v98: POLY / LOWEST OCTAVE HQ's +1 steadied (erb_bank): 0 off, 1 its level smoothed; erb_pitch only */
 #ifdef PX_DROPTUNE
-    td_t dt; int dt_on;                                /* WP10 DROP TUNE: the time-domain shifter (its own 16 KB ring) */
+    td_t dt; int dt_on;                                /* WP10 DOWN TUNE: the time-domain shifter (its own 16 KB ring) */
 #endif
 #ifdef PX_PROPITCH
-    int dt_type;                                       /* WP10: the type the time-domain shifter (dt) was set up for (DROP TUNE or PRO PITCH SHIFT) */
+    int dt_type;                                       /* WP10: the type the time-domain shifter (dt) was set up for (DOWN TUNE or PRO PITCH SHIFT) */
 #endif
-    px_pshift psh;                                     /* POLY SHIFTER's MIX (and DROP TUNE's) */                 /* (v49: the bank's coefficients are shared statics, px_dsp.c) */
+    px_pshift psh;                                     /* POLY SHIFTER's MIX (and DOWN TUNE's) */                 /* (v49: the bank's coefficients are shared statics, px_dsp.c) */
     float erb_pitch_range;
     int erb_pitch_active;
     px_bq oct_lp, oct_lp2, oct_sublp, oct_sublp2, oct_bp, oct_uphp;

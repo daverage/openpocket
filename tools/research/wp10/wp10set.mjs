@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// WP10 hardware: DROP TUNE or PRO PITCH SHIFT in the RAM copy of a slot (never saved; selecting the slot again restores it). Needs an image built with -DPX_DROPTUNE -DPX_PROPITCH.
+// WP10 hardware: DOWN TUNE or PRO PITCH SHIFT in the RAM copy of a slot (never saved; selecting the slot again restores it). Needs an image built with -DPX_DROPTUNE -DPX_PROPITCH.
 //   node tools/research/wp10/wp10set.mjs SLOT droptune|propitch [SHIFT_KNOB [FINE [MIX]]]     SLOT 1-based as setp.mjs; knobs 0..100 (droptune: 17 = -2 st, 100 = -12; propitch: 100 = +12, 50 = 0, 0 = -12)
 import { Editor } from "../../../docs/pxedit.js";
 import { nodeMidiAccess } from "../../midi-node.mjs";

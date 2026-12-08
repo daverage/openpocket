@@ -2,7 +2,7 @@
  *  - the type's defaults are SHIFT +12 semitones, FINE 0, MIX 100 (fully wet)
  *  - a 220 Hz sine shifted by -12..+12 semitones lands within 10 cents
  *  - a low chord (E2 B2 E3 G#3) shifted by +7 and -5: the shifted partials outweigh the original ones
- *  - the attack is not delayed: a pluck's wet onset is within 3 ms of the input's (the time-domain engine of DROP TUNE; the earlier spectral engine was ~90 ms late and was dropped)
+ *  - the attack is not delayed: a pluck's wet onset is within 3 ms of the input's (the time-domain engine of DOWN TUNE; the earlier spectral engine was ~90 ms late and was dropped)
  *  - finite and bounded at every knob's 0 / 50 / 100; silent on silence; SHIFT 0 keeps the level */
 #include <stdio.h>
 #include <string.h>

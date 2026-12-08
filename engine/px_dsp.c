@@ -264,7 +264,7 @@ static const char *const PN_HARM[] = {"INTERVAL", "MIX"};
 static const char *const PN_DET[] = {"CENTS", "MIX"};
 static const char *const PN_PSH[] = {"SHIFT", "FINE", "MIX", "WINDOW"};   /* v75 POLY SHIFTER (v104: WINDOW replaces ATTACK) */
 #ifdef PX_DROPTUNE
-static const char *const PN_DROP[] = {"SHIFT", "FINE", "MIX"};   /* WP10 DROP TUNE: SHIFT 0..-12 semitones, FINE -50..+50 cents, MIX (100 = fully wet) */
+static const char *const PN_DROP[] = {"SHIFT", "FINE", "MIX"};   /* WP10 DOWN TUNE: SHIFT 0..-12 semitones, FINE -50..+50 cents, MIX (100 = fully wet) */
 #endif
 #ifdef PX_PROPITCH
 static const char *const PN_PROP[] = {"SHIFT", "FINE", "MIX"};   /* WP10 PRO PITCH SHIFT: SHIFT -12..+12 semitones, FINE -50..+50 cents, MIX (100 = fully wet) */
@@ -280,7 +280,7 @@ static const tdef T_PITCH[PX_PIT_COUNT] = {
     {"POG OCTAVE HQ", 5, PN_POG},          /* v98: POLY OCTAVE HQ with a POG-inspired CHARACTER (0: POLY OCTAVE HQ itself) */
     {"", 0, 0},                            /* v104 POLY OCTAVE 2's own id: retired in v105 (px_block_canonical moves it to type 4, same controls) */
 #ifdef PX_DROPTUNE
-    {"DROP TUNE", 3, PN_DROP},             /* WP10: low-latency whole-signal drop, new id */
+    {"DOWN TUNE", 3, PN_DROP},             /* WP10: low-latency whole-signal drop, new id */
 #endif
 #ifdef PX_PROPITCH
     {"PRO PITCH SHIFT", 3, PN_PROP},       /* WP10: polyphonic spectral shift, new id */
@@ -1015,7 +1015,7 @@ static void rc_pitch(px_engine *e)
     } break;
 #endif
 #ifdef PX_PROPITCH
-    case PX_PIT_PROPITCH: {                            /* WP10: SHIFT -12..+12 st, FINE +-50 cents; the same time-domain voice as DROP TUNE (no latency), MIX scales it */
+    case PX_PIT_PROPITCH: {                            /* WP10: SHIFT -12..+12 st, FINE +-50 cents; the same time-domain voice as DOWN TUNE (no latency), MIX scales it */
         const int st = (int)(f01(q[0]) * 24.0f + 0.5f) - 12;
         const float semis = (float)st + (f01(q[1]) - 0.5f);
         e->ps_nv = 0; e->ps_dry = 0.0f; e->ps_lvl[0] = 1.0f;
