@@ -750,9 +750,47 @@ static uint8_t a_ld;
 static uint32_t a_ldms, a_ldn;
 /* call from the main loop, after the controls and before the screen: applies preset changes (40 ms debounce; v40.3: a
  * preset loaded, at once) */
+#if DSP_CPU1
+/* v107: the second core back after an overload. A job that came back late (FM1_CPU1_LATE: a chain far over its time) or a misread
+ * retires the core until power-off (fm1_cpu1.h); a late job is the load's fault, not the core's, and the misread check stops a bad
+ * job before it runs. So once the load has stayed under C1_REVIVE_LOAD for C1_REVIVE_MS, with the safety bypass off, the core is
+ * started again: the output muted for two blocks, the audio interrupt held while it boots (at most 20 ms), then on again. A fault
+ * on the core (FM1_CPU1_FAULT) or a core that did not answer keeps it off; C1_REVIVE_MAX restarts per power-on at most. */
+#ifndef C1_REVIVE_LOAD
+#define C1_REVIVE_LOAD 70u
+#endif
+#ifndef C1_REVIVE_MS
+#define C1_REVIVE_MS 2000u
+#endif
+#ifndef C1_REVIVE_MAX
+#define C1_REVIVE_MAX 20u
+#endif
+static uint8_t a_c1_revived;                            /* restarts since power-on (the MIDI page can show it) */
+static void a_c1_revive(uint32_t now)
+{
+    static uint32_t quiet_since;
+    const uint8_t why = fm1_cpu1_gave_up;
+    if (a_c1 || a_hold || (why != FM1_CPU1_LATE && why != FM1_CPU1_MISREAD) || a_c1_revived >= C1_REVIVE_MAX) { quiet_since = now; return; }
+    if (a_bypass || a_load >= C1_REVIVE_LOAD) { quiet_since = now; return; }
+    if (now - quiet_since < C1_REVIVE_MS) return;
+    quiet_since = now;
+    a_mute = 1;
+    for (int i = 0; i < 12; i++) { fm1_wdt_feed(); fm1_delay_ms(1); }   /* > 2 blocks: the DMA plays zeros */
+    fm1_irq_mask(FM1_IRQ_ALNK0);
+    fm1_cpu1_bar.barred = 0;                            /* (the bar is for a core that cannot be trusted: this one was only late) */
+    const int ok = fm1_cpu1_start() == 0;
+    if (ok) { a_c1_revived++; a_c1 = 1; }
+    else fm1_cpu1_bar_set();
+    fm1_irq_unmask(FM1_IRQ_ALNK0);
+    a_mute = 0;
+}
+#endif
 static void audio_poll(uint32_t now, int at_once)
 {
     audio_prof(now);
+#if DSP_CPU1
+    a_c1_revive(now);
+#endif
     static uint32_t last_h, t_change, t_apply, vol_shown = 1000u;
     static int pending, last_whammy_unison;
     if (a_nan) audio_reset();
