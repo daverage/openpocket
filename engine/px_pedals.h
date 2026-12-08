@@ -27,6 +27,9 @@ static inline float pxp_clamp(float x, float a, float b) { return x < a ? a : x 
 /* exp(x) via 2^(x / ln 2), with the fractional power of two precomputed. */
 static inline float pxp_exp_table(float x)
 {
+#ifdef __PI32V2__
+    __attribute__((section(".data.pxp_exp")))      /* v107: in RAM, not the flash: FUZZ FACE reads it twice a Newton step */
+#endif
     static const float fraction[129] = {
         1.000000000f, 1.005429901f, 1.010889286f, 1.016378315f, 1.021897149f, 1.027445949f,
         1.033024879f, 1.038634102f, 1.044273782f, 1.049944086f, 1.055645178f, 1.061377227f,
@@ -445,7 +448,7 @@ static inline void pxp_ff_bjt(float Is, float Isbf, float Isbr, float ibr, float
 /* Newton on the four node voltages (maxit at most; stops when a step is under tol volts). src = e + Ah, the pickup branch's Thevenin voltage, gsrc its conductance; ge2 / he2 the emitter
  * network's current i = ge2 * v - he2. While Q2's collector is more than 0.3 V above its base (it is, bar the loudest swings) Q2's collector current does not depend on its collector, which is then just
  * the supply less Rc times that current: three unknowns, a 3x3 system, one exponential less. Otherwise (Q2 saturating) the whole 4x4. (No leakage: the germanium numbers are fitted without it.) */
-static inline float pxp_ff_solve(const px_ff *r, float src, float gsrc, float ge2, float he2, float *x, int maxit, float tol)
+static inline __attribute__((always_inline)) float pxp_ff_solve(const px_ff *r, float src, float gsrc, float ge2, float he2, float *x, int maxit, float tol)
 {
     const float Is = r->Is, gR1 = r->gR1, gR4 = r->gR4, gRc = r->gRc, Vcc = r->Vcc, ibf1 = r->ibf1, ibf2 = r->ibf2, ibr = r->ibr;
     float worst = 0.0f;
@@ -565,7 +568,7 @@ static inline void pxp_ff_init(px_ff *r, float sr)
     r->kb = 1.0f - expf(-8.0f / (sr * 0.040f));
 }
 /* one circuit-rate step: the guitar's EMF volts in, the tap's AC volts out */
-static inline float pxp_ff_core(px_ff *r, float e)
+static inline __attribute__((always_inline)) float pxp_ff_core(px_ff *r, float e)
 {
     const float hL = r->i + r->gL * r->vL, hC = r->gC1 * r->vC + r->i, Ah = hL * r->igL - hC * r->igC1, hW = r->gW * r->vW + r->iW;
     float x[4];
@@ -615,7 +618,8 @@ static inline float pxp_ff_tick(px_ff *r, float in)
     }
 #if PXP_FF_OS == 2
     float e0, e1; pxp_up(&r->os, in * PXP_FF_IN, &e0, &e1);
-    pxp_push(&r->os, pxp_ff_core(r, e0)); pxp_push(&r->os, pxp_ff_core(r, e1));
+    const float ee[2] = {e0, e1};                              /* (v107: one copy of the inlined circuit step for both phases) */
+    for (int h = 0; h < 2; h++) pxp_push(&r->os, pxp_ff_core(r, ee[h]));
     const float y = pxp_down(&r->os);
 #else
     const float y = pxp_ff_core(r, in * PXP_FF_IN);
@@ -632,5 +636,11 @@ static inline float pxp_ff_tick(px_ff *r, float in)
     r->switch_offset *= 1.0f - r->kv;
     if (fabsf(r->switch_offset) < 1e-7f) r->switch_offset = 0.0f;
     return r->last_out;
+}
+/* v107: FUZZ FACE over a block, the circuit step and its solver inlined (the pedal pays about 90 cycles a call: six calls a sample before);
+ * the same operations in the same order as pxp_ff_tick sample by sample */
+static __attribute__((noinline)) void pxp_ff_block(px_ff *r, float *xb, int n, float strim)
+{
+    for (int k = 0; k < n; k++) xb[k] = pxp_ff_tick(r, xb[k]) * strim;
 }
 #endif

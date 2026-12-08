@@ -2635,7 +2635,14 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         /* v40.4: the blocks that run over the block pass by pass (above); the others sample by sample, below */
         if (sblk == PX_B_SYN && (syn_t == PX_SYN_ORGAN || syn_t == PX_SYN_HAMMOND)) { organ_run(e, xb, n, strim); goto faded; }
         if (sblk == PX_B_SYN && px_syn_bs(syn_t)) { bs_run(e, syn_t, xb, n, strim); goto faded; }
+        if (sblk == PX_B_DRIVE && drv_t == PX_DRV_FUZZFACE) { pxp_ff_block(&e->ff, xb, n, strim); e->dn = ((n - 1) & 1) ? 1e-15f : -1e-15f; goto faded; }   /* v107: over the block */
         if (sblk == PX_B_DRIVE && drv_t == PX_DRV_OCTFUZZ) {   /* v99 (was SYNTH): the octaves on its own bank, the Fuzz Face clipper, tone, level */
+#if PX_WP4_ERB
+            float eo[PX_MAX_BLOCK];                    /* v107: the bank's bands on two cores (bit-identical to the loop below) */
+            if (eo_octaves_par(&e->ofz.erb, xb, eo, n, e->ofz.lvl[0], e->ofz.lvl[1], ERB_FULL))
+                for (int k = 0; k < n; ++k) xb[k] = xb[k] + eo[k];
+            else
+#endif
             for (int k = 0; k < n; ++k) {
                 const float x = xb[k];
                 xb[k] = x + erb_octaves(e, &e->ofz.erb, x, e->ofz.lvl[0], e->ofz.lvl[1], ERB_FULL);
@@ -2771,7 +2778,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
             else x = fx_tick(&e->flt, sr, flt_t == PX_FLT_ENVWAH ? PX_SFX_AUTOWAH : PX_SFX_LFOWAH, x);
         break;
         case PX_B_DRIVE:                               /* v99 (POLY OCT FUZZ: over the block, above) */
-            x = drv_t == PX_DRV_ACOUSTIC ? ad_tick(&e->ad, x) : pxp_ff_tick(&e->ff, x);
+            x = ad_tick(&e->ad, x);                    /* (v107: FUZZ FACE runs over the block, above) */
         break;
         case PX_B_SYN:                                 /* v99: SQUARE SYNTH (the other types: over the block, above) */
             x = fx_tick(&e->sqs, sr, PX_SFX_SYNTH, x);
@@ -2938,6 +2945,8 @@ void px_engine_process(px_engine *e, const float *in, float *out, int n) { px_en
 int px_engine_wp4_wants(const px_engine *e)
 {
     const px_preset_t *p = &e->run;
+    if (p->on[PX_B_SYN] && px_syn_bs(p->type[PX_B_SYN]) && bs_l_eligible(e)) return 1;   /* v107: a bank synth's bank (px_banksyn.h) */
+    if (p->on[PX_B_DRIVE] && p->type[PX_B_DRIVE] % PX_DRV_COUNT == PX_DRV_OCTFUZZ && eo_l_eligible(&e->ofz.erb, e->ofz.lvl[0], e->ofz.lvl[1])) return 1;   /* v107: OCT FUZZ's bank */
     if (!p->on[PX_B_PITCH] || px_type_canonical(PX_B_PITCH, p->type[PX_B_PITCH] % PX_PIT_COUNT) != PX_PIT_POLYOCT_HQ) return 0;
     return erb_l_eligible(e, &e->erb_pitch, e->ps_lvl[1], e->ps_lvl[0]);
 }

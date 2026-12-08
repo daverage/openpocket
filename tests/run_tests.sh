@@ -197,6 +197,11 @@ $CC -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/en
 run_summary 1 build/wp4_erb_test
 $CC -O1 -fsanitize=thread -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/wp4_erb_test.c firmware/px_math.c -lm -o build/wp4_erb_tsan 2>/dev/null \
   && run_summary 1 build/wp4_erb_tsan
+echo "== v107: the bank synths' and OCT FUZZ's banks on two cores, bit for bit the single-core chain"
+$CC -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/bs_par_test.c firmware/px_math.c -lm -o build/bs_par_test
+run_summary 1 build/bs_par_test
+$CC -O1 -fsanitize=thread -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/bs_par_test.c firmware/px_math.c -lm -o build/bs_par_tsan 2>/dev/null \
+  && run_summary 1 build/bs_par_tsan
 echo "== WP4 design B: the on-device parity check's logic (flag PX_WP4_CHECK): matches, and sees a tampered output"
 $CC -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -DPX_WP4_CHECK=1 -Iengine -pthread tests/engine/wp4_erb_test.c firmware/px_math.c -lm -o build/wp4_erb_chk
 run_summary 2 build/wp4_erb_chk

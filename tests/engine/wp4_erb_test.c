@@ -159,7 +159,7 @@ int main(void)
             CHECK(wants == (a != 8), "px_engine_wp4_wants: yes while a voice plays, no for a bank at rest");
         }
     }
-    /* presets this path must leave alone: the flag on changes nothing, and they are not "wanted" */
+    /* presets POLY OCTAVE's path must leave alone: the flag on changes nothing (v107: they are "wanted" for OCT FUZZ's own split) */
     {
         int wants = -1, used = 0;
         mode = 2; px_wp4_fork = h_fork; px_wp4_join = h_join; px_wp4_m = 10;
@@ -167,7 +167,7 @@ int main(void)
         for (int i = 0; i < 2; i++) {
             mode = 0; px_wp4_fork = 0; px_wp4_join = 0;
             const uint64_t ref = run(others[i], 0, 0, &wants, &used);
-            CHECK(wants == 0, "Poly Fuzz and Ziggy are not wanted");
+            CHECK(wants == 1, "Poly Fuzz and Ziggy are wanted (v107: OCT FUZZ's bank, px_erb_par.h eo_octaves_par)");
             mode = 2; px_wp4_fork = h_fork; px_wp4_join = h_join;
             CHECK(run(others[i], 1, 0, 0, &used) == ref && used == 0, "Poly Fuzz and Ziggy: no lane call, same output");
         }

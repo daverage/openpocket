@@ -42,6 +42,8 @@ _Static_assert(ERB_P_BANDS == PX_WP4_BANDS, "px_dsp.h PX_WP4_BANDS");
 #endif
 enum { ERB_H_R, ERB_H_I, ERB_H_PW, ERB_H_IV, ERB_H_UE, ERB_H_HE, ERB_H_N };       /* the history: real, imag, power, 1/|z| factor, up_env, low_env */
 enum { ERB_T_R1, ERB_T_R2, ERB_T_L, ERB_T_L2, ERB_T_N };                           /* the helper's terms: the +1's two adds, the -1, the -24 */
+#define ERB_BS_NT 9                                     /* v107: the bank synth's terms per band and step (px_banksyn.h) */
+_Static_assert(ERB_BS_NT <= ERB_H_N + ERB_T_N, "the bank synth's terms fit the history's room");
 
 typedef struct {
     px_erb_octave *st;
@@ -50,8 +52,13 @@ typedef struct {
     float bx[ERB_L_STEPS], bout[ERB_L_STEPS], gon[ERB_L_STEPS];
     float acc[3][ERB_L_STEPS];                          /* the sums: raised, lowered, lowered2 */
     float ue0[ERB_L_NB];                                /* up_env at the call's start (the first refresh reads it) */
-    float h[ERB_H_N][ERB_L_NB][ERB_L_STEPS];
-    float t[ERB_T_N][ERB_L_NB][ERB_L_STEPS];
+    union {                                             /* v107: one block's scratch, shared with the bank synths' split (px_banksyn.h): one bank runs at a time */
+        struct {
+            float h[ERB_H_N][ERB_L_NB][ERB_L_STEPS];
+            float t[ERB_T_N][ERB_L_NB][ERB_L_STEPS];
+        };
+        float bst[ERB_BS_NT][ERB_L_NB][ERB_L_STEPS];    /* the bank synth's terms: the 16', the 8', the harmonics 2..8 */
+    };
     uint32_t hp[ERB_L_NB], qt[ERB_L_NB];                /* the helper's byte state, widened */
     volatile uint32_t lo, hi, done;                     /* the helper's range, and how many of its bands are finished (in this pass) */
     volatile uint32_t tb0, tb1;                         /* the helper's clock at the start and end of its pass (px_clock; 0 on the host) */
@@ -392,5 +399,162 @@ static __attribute__((noinline)) int erb_octaves_par(const px_engine *e, px_erb_
 #if PX_WP4_CHECK
     if (chk) erb_l_chk_end(out, n, s);
 #endif
+    return 1;
+}
+
+/* v107: OCT FUZZ's bank (DRIVE, e->ofz.erb: erb_octaves on the 26-band layout, no gate, no POG, no 2' / -24 / 2 2/3' / 8') on two cores, as above.
+ * Its bands are independent; they meet only in the sums (raised, lowered, mid8), float additions in band order. One pass: each band over
+ * all the call's steps, its three terms stored; the sums replayed in order; the closing expression as erb_bank_t's. Bit for bit the
+ * single-core erb_octaves (tests/engine/ofz_par_test.c). Its scratch is the bank synths' and POLY OCTAVE's (px_wp4_job.bst): one bank at a time. */
+_Static_assert(ERB_O_BANDS <= ERB_L_NB, "OCT FUZZ's bank fits the scratch");
+enum { EO_T_UP, EO_T_DN, EO_T_M8 };
+typedef struct {
+    px_erb_octave *st;
+    int nsteps, use_down;
+    float range, bx[ERB_L_STEPS], bout[ERB_L_STEPS];
+    uint32_t hp[ERB_O_BANDS], qt[ERB_O_BANDS];
+    volatile uint32_t lo, hi, done, tb1;
+} eo_l_job;
+static eo_l_job px_eo_job;
+#ifndef PX_EO_M
+#define PX_EO_M 13u
+#endif
+uint32_t px_eo_m = PX_EO_M;
+static uint32_t eo_l_dsum, eo_l_csum, eo_l_nblk;
+static __attribute__((noinline)) void eo_l_bands(eo_l_job *j, unsigned lo, unsigned hi, const int helper)
+{
+    px_erb_octave *const s = j->st;
+    float (*const t)[ERB_L_NB][ERB_L_STEPS] = px_wp4_job.bst;
+    const int n = j->nsteps, use_down = j->use_down;
+    const float range = j->range;
+    for (unsigned i = lo; i < hi; ++i) {
+        const px_erb_band *b = &erb_oband[i];
+        float z1r = s->z1[i].r, z1i = s->z1[i].i, z2r = s->z2[i].r, z2i = s->z2[i].i;
+        unsigned phase = helper ? j->hp[i] : s->half_phase[i], quarter = helper ? j->qt[i] : s->quarter[i];
+        const float weight = range + 0.5f - (float)i;
+        for (int k = 0; k < n; ++k) {
+            const float x = j->bx[k];
+            const float real = b->b0 * x + z1r;
+            const float imag = z1i;
+            z1r = b->b1.r * x - (b->a1.r * real - b->a1.i * imag) + z2r;
+            z1i = b->b1.i * x - (b->a1.r * imag + b->a1.i * real) + z2i;
+            z2r = b->b2.r * x - (b->a2.r * real - b->a2.i * imag);
+            z2i = b->b2.i * x - (b->a2.r * imag + b->a2.i * real);
+            const float rr = real * real, ii = imag * imag, power = rr + ii + 1e-24f;
+            const float inv = erb_inverse_root(power);
+            t[EO_T_UP][i][k] = (rr - ii) * inv;
+            t[EO_T_M8][i][k] = real;
+            const unsigned negative = imag < 0.0f;
+            if (real < 0.0f && (phase & 1) != negative) quarter = (quarter + (negative ? 1 : 3)) & 3;
+            if (real < 0.0f && (phase & 1) != negative) phase ^= 2;
+            phase = (phase & 2) | negative;
+            if (use_down && weight > 0.0f) {
+                const float half_cosine_squared = 0.5f + 0.5f * real * inv;
+                const float squared = half_cosine_squared > 0.0f ? power * half_cosine_squared + 1e-30f : 1e-30f;
+                float sample = squared * erb_inverse_root(squared);
+                if (weight < 1.0f) sample *= weight;
+                t[EO_T_DN][i][k] = (phase & 2) ? -sample : sample;
+            }
+        }
+        s->z1[i].r = z1r; s->z1[i].i = z1i; s->z2[i].r = z2r; s->z2[i].i = z2i;
+        if (helper) { j->hp[i] = phase; j->qt[i] = quarter; j->done = i + 1u - j->lo; }
+        else { s->half_phase[i] = (uint8_t)phase; s->quarter[i] = (uint8_t)quarter; }
+    }
+}
+void px_eo_lane_b(uint32_t arg)
+{
+    (void)arg;
+    eo_l_job *const j = &px_eo_job;
+    eo_l_bands(j, j->lo, j->hi, 1);
+    j->tb1 = px_clock ? px_clock() : 0u;
+}
+static int eo_l_eligible(const px_erb_octave *s, float up, float down)
+{
+    if (s->low_sel != 0.0f || s->up3 != 0.0f || s->down2 != 0.0f || s->mid8 != 0.0f || s->pog_o2 != 0.0f) return 0;
+    return up != 0.0f || down != 0.0f;                   /* (else erb_octaves2's idle path) */
+}
+/* out[k] = erb_octaves(e, s, in[k], up, down, range) for k < n (s: a bank erb_bank sends down the plain path), or 0 for the single-core path */
+static __attribute__((noinline)) int eo_octaves_par(px_erb_octave *s, const float *in, float *out, int n, float up, float down, float range)
+{
+    if (!px_wp4_on || n <= 0 || n > PX_MAX_BLOCK || !eo_l_eligible(s, up, down)) return 0;
+    eo_l_job *const j = &px_eo_job;
+    const unsigned pos0 = s->pos, pos20 = s->pos2;
+    s->idle = 0;
+    j->st = s; j->range = range; j->use_down = down != 0.0f;
+    {
+        unsigned pos = s->pos, pos2 = s->pos2;
+        int st = 0;
+        for (int k = 0; k < n; ++k) {
+            s->input[pos] = in[k];
+            if ((pos & 1) == 0) {
+                const unsigned p2 = pos2;
+                s->in2[p2] = erb_halfband(s->input, pos, erb_hb);
+                if ((p2 & 1) == 0) j->bx[st++] = erb_halfband(s->in2, p2, erb_hb);
+                pos2 = (p2 + 1) & 31;
+            }
+            pos = (pos + 1) & 31;
+        }
+        s->pos = pos; s->pos2 = pos2;
+        j->nsteps = st;
+    }
+    const unsigned nb = ERB_O_BANDS;
+    uint32_t m = px_eo_m;
+    if (m > nb) m = nb;
+    const uint32_t a0 = px_clock ? px_clock() : 0u;
+    int forked = 0;
+    if (m < nb) {
+        for (unsigned i = m; i < nb; ++i) { j->hp[i] = s->half_phase[i]; j->qt[i] = s->quarter[i]; }
+        j->lo = m; j->hi = nb; j->done = 0; j->tb1 = 0;
+        if (px_wp4_fork && px_wp4_fork(px_eo_lane_b, 0u)) forked = 1;
+    }
+    eo_l_bands(j, 0, m, 0);
+    const uint32_t a1 = px_clock ? px_clock() : 0u;
+    if (m < nb) {
+        unsigned fin = 0;
+        if (forked) fin = px_wp4_join() < 0 ? j->done : nb - m;
+        if (fin < nb - m) eo_l_bands(j, m + fin, nb, 1);
+        for (unsigned i = m; i < nb; ++i) { s->half_phase[i] = (uint8_t)j->hp[i]; s->quarter[i] = (uint8_t)j->qt[i]; }
+        if (forked && fin == nb - m && px_clock && j->tb1) {   /* the split's adaptation (px_audio.h wp4_after's rule) */
+            const uint32_t tm = a1 - a0, th = j->tb1 - a0;
+            eo_l_dsum += th - tm;
+            eo_l_csum += tm / (m ? m : 1u) + th / (nb - m);
+            if (++eo_l_nblk >= 16u) {
+                int32_t step = (int32_t)eo_l_dsum / (int32_t)(eo_l_csum ? eo_l_csum : 1u);
+                if (step > 3) step = 3; else if (step < -3) step = -3;
+                int32_t nm = (int32_t)m + step;
+                if (nm < 2) nm = 2; else if (nm > (int32_t)nb - 2) nm = (int32_t)nb - 2;
+                px_eo_m = (uint32_t)nm;
+                eo_l_dsum = eo_l_csum = eo_l_nblk = 0;
+            }
+        }
+    }
+    {                                                     /* the sums in erb_bank_t's order, then its closing expression (FULL = 0) */
+        const float (*const t)[ERB_L_NB][ERB_L_STEPS] = (const float (*)[ERB_L_NB][ERB_L_STEPS])px_wp4_job.bst;
+        const float up2 = 0.0f, raised2 = 0.0f, lowered2 = 0.0f, raised3 = 0.0f, down2 = s->down2, up3 = s->up3, mid8w = s->mid8;
+        for (int k = 0; k < j->nsteps; ++k) {
+            float raised = 0.0f, lowered = 0.0f, mid8 = 0.0f;
+            for (unsigned i = 0; i < nb; ++i) {
+                raised += t[EO_T_UP][i][k];
+                mid8 += t[EO_T_M8][i][k];
+                if (j->use_down && range + 0.5f - (float)i > 0.0f) lowered += t[EO_T_DN][i][k];
+            }
+            j->bout[k] = up * raised * ERB_GAIN_UP + down * lowered * ERB_GAIN_DOWN + up2 * raised2 * ERB_GAIN_UP2
+                       + down2 * lowered2 * ERB_GAIN_DOWN2 + up3 * raised3 * 0.55f + mid8w * mid8;
+        }
+    }
+    {
+        unsigned pos = pos0, pos2 = pos20;
+        int st = 0;
+        for (int k = 0; k < n; ++k) {
+            if ((pos & 1) == 0) {
+                const unsigned p2 = pos2;
+                if ((p2 & 1) == 0) s->up2[p2] = j->bout[st++];
+                s->up[pos] = (p2 & 1) ? s->up2[(p2 - 15) & 31] : 2.0f * erb_halfband(s->up2, p2, erb_hb);
+                pos2 = (p2 + 1) & 31;
+            }
+            out[k] = (pos & 1) ? s->up[(pos - 15) & 31] : 2.0f * erb_halfband(s->up, pos, erb_hb);
+            pos = (pos + 1) & 31;
+        }
+    }
     return 1;
 }

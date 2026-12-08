@@ -424,6 +424,10 @@ extern px_wp4_stat_t px_wp4_stat;
 extern int px_wp4_on;                                             /* the engine runs as the master this block (CPU0): the bank may be shared */
 int px_engine_wp4_wants(const px_engine *e);
 void px_wp4_lane_b(uint32_t arg);
+void px_bs_lane_b(uint32_t arg);                                  /* v107: the bank synths' second-core range (px_banksyn.h) */
+extern uint32_t px_bs_m;
+void px_eo_lane_b(uint32_t arg);                                  /* v107: OCT FUZZ's bank, the second core's range (px_erb_par.h) */
+extern uint32_t px_eo_m;
 #if PX_WP4_CHECK
 void px_wp4_check_lane(uint32_t arg);
 int px_wp4_chk_pending(void);                                     /* a sampled call was handed to the second core: join it (fm1_cpu1_wait), then take */

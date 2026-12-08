@@ -176,6 +176,196 @@ static PX_HOT float bs_chain(px_engine *e, float input)
     return 2.0f * erb_halfband(s->up, pos, erb_hb);
 }
 
+#if PX_WP4_ERB
+/* v107: the bank on two cores (WP4's design B for POLY OCTAVE, px_erb_par.h, applied to bs_bank). The bands of bs_bank are independent:
+ * each owns its filter state and its half phase, and they meet only in the three sums (yl, ym, y), float additions in band order. So
+ * a call runs A (the input half-bands over all samples, the bank's inputs), B (each band over all the call's steps, its terms stored;
+ * bands [0, m) on this core, [m, 36) on the second), the sums replayed in the original's order, then C (the output half-bands).
+ * Every float operation is bs_bank's on the same operands: the output is bit-identical (tests/engine/bs_par_test.c). The helper's half
+ * phases are widened private copies (two cores never write one 32-bit word); a helper that fails leaves whole bands only, and the master
+ * finishes from the first one it did not. The scratch is POLY OCTAVE's (px_wp4_job.bst): one bank runs at a time. */
+_Static_assert(BS_NB == ERB_L_NB, "the bank synths' split needs the fine bank");
+typedef struct {
+    px_engine *e;
+    int ktop, nsteps;
+    float w0, w1, bx[ERB_L_STEPS], bout[ERB_L_STEPS];
+    uint32_t hp[BS_NB];
+    volatile uint32_t lo, hi, done, tb1;
+} bs_l_job;
+static bs_l_job px_bs_job;
+#ifndef PX_BS_M
+#define PX_BS_M 18u
+#endif
+uint32_t px_bs_m = PX_BS_M;                              /* the first band of the helper's range (adapted below from the clocks) */
+static uint32_t bs_l_dsum, bs_l_csum, bs_l_nblk;
+
+/* B: bands [lo, hi) over all the call's steps; helper = 1: the half phases are the private copies, and finished bands are counted */
+static __attribute__((noinline)) void bs_l_bands(bs_l_job *j, unsigned lo, unsigned hi, const int helper)
+{
+    px_engine *const e = j->e;
+    px_erb_octave *const s = &e->erb_syn;
+    const float *const w = e->bs.w;
+    float (*const t)[ERB_L_NB][ERB_L_STEPS] = px_wp4_job.bst;
+    const int n = j->nsteps;
+    for (unsigned i = lo; i < hi; ++i) {
+        const px_erb_band *f = &BS_BAND[i];
+        float z1r = s->z1[i].r, z1i = s->z1[i].i, z2r = s->z2[i].r, z2i = s->z2[i].i;
+        unsigned phase = helper ? j->hp[i] : s->half_phase[i];
+        const int kend = bs_kband[i] < j->ktop ? bs_kband[i] : j->ktop;
+        for (int k = 0; k < n; ++k) {
+            const float x = j->bx[k];
+            const float real = f->b0 * x + z1r, imag = z1i;
+            z1r = f->b1.r * x - (f->a1.r * real - f->a1.i * imag) + z2r;
+            z1i = f->b1.i * x - (f->a1.r * imag + f->a1.i * real) + z2i;
+            z2r = f->b2.r * x - (f->a2.r * real - f->a2.i * imag);
+            z2i = f->b2.i * x - (f->a2.r * imag + f->a2.i * real);
+            const float power = real * real + imag * imag + 1e-24f, inv = erb_inverse_root(power), mag = power * inv;
+            const float ur = real * inv, ui = imag * inv;
+            const unsigned negative = imag < 0.0f;
+            if (real < 0.0f && (phase & 1) != negative) phase ^= 2;
+            if (w[0] != 0.0f) {
+                const float hc = 0.5f + 0.5f * ur, sq = hc > 0.0f ? power * hc + 1e-30f : 1e-30f, sub = sq * erb_inverse_root(sq);
+                t[0][i][k] = w[0] * 1.45f * ((phase & 2) ? -sub : sub);
+            }
+            phase = (phase & 2) | negative;
+            t[1][i][k] = w[1] * real;
+            float pr = ur, pi = ui;
+            for (int h = 2; h <= kend; ++h) {
+                const float nr = pr * ur - pi * ui; pi = pr * ui + pi * ur; pr = nr;
+                const float wk = h <= 6 ? w[h] : (h == 8 ? w[7] : 0.0f);
+                if (wk != 0.0f) t[h][i][k] = wk * 0.6f * mag * pr;
+            }
+        }
+        s->z1[i].r = z1r; s->z1[i].i = z1i; s->z2[i].r = z2r; s->z2[i].i = z2i;
+        if (helper) { j->hp[i] = phase; j->done = i + 1u - j->lo; } else s->half_phase[i] = (uint8_t)phase;
+    }
+}
+void px_bs_lane_b(uint32_t arg)                          /* on the second core: its range */
+{
+    (void)arg;
+    bs_l_job *const j = &px_bs_job;
+    bs_l_bands(j, j->lo, j->hi, 1);
+    j->tb1 = px_clock ? px_clock() : 0u;
+}
+/* the call this path takes: a PAD, BRASS or CHIP voice whose weights cannot change inside the call (no ARP flip) */
+static int bs_l_eligible(const px_engine *e)
+{
+    const px_bsyn *b = &e->bs;
+    return b->family <= BS_CHIP && !(b->family == BS_CHIP && b->arp > 0.0f);
+}
+/* the whole call: wo[k] = bs_chain(e, in[k]) for k < n, or 0 when the single-core path must take it */
+static __attribute__((noinline)) int bs_chain_par(px_engine *e, const float *in, float *wo, int n)
+{
+    if (!px_wp4_on || n <= 0 || n > PX_MAX_BLOCK || !bs_l_eligible(e)) return 0;
+    bs_l_job *const j = &px_bs_job;
+    px_erb_octave *const s = &e->erb_syn;
+    px_bsyn *const b = &e->bs;
+    const unsigned pos0 = s->pos, pos20 = s->pos2;
+    if (bs_kband_rate != erb_rate) {                      /* (bs_bank's own table, the same test) */
+        for (int i = 0; i < BS_NB; ++i) {
+            const float lim = 4600.0f / BS_FC[i];
+            int k = 1; while (k < 8 && (float)(k + 1) < lim) ++k;
+            bs_kband[i] = (uint8_t)k;
+        }
+        bs_kband_rate = erb_rate;
+    }
+    int ktop = 1;
+    if (b->w[7] != 0.0f) ktop = 8; else for (int k = 6; k >= 2; --k) if (b->w[k] != 0.0f) { ktop = k; break; }
+    j->e = e; j->ktop = ktop;
+    {                                                     /* A: the input half-bands */
+        unsigned pos = s->pos, pos2 = s->pos2;
+        int st = 0;
+        for (int k = 0; k < n; ++k) {
+            s->input[pos] = in[k];
+            if ((pos & 1) == 0) {
+                const unsigned p2 = pos2;
+                s->in2[p2] = erb_halfband(s->input, pos, erb_hb);
+                if ((p2 & 1) == 0) j->bx[st++] = erb_halfband(s->in2, p2, erb_hb);
+                pos2 = (p2 + 1) & 31;
+            }
+            pos = (pos + 1) & 31;
+        }
+        s->pos = pos; s->pos2 = pos2;
+        j->nsteps = st;
+    }
+    /* B: the bands on both cores */
+    uint32_t m = px_bs_m;
+    if (m > BS_NB) m = BS_NB;
+    const uint32_t a0 = px_clock ? px_clock() : 0u;
+    int forked = 0;
+    if (m < BS_NB) {
+        for (unsigned i = m; i < BS_NB; ++i) j->hp[i] = s->half_phase[i];
+        j->lo = m; j->hi = BS_NB; j->done = 0; j->tb1 = 0;
+        if (px_wp4_fork && px_wp4_fork(px_bs_lane_b, 0u)) forked = 1;
+    }
+    bs_l_bands(j, 0, m, 0);
+    const uint32_t a1 = px_clock ? px_clock() : 0u;
+    if (m < BS_NB) {
+        unsigned fin = 0;
+        if (forked) fin = px_wp4_join() < 0 ? j->done : BS_NB - m;
+        if (fin < BS_NB - m) bs_l_bands(j, m + fin, BS_NB, 1);
+        for (unsigned i = m; i < BS_NB; ++i) s->half_phase[i] = (uint8_t)j->hp[i];
+        if (forked && fin == BS_NB - m && px_clock && j->tb1) {   /* the split's adaptation (px_audio.h wp4_after's rule): the later core gives a band away */
+            const uint32_t tm = a1 - a0, th = j->tb1 - a0;
+            bs_l_dsum += th - tm;
+            bs_l_csum += tm / (m ? m : 1u) + th / (BS_NB - m);
+            if (++bs_l_nblk >= 16u) {
+                int32_t step = (int32_t)bs_l_dsum / (int32_t)(bs_l_csum ? bs_l_csum : 1u);
+                if (step > 3) step = 3; else if (step < -3) step = -3;
+                int32_t nm = (int32_t)m + step;
+                if (nm < 2) nm = 2; else if (nm > (int32_t)BS_NB - 2) nm = (int32_t)BS_NB - 2;
+                px_bs_m = (uint32_t)nm;
+                bs_l_dsum = bs_l_csum = bs_l_nblk = 0;
+            }
+        }
+    }
+    /* the sums, in bs_bank's order (band by band within a step), then its closing expression */
+    {
+        const float (*const t)[ERB_L_NB][ERB_L_STEPS] = (const float (*)[ERB_L_NB][ERB_L_STEPS])px_wp4_job.bst;
+        const float *const w = b->w;
+        for (int k = 0; k < j->nsteps; ++k) {
+            float y = 0.0f, yl = 0.0f, ym = 0.0f;
+            for (int i = 0; i < BS_NB; ++i) {
+                if (w[0] != 0.0f) yl += t[0][i][k];
+                ym += t[1][i][k];
+                const int kend = bs_kband[i] < ktop ? bs_kband[i] : ktop;
+                for (int h = 2; h <= kend; ++h) {
+                    const float wk = h <= 6 ? w[h] : (h == 8 ? w[7] : 0.0f);
+                    if (wk != 0.0f) y += t[h][i][k];
+                }
+            }
+            float r;
+            if (b->formant) {
+                const float in3[3] = {yl, ym, y};
+                float out = 0.0f;
+                for (int L = 0; L < 3; ++L) {
+                    const float v = in3[L];
+                    out += 0.25f * v + bq_run(&b->cf[3 * L], v) * b->cfg[3 * L] + bq_run(&b->cf[3 * L + 1], v) * b->cfg[3 * L + 1]
+                         + bq_run(&b->cf[3 * L + 2], v) * b->cfg[3 * L + 2];
+                }
+                r = out;
+            } else r = y + yl + ym;
+            j->bout[k] = r;
+        }
+    }
+    {                                                     /* C: the output half-bands */
+        unsigned pos = pos0, pos2 = pos20;
+        int st = 0;
+        for (int k = 0; k < n; ++k) {
+            if ((pos & 1) == 0) {
+                const unsigned p2 = pos2;
+                if ((p2 & 1) == 0) s->up2[p2] = j->bout[st++];
+                s->up[pos] = (p2 & 1) ? s->up2[(p2 - 15) & 31] : 2.0f * erb_halfband(s->up2, p2, erb_hb);
+                pos2 = (p2 + 1) & 31;
+            }
+            wo[k] = (pos & 1) ? s->up[(pos - 15) & 31] : 2.0f * erb_halfband(s->up, pos, erb_hb);
+            pos = (pos + 1) & 31;
+        }
+    }
+    return 1;
+}
+#endif
+
 /* a state-variable low-pass (Chamberlin, twice per sample for stability up to ~8 kHz) */
 static inline float bs_svf(px_bsyn *b, float x, float hz, float damp)
 {
@@ -264,6 +454,12 @@ static void bs_run(px_engine *e, int t, float *xb, int n, float strim)
 {
     px_bsyn *b = &e->bs;
     const float sr = e->sr;
+#if PX_WP4_ERB
+    float wv[PX_MAX_BLOCK];                              /* v107: the bank's output for the whole call, from both cores */
+    const int par = bs_chain_par(e, xb, wv, n);
+#else
+    const int par = 0; float *const wv = xb;
+#endif
     for (int k = 0; k < n; ++k) {
         const float x = xb[k], a = x < 0.0f ? -x : x;
         /* the guitar's own envelopes: fast / slow (picks), the recent peak (the gate closes 22 dB under it) */
@@ -275,7 +471,7 @@ static void bs_run(px_engine *e, int t, float *xb, int n, float strim)
         const int open = b->fast > 1.5e-3f && b->fast > 0.08f * b->peak;
         float y = 0.0f;
         if (b->family <= BS_CHIP) {
-            float w = bs_chain(e, x);
+            float w = par ? wv[k] : bs_chain(e, x);
             /* hold: the wet levelled by a slow follower (an organ / bowed tone does not decay as a string does) */
             const float wa = w < 0.0f ? -w : w;
             b->agc += (wa - b->agc) * (wa > b->agc ? 0.004f : 0.0003f);
