@@ -82,6 +82,22 @@ Use Docker and Node 18+ on macOS, Linux or Windows. Run `make doctor` to check p
 to build both firmware packages. Use `make serve` to open the locally built installer.
 See the [build guide](docs/BUILDING.md) for the JieLi toolchain, native builds and optional test channels.
 
+## Research builds (off in the release)
+
+The published firmware (v105) is built without the research work that lives in the tree. It is switched on only by
+build flags and is covered by the same host tests:
+
+- **Low-latency pitch effects (WP10).** `-DPX_DROPTUNE -DPX_PROPITCH` adds PRO PITCH SHIFT (the whole signal, -12 to
+  +12 semitones, with fine tuning) on an original time-domain engine (`engine/wp10/px_tdshift.h`), and moves WHAMMY
+  onto the same engine (SHIFT -12 to +12). POLY SHIFTER and DOWN TUNE are retired in those builds. Mean added delay is
+  about 12 ms. Example: `OP_CHANNEL=wp10 OP_TEST_VERSION=NNN OP_DSP_EXTRA='-DPX_DROPTUNE -DPX_PROPITCH' sh firmware/build.sh`.
+  Results and limits: [WP10 results](docs/research/WP10-RESULTS.md) and [sign-off](docs/research/WP10-SIGNOFF.md).
+- **Second core, block overhead, clock selection and audio scheduling (WP2 to WP8).** The measurements and decisions are in
+  `docs/research/`. The 372 MHz clock selection (`OP_CLKSEL`) is off and not qualified on the current firmware; the
+  release runs at the stock 360 MHz.
+
+The earlier work-package branches are archived as `archive/*` tags; `main` is the only branch.
+
 ## Test (no pedal needed)
 
 Run `make test` without a pedal to check DSP stability and preset loudness, preset storage under simulated
@@ -98,6 +114,7 @@ controls and simulator audio when Playwright is installed. To also verify rebuil
 | `loader/` | RAM-resident firmware update loader |
 | `docs/` | Installer, editor, user guides and release notes |
 | `tools/` and `tools/sim/` | Build, packaging and recovery tools, simulator and WebAssembly audio engine |
+| `docs/research/`, `tools/research/` | Research notes, measurements and lab tools (WP1 to WP10) |
 | `tests/` | Host DSP checks, pedal fixtures and browser tests |
 | `flash/` | SD-card recovery with fm1buddy |
 
