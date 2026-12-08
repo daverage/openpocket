@@ -59,6 +59,8 @@ static void st_scene_of(uint32_t k, px_scene_record *scene)
     if (k < ST_NSLOT && px_scene_start_valid(st_scene[k].start)) {
         *scene = st_scene[k];
         if (st_slot[k][14u + PX_NBLK + PX_B_PITCH] == PX_PIT_DROP) px_scene_retire_pitch(scene);
+        if (st_slot[k][14u + PX_NBLK + PX_B_BST] == PX_BST_RANGEMASTER_LEGACY)
+            px_scene_upgrade_range_master(scene);
     }
 }
 

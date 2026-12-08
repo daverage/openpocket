@@ -321,6 +321,18 @@ const file = JSON.stringify(filePresets([presetToJSON(q, cat, 20)]));
 const back = parsePresetFile(file);
 const r = presetFromJSON(back[0], cat, (await ed.slotGet(0)).preset);
 ok(r.warn.length === 0 && JSON.stringify(r.preset) === JSON.stringify(q), "file: a preset survives export -> import exactly");
+{
+  const bst = cat.blocks.findIndex((b) => b.label === "BST");
+  const rangeMaster = cat.blocks[bst].types.findIndex((t) => t.name === "RANGE MASTER");
+  const legacy = presetFromJSON({ blocks: [{ block: "BST", on: true, type: "RANGEMASTER", params: [67, 10, 20, 0] }] }, cat, q);
+  const listen = presetFromJSON({ blocks: [{ block: "BST", on: true, type: "RM CAL TEST", params: [67, 10, 20, 0] }] }, cat, q);
+  ok(rangeMaster === 8 && cat.blocks[bst].types[0].name === ""
+    && cat.blocks[bst].types[rangeMaster].params[3].name === "GAIN", "Range Master replaces the old type and exposes Gain");
+  ok(!legacy.warn.length && legacy.preset.type[bst] === 0,
+    "legacy JSON keeps type 0 on the wire for preset and scene migration");
+  ok(!listen.warn.length && listen.preset.type[bst] === rangeMaster && listen.preset.p[bst][3] === 0,
+    "listening-build JSON preserves its Range Master Gain setting");
+}
 const odd = presetFromJSON({ name: "X", blocks: [{ block: "SYN", on: true, type: "NO SUCH SYNTH", params: [1, 2, 3] }, { block: "AMP" }] }, cat, q);
 ok(odd.warn.length === 2 && odd.preset.p[amp][0] === 1, "file: unknown type and block are reported, the rest comes through");
 const legacyValve = presetFromJSON({ blocks: [{ block: "CMP", on: true, type: "VALVE", params: [96] }] }, cat, q);

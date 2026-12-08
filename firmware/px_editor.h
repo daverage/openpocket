@@ -121,6 +121,13 @@ static int ed_take_preset(const uint8_t *a, uint32_t n, px_preset_t *q)
     return 1;
 }
 
+static void ed_upgrade_scene(const uint8_t *preset, px_scene_record *scene)
+{
+    const uint8_t *type = preset + 14u + PX_NBLK;
+    if (type[PX_B_PITCH] == PX_PIT_DROP) px_scene_retire_pitch(scene);
+    if (type[PX_B_BST] == PX_BST_RANGEMASTER_LEGACY) px_scene_upgrade_range_master(scene);
+}
+
 /* the sound differs from what its slot holds (the pedal's "*") */
 static uint32_t ed_state_hash(void)
 {
@@ -250,7 +257,7 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
         if (!rc) {
             PRESET = q;
             if (n > sizeof q) {
-                if (a[14u + PX_NBLK + PX_B_PITCH] == PX_PIT_DROP) px_scene_retire_pitch(&scene);
+                ed_upgrade_scene(a, &scene);
                 ui_scene_load(&scene);
             }
             ed_ui_fix();
@@ -301,7 +308,7 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
                 const uint32_t base = 2u + sizeof q;
                 if (!ed_take_scene(&scene, n > base ? a + base : a, n > base ? n - base : 0u)) rc = 1;
                 else {
-                    if (a[2u + 14u + PX_NBLK + PX_B_PITCH] == PX_PIT_DROP) px_scene_retire_pitch(&scene);
+                    ed_upgrade_scene(a + 2u, &scene);
                     st_pack_preset(a[0], &q);
                     st_scene[a[0]] = scene;
                 }

@@ -1,7 +1,8 @@
 /* The factory bank (v75: 52 slots, engine/px_dsp.c FACT; v99: 26 factory presets, slots 27..52 blank user slots):
  *  - every slot has a name (letters, digits and a few signs, at most 13), the names are different, the order is a permutation, every setting 0..100
  *  - no retired type anywhere, every type is a live one; a preset's blocks that are on are the ones it names (INIT NN: only the gate)
- *  - every preset plays as loud as the guitar alone (BS.1770 over the five bundled loops, tools/research/preset_levels.c): the mean within 0.5 dB, and the loudest peak under -3 dBFS
+ *  - the mean is within 0.5 dB of the dry guitar except for the intentional
+ *    lift on TREBLE BOOST (BS.1770 over five loops). Peaks stay under -3 dBFS.
  *  - px_preset_canonical changes none of them (a factory preset is already clean) */
 #define main level_audit_main                          /* (its loudness helpers) */
 #include "../../tools/research/level_audit.c"
@@ -48,7 +49,12 @@ int main(void)
             mean += (lufs(out, len[l]) - lo[l]) / 5;
             for (int k = 0; k < len[l]; k++) { if (!isfinite(out[k])) { CHECK(0, "slot %d: not finite", i + 1); break; } if (fabs(out[k]) > pk) pk = fabs(out[k]); }
         }
-        CHECK(fabs(mean) < 0.5, "slot %d (%s): %.2f dB against the guitar alone", i + 1, p.name, mean);
+        if (!strcmp(p.name, "TREBLE BOOST")) {
+            CHECK(p.on[PX_B_BST] && p.type[PX_B_BST] == PX_BST_RANGEMASTER && mean > 3.0 && mean < 5.0,
+                "TREBLE BOOST: expected the Range Master to lift level, measured %.2f dB", mean);
+        } else {
+            CHECK(fabs(mean) < 0.5, "slot %d (%s): %.2f dB against the guitar alone", i + 1, p.name, mean);
+        }
         CHECK(20 * log10(pk + 1e-9) < -3.0, "slot %d (%s): peak %.1f dBFS", i + 1, p.name, 20 * log10(pk + 1e-9));
     }
     if (bad) { printf("%d problems\n", bad); return 1; }

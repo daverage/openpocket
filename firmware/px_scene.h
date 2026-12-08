@@ -31,6 +31,13 @@ static inline void px_scene_retire_pitch(px_scene_record *record)
         record->other[i].on[PX_B_PITCH / 7u] &= (uint8_t)~(1u << (PX_B_PITCH % 7u));
 }
 
+static inline void px_scene_upgrade_range_master(px_scene_record *record)
+{
+    if (!record->start) return;
+    for (unsigned i = 0; i < PX_SCENES - 1u; i++)
+        record->other[i].p[PX_B_BST][3] = 50;
+}
+
 static inline void px_scene_capture(px_scene_sound *s, const px_preset_t *p)
 {
     s->on[0] = s->on[1] = 0;

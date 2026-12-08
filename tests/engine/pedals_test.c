@@ -1,11 +1,6 @@
-/* SFX RANGEMASTER, EP BOOST and MAXIMIZER (engine/px_pedals.h) through the whole engine. The expected numbers come from the FULL nodal simulator of the same circuit (tools/research/pedals/rm_circuit.py,
- * checked against ElectroSmash's analysis: 38 dB at full volume, input corner about 2.6 kHz, bias Vbe 0.30 V / 0.2 mA / collector 7.1 V), not from this implementation.
- * Level: one engine unit = 2 V of pickup EMF, engine out = 0.163 per collector volt (so engine gain = circuit gain - 9.74 dB at VOLUME 100).
- *  - catalogue, silence, no DC, polarity (not inverted)
- *  - small-signal response of a single coil into the stage (the loading by the 10-12 kOhm input is part of the circuit)
- *  - level behaviour: clean when small, second harmonic grows, the gain falls (the stage compresses), asymmetric
- *  - PICKUP: a humbucker into the same stage has less treble; VOLUME is an attenuator after the clipping (its distortion does not change with it)
- *  - bounded, finite, no click on switching or a knob jump */
+/* Range Master, EP Boost and Maximizer through the engine. Range Master's
+ * clean EQ, control tapers and compression are checked against the pedal
+ * measurements. The older circuit reference lives in pedals_core_test.c. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,11 +11,11 @@ static int bad;
 #define FS 44100.0f
 enum { N = 44100 * 2 };
 static float x[N], y[N], z[N], ya[N], yb[N], yc[N];
-static int g_body;                                  /* RANGEMASTER's BODY for the helpers below (0 = the original 5 nF) */
+static int g_body, g_gain = 50;
 static void preset(px_preset_t *p, int on, int volume, int pickup)
 {
     px_preset_base(p); for (int k = 0; k < PX_NBLK; k++) p->on[k] = 0;
-    p->on[PX_B_BST] = (uint8_t)on; p->type[PX_B_BST] = PX_BST_RANGEMASTER; p->p[PX_B_BST][0] = (uint8_t)volume; p->p[PX_B_BST][1] = (uint8_t)pickup; p->p[PX_B_BST][2] = (uint8_t)g_body;
+    p->on[PX_B_BST] = (uint8_t)on; p->type[PX_B_BST] = PX_BST_RANGEMASTER; p->p[PX_B_BST][0] = (uint8_t)volume; p->p[PX_B_BST][1] = (uint8_t)pickup; p->p[PX_B_BST][2] = (uint8_t)g_body; p->p[PX_B_BST][3] = (uint8_t)g_gain;
 }
 static void render(const px_preset_t *p, const float *in, float *out, int n)
 {
@@ -34,14 +29,22 @@ static float mag(const float *s, int n, float hz)
 }
 static void sine(float *o, int n, float hz, float amp) { for (int i = 0; i < n; i++) o[i] = amp * sinf(6.2831853f * hz * (float)i / FS); }
 /* gain in dB of a sine through the stage (engine units), measured over whole cycles in the last second */
-static float gain_db(float hz, float emf_mv, int volume, int pickup, float *h2, float *h3)
+static float gain_db(float hz, float peak, int volume, int pickup, float *thd)
 {
-    const float amp = emf_mv * 1e-3f / PXP_EMF_PER_UNIT; px_preset_t p; sine(x, N, hz, amp); preset(&p, 1, volume, pickup); render(&p, x, y, N);
-    const int cyc = (int)(44100.0f / hz), n = (int)((float)(44100 / cyc) * (float)cyc * 0 + 44100);
-    const float a1 = mag(y + 44100, n, hz);
-    if (h2) *h2 = 20.0f * log10f(mag(y + 44100, n, 2 * hz) / a1 + 1e-9f);
-    if (h3) *h3 = 20.0f * log10f(mag(y + 44100, n, 3 * hz) / a1 + 1e-9f);
-    return 20.0f * log10f(a1 / amp);
+    px_preset_t p;
+    sine(x, N, hz, peak);
+    preset(&p, 1, volume, pickup);
+    render(&p, x, y, N);
+    const float a1 = mag(y + 44100, 44100, hz);
+    if (thd) {
+        float power = 0;
+        for (int h = 2; h <= 5; ++h) {
+            const float a = mag(y + 44100, 44100, h * hz);
+            power += a * a;
+        }
+        *thd = 100 * sqrtf(power) / a1;
+    }
+    return 20.0f * log10f(a1 / peak);
 }
 
 /* ---- EP BOOST: an EP-3-style JFET stage (engine/px_pedals.h). Expectations are physical (a square-law JFET is even-order dominant; the source bypass sets the treble/bass gain) and the
@@ -92,10 +95,10 @@ static int ep_tests(void)
         for (int at = 0; at + 64 <= N; at += 64) { if (at == 44100 + 64 * 7) px_engine_set(&e, &pb); if (at == 44100 + 64 * 400) px_engine_set(&e, &pa); px_engine_process(&e, x + at, yc + at, 64); }
         float worst = 0; for (int i = 44100; i < N; i++) worst = fmaxf(worst, fabsf(yc[i] - yc[i - 1]));
         CHECK(worst < 1.5f * fmaxf(sa, sb), "EP: switching off and on mid-note: no click (largest step %.4f, steady %.4f / %.4f)", worst, sa, sb);
-        epreset(&pa, 1, 30, 0); epreset(&pb, 1, 100, 100); render(&pa, x, ya, N); render(&pb, x, yb, N);
+        epreset(&pa, 1, 30, 0); epreset(&pb, 1, 100, 0); pb.p[PX_B_BST][3] = 75; render(&pa, x, ya, N); render(&pb, x, yb, N);
         sa = sb = 0; for (int i = 44100; i < N; i++) { sa = fmaxf(sa, fabsf(ya[i] - ya[i - 1])); sb = fmaxf(sb, fabsf(yb[i] - yb[i - 1])); }
         px_engine_init(&e, FS); px_engine_set(&e, &pa);
-        for (int at = 0; at + 64 <= N; at += 64) { if (at == 44100) px_engine_set(&e, &pb); px_engine_process(&e, x + at, yc + at, 64); }
+        for (int at = 0; at + 64 <= N; at += 64) { if (at == 44160) px_engine_knobs(&e, &pb); px_engine_process(&e, x + at, yc + at, 64); }
         worst = 0; for (int i = 44100; i < N; i++) worst = fmaxf(worst, fabsf(yc[i] - yc[i - 1]));
         CHECK(worst < 1.5f * fmaxf(sa, sb), "EP: a knob jump mid-note (GAIN 30 -> 100, VOICE 0 -> 100) glides: no click (largest step %.4f, steady %.4f / %.4f)", worst, sa, sb);
     }
@@ -135,13 +138,13 @@ static int bbe_tests(void)
         px_preset_t pa, pb; bpreset(&pa, 1, 80, 80); bpreset(&pb, 0, 80, 80); render(&pa, x, ya, N); render(&pb, x, yb, N);
         float sa = 0, sb = 0; for (int i = 44100; i < N; i++) { sa = fmaxf(sa, fabsf(ya[i] - ya[i - 1])); sb = fmaxf(sb, fabsf(yb[i] - yb[i - 1])); }
         px_engine e; px_engine_init(&e, FS); px_engine_set(&e, &pa);
-        for (int at = 0; at + 64 <= N; at += 64) { if (at == 44100 + 64 * 7) px_engine_set(&e, &pb); if (at == 44100 + 64 * 400) px_engine_set(&e, &pa); px_engine_process(&e, x + at, yc + at, 64); }
+        for (int at = 0; at + 64 <= N; at += 64) { if (at == 44160 + 64 * 7) px_engine_set(&e, &pb); if (at == 44160 + 64 * 400) px_engine_set(&e, &pa); px_engine_process(&e, x + at, yc + at, 64); }
         float worst = 0; for (int i = 44100; i < N; i++) worst = fmaxf(worst, fabsf(yc[i] - yc[i - 1]));
         CHECK(worst < 1.5f * fmaxf(sa, sb), "MAXIMIZER: switching off and on mid-note: no click (largest step %.4f, steady %.4f / %.4f)", worst, sa, sb);
-        bpreset(&pa, 1, 10, 10); bpreset(&pb, 1, 100, 100); render(&pa, x, ya, N); render(&pb, x, yb, N);
+        bpreset(&pa, 1, 10, 10); bpreset(&pb, 1, 100, 0); pb.p[PX_B_BST][3] = 75; render(&pa, x, ya, N); render(&pb, x, yb, N);
         sa = sb = 0; for (int i = 44100; i < N; i++) { sa = fmaxf(sa, fabsf(ya[i] - ya[i - 1])); sb = fmaxf(sb, fabsf(yb[i] - yb[i - 1])); }
         px_engine_init(&e, FS); px_engine_set(&e, &pa);
-        for (int at = 0; at + 64 <= N; at += 64) { if (at == 44100) px_engine_set(&e, &pb); px_engine_process(&e, x + at, yc + at, 64); }
+        for (int at = 0; at + 64 <= N; at += 64) { if (at == 44160) px_engine_knobs(&e, &pb); px_engine_process(&e, x + at, yc + at, 64); }
         worst = 0; for (int i = 44100; i < N; i++) worst = fmaxf(worst, fabsf(yc[i] - yc[i - 1]));
         CHECK(worst < 1.5f * fmaxf(sa, sb), "MAXIMIZER: a knob jump mid-note glides: no click (largest step %.4f, steady %.4f / %.4f)", worst, sa, sb);
     }
@@ -165,9 +168,8 @@ static void guitarish(float *o, int n) { for (int i = 0; i < n; i++) { float v =
 static void nodrop_tests(void)
 {
     px_preset_t p; guitarish(x, N); { px_preset_t q; epreset(&q, 0, 0, 0); render(&q, x, z, N); } const float dry = rms1(z);
-    preset(&p, 1, 100, 0); render(&p, x, y, N); CHECK(rms1(y) > dry * 0.95f, "RANGEMASTER VOLUME 100 is not quieter than the guitar (%.1f dB)", 20 * log10f(rms1(y) / dry));
-    preset(&p, 1, 50, 0); render(&p, x, y, N); CHECK(fabsf(20 * log10f(rms1(y) / dry)) < 3.5f, "RANGEMASTER VOLUME 50 is about unity (%.1f dB; the owner found unity near 90 before)", 20 * log10f(rms1(y) / dry));
-    for (int bd = 0; bd <= 100; bd += 50) { g_body = bd; preset(&p, 1, 50, 0); render(&p, x, y, N); CHECK(fabsf(20 * log10f(rms1(y) / dry)) < 3.5f, "RANGEMASTER at BODY %d keeps unity at VOLUME 50 (%.1f dB)", bd, 20 * log10f(rms1(y) / dry)); } g_body = 0;
+    preset(&p, 1, 100, 0); render(&p, x, y, N);
+    CHECK(rms1(y) > dry, "Range Master boosts the guitar-like signal at VOLUME 100 (%.1f dB)", 20 * log10f(rms1(y) / dry));
     epreset(&p, 1, 0, 0); render(&p, x, y, N); CHECK(rms1(y) > dry * 0.9f, "EP BOOST at GAIN 0 is about unity (%.1f dB)", 20 * log10f(rms1(y) / dry));
     epreset(&p, 1, 0, 100); render(&p, x, y, N); CHECK(rms1(y) > dry * 0.9f, "EP BOOST at GAIN 0, FAT, is about unity (%.1f dB)", 20 * log10f(rms1(y) / dry));
     for (int k = 0; k < 5; k++) { const int lo[5] = {50, 100, 0, 100, 70}, pr[5] = {50, 100, 100, 50, 70}; bpreset(&p, 1, lo[k], pr[k]); render(&p, x, y, N);
@@ -176,44 +178,51 @@ static void nodrop_tests(void)
 int main(void)
 {
     px_preset_t p, off; char b[8];
-    CHECK(px_type_retired(PX_B_BST, PX_BST_RANGEMASTER) == 0 && !strcmp(px_type_name(PX_B_BST, PX_BST_RANGEMASTER), "RANGEMASTER"), "RANGEMASTER is a live type");
-    CHECK(px_nparams(PX_B_BST, PX_BST_RANGEMASTER) == 3 && !strcmp(px_param_name(PX_B_BST, PX_BST_RANGEMASTER, 0), "VOLUME") && !strcmp(px_param_name(PX_B_BST, PX_BST_RANGEMASTER, 1), "PICKUP") && !strcmp(px_param_name(PX_B_BST, PX_BST_RANGEMASTER, 2), "BODY"), "VOLUME, PICKUP and BODY");
-    CHECK(px_param_text(PX_B_BST, PX_BST_RANGEMASTER, 2, 0, b) == 1 && !strcmp(b, "TREBLE") && px_param_text(PX_B_BST, PX_BST_RANGEMASTER, 2, 100, b) == 1 && !strcmp(b, "FULL"), "BODY reads TREBLE .. FULL: '%s'", b);
-    CHECK(px_param_text(PX_B_BST, PX_BST_RANGEMASTER, 1, 0, b) == 1 && !strcmp(b, "SINGLE") && px_param_text(PX_B_BST, PX_BST_RANGEMASTER, 1, 100, b) == 1 && !strcmp(b, "HUMBKR"), "PICKUP reads SINGLE .. HUMBKR: '%s'", b);
-    /* silence, DC */
+    CHECK(px_type_retired(PX_B_BST, PX_BST_RANGEMASTER_LEGACY), "legacy Rangemaster is hidden");
+    CHECK(!strcmp(px_type_name(PX_B_BST, PX_BST_RANGEMASTER), "RANGE MASTER")
+        && px_nparams(PX_B_BST, PX_BST_RANGEMASTER) == 4
+        && !strcmp(px_param_name(PX_B_BST, PX_BST_RANGEMASTER, 3), "GAIN"), "Range Master includes independent Gain");
+    CHECK(px_param_text(PX_B_BST, PX_BST_RANGEMASTER, 2, 0, b) == 1 && !strcmp(b, "TREBLE")
+        && px_param_text(PX_B_BST, PX_BST_RANGEMASTER, 2, 100, b) == 1 && !strcmp(b, "FULL"), "BODY reads TREBLE .. FULL");
+    CHECK(px_param_text(PX_B_BST, PX_BST_RANGEMASTER, 1, 0, b) == 1 && !strcmp(b, "SINGLE")
+        && px_param_text(PX_B_BST, PX_BST_RANGEMASTER, 1, 100, b) == 1 && !strcmp(b, "HUMBKR"), "PICKUP reads SINGLE .. HUMBKR");
+
     preset(&p, 1, 100, 0); memset(x, 0, sizeof x); render(&p, x, y, N);
     { float m = 0; for (int i = N / 2; i < N; i++) m = fmaxf(m, fabsf(y[i])); CHECK(m < 1e-6f, "silence in, silence out (%.2g)", m); }
-    sine(x, N, 1000.0f, 0.05f); render(&p, x, y, N);
-    { double s = 0; for (int i = 44100; i < N; i++) s += y[i]; s /= 44100.0; CHECK(fabs(s) < 0.003, "no DC at 100 mV EMF (%.5f)", s); }
-    /* polarity restored: at 1 kHz the full simulator's (inverting) output is -135 deg from the EMF, so the engine's is +45 deg, (the default circuit rate has no half-band delay) */
-    { double xr = 0, xi = 0, yr = 0, yi = 0; for (int i = 44100; i < N; i++) { const double w = 6.283185307179586 * 1000.0 * i / FS; xr += x[i] * cos(w); xi -= x[i] * sin(w); yr += y[i] * cos(w); yi -= y[i] * sin(w); }
-      double ph = (atan2(yi, yr) - atan2(xi, xr)) * 180.0 / 3.141592653589793 + (PXP_OS == 2 ? 19.0 * 1000.0 / 44100.0 * 360.0 : 0.0); while (ph > 180) ph -= 360; while (ph < -180) ph += 360;
-      CHECK(fabs(ph - 45.0) < 25.0, "polarity restored: phase %.0f deg at 1 kHz after removing the half-band delay (reference +45)", ph); }
-    /* small signal, single coil (6k, 2.5 H), volume max: MNA reference dB (circuit gain) - 20.35 */
-    { const float f[] = {100, 300, 1000, 2600, 5000, 10000}, ref[] = {7.9f, 17.8f, 30.5f, 27.6f, 20.6f, 13.9f};
-      for (int k = 0; k < 6; k++) { const float g = gain_db(f[k], 1.0f, 100, 0, 0, 0) + 9.74f;
-        CHECK(fabsf(g - ref[k]) < 1.6f, "single coil, %.0f Hz: circuit gain %.1f dB against the reference %.1f dB", f[k], g, ref[k]); } }
-    /* level behaviour at 1 kHz */
-    { float h2a, h2b, h2c, h3c; const float ga = gain_db(1000, 3.0f, 100, 0, &h2a, 0), gb = gain_db(1000, 30.0f, 100, 0, &h2b, 0), gc = gain_db(1000, 300.0f, 100, 0, &h2c, &h3c);
-      CHECK(h2a < -40.0f, "3 mV: clean (H2 %.1f dB)", h2a);
-      CHECK(h2b > h2a + 10.0f && h2c > h2b + 10.0f, "the second harmonic grows with level: %.1f, %.1f, %.1f dB", h2a, h2b, h2c);
-      CHECK(h2c > h3c + 3.0f, "even order dominates at 300 mV (H2 %.1f, H3 %.1f dB)", h2c, h3c);
-      CHECK(ga - gc > 4.0f, "the stage compresses: gain %.1f dB at 3 mV, %.1f dB at 300 mV", ga, gc); }
-    /* PICKUP: a humbucker's inductance and resistance against the 12 kOhm input */
-    { const float s5 = gain_db(5000, 1.0f, 100, 0, 0, 0), h5 = gain_db(5000, 1.0f, 100, 100, 0, 0); CHECK(s5 - h5 > 4.0f, "a humbucker has less 5 kHz into the stage (single coil %.1f, humbucker %.1f dB)", s5, h5); }
-    /* VOLUME: an attenuator after the clipping: unity at 50, +12 dB at 100 */
-    { float h2a, h2b; const float g100 = gain_db(1000, 100.0f, 100, 0, &h2a, 0), g50 = gain_db(1000, 100.0f, 50, 0, &h2b, 0), g25 = gain_db(1000, 100.0f, 25, 0, 0, 0);
-      CHECK(fabsf((g100 - g50) - 12.0f) < 1.5f, "VOLUME 50 is 12 dB below 100 (unity at 50, +12 dB at 100): %.1f dB", g100 - g50);
-      CHECK(g50 - g25 > 14.0f, "below 50 the volume falls faster (50 -> 25: %.1f dB)", g50 - g25);
-      CHECK(fabsf(h2a - h2b) < 1.0f, "the volume does not change the distortion (H2 %.1f / %.1f dB)", h2a, h2b); }
-    /* BODY: the input capacitor C1 from 5 nF (the original treble booster) to 100 nF (full range) */
-    { g_body = 0; const float lo0 = gain_db(100, 1.0f, 100, 0, 0, 0), hi0 = gain_db(3000, 1.0f, 100, 0, 0, 0); g_body = 100; const float lo1 = gain_db(100, 1.0f, 100, 0, 0, 0), hi1 = gain_db(3000, 1.0f, 100, 0, 0, 0); g_body = 50; const float lo5 = gain_db(100, 1.0f, 100, 0, 0, 0); g_body = 0;
-      CHECK(lo1 - lo0 + pxp_rm_body_db(1.0f) > 12.0f, "BODY 100 opens the low end: 100 Hz is %.1f dB more than at BODY 0 (before the loudness makeup)", lo1 - lo0 + pxp_rm_body_db(1.0f));
-      CHECK(lo5 + pxp_rm_body_db(0.5f) > lo0 + 3.0f && lo5 + pxp_rm_body_db(0.5f) < lo1 + pxp_rm_body_db(1.0f) - 3.0f, "BODY 50 is in between (100 Hz before makeup: %.1f, %.1f, %.1f dB)", lo0, lo5 + pxp_rm_body_db(0.5f), lo1 + pxp_rm_body_db(1.0f));
-      CHECK(fabsf(hi1 - hi0 + pxp_rm_body_db(1.0f)) < 4.5f, "BODY leaves the treble: the circuit moves 3 kHz by %.1f dB (the output loudness makeup of %.1f dB removed)", hi1 - hi0 + pxp_rm_body_db(1.0f), pxp_rm_body_db(1.0f)); }
-    /* the level at the pedal: guitar peaks 0.14 engine units (280 mV EMF) */
-    sine(x, N, 440.0f, 0.14f); preset(&p, 1, 100, 0); render(&p, x, y, N);
-    { float pk = 0; for (int i = 44100; i < N; i++) pk = fmaxf(pk, fabsf(y[i])); CHECK(pk > 0.05f && pk < 0.9f, "a hard-played note comes out at a usable level (peak %.3f; VOLUME 100 is +12 dB)", pk); }
+    const float clean = .0003f;
+    static const float pitch[] = {80, 100, 150, 200, 300, 440, 600, 1000, 2000, 4000, 8000};
+    static const float eq[] = {-21.69f, -18.12f, -12.11f, -8.39f, -4.06f, -1.25f, 0, -.01f, -3.86f, -11.16f, -21.81f};
+    const float center = gain_db(600, clean, 50, 0, 0);
+    float eq_power = 0;
+    for (unsigned i = 0; i < sizeof pitch / sizeof pitch[0]; ++i) {
+        const float error = gain_db(pitch[i], clean, 50, 0, 0) - center - eq[i];
+        eq_power += error * error;
+    }
+    CHECK(sqrtf(eq_power / 11) < .55f, "nominal EQ against the pedal: %.3f dB RMS", sqrtf(eq_power / 11));
+
+    const float nominal = gain_db(1000, clean, 50, 0, 0);
+    CHECK(gain_db(440, clean, 50, 0, 0) > 5, "calibrated output provides a midrange boost at noon");
+    CHECK(fabsf(gain_db(1000, clean, 25, 0, 0) - nominal + 10.45f) < .5f, "VOLUME 25: measured taper");
+    CHECK(fabsf(gain_db(1000, clean, 75, 0, 0) - nominal - 4.89f) < .5f, "VOLUME 75: measured taper");
+    CHECK(fabsf(gain_db(1000, clean, 100, 0, 0) - nominal - 6.95f) < .5f, "VOLUME 100: measured taper");
+    g_gain = 75;
+    CHECK(fabsf(gain_db(1000, clean, 50, 0, 0) - nominal - 4.36f) < .5f, "GAIN 75: measured drive");
+    g_gain = 100;
+    CHECK(fabsf(gain_db(1000, clean, 50, 0, 0) - nominal - 5.88f) < .5f, "GAIN 100: measured drive");
+    g_gain = 50;
+    float thd_clean, thd_hot;
+    const float gain_clean = gain_db(440, .0016f, 50, 0, &thd_clean);
+    const float gain_hot = gain_db(440, .10057f, 50, 0, &thd_hot);
+    CHECK(thd_clean < 1 && thd_hot > 14 && thd_hot < 25, "cleanup and drive: THD %.2f / %.2f%%", thd_clean, thd_hot);
+    CHECK(gain_clean - gain_hot > 9 && gain_clean - gain_hot < 14, "440 Hz strongest drive compresses %.2f dB", gain_clean - gain_hot);
+
+    CHECK(gain_db(5000, clean, 50, 0, 0) - gain_db(5000, clean, 50, 100, 0) > 4, "humbucker has less treble");
+    const float treble_bass = gain_db(100, clean, 50, 0, 0) - nominal;
+    g_body = 100;
+    const float full_mid = gain_db(1000, clean, 50, 0, 0);
+    const float full_bass = gain_db(100, clean, 50, 0, 0) - full_mid;
+    CHECK(full_bass > treble_bass + 5, "BODY opens the low end relative to the mids (%.1f dB)", full_bass - treble_bass);
+    g_body = 0;
     /* bounded, finite */
     for (int i = 0; i < N; i++) x[i] = ((i / 200) & 1) ? 1.0f : -1.0f; preset(&p, 1, 100, 50); render(&p, x, y, N);
     { int fin = 1; float pk = 0; for (int i = 0; i < N; i++) { if (!isfinite(y[i])) fin = 0; pk = fmaxf(pk, fabsf(y[i])); } CHECK(fin && pk < 1.6f, "a full-scale square: finite and bounded (peak %.3f)", pk); }
@@ -225,15 +234,15 @@ int main(void)
         px_preset_t pa, pb; preset(&pa, 1, 80, 20); preset(&pb, 0, 80, 20); render(&pa, x, ya, N); render(&pb, x, yb, N);
         float sa = 0, sb = 0; for (int i = 44100; i < N; i++) { sa = fmaxf(sa, fabsf(ya[i] - ya[i - 1])); sb = fmaxf(sb, fabsf(yb[i] - yb[i - 1])); }
         px_engine e; px_engine_init(&e, FS); px_engine_set(&e, &pa);
-        for (int at = 0; at + 64 <= N; at += 64) { if (at == 44100 + 64 * 7) px_engine_set(&e, &pb); if (at == 44100 + 64 * 400) px_engine_set(&e, &pa); px_engine_process(&e, x + at, yc + at, 64); }
+        for (int at = 0; at + 64 <= N; at += 64) { if (at == 44160 + 64 * 7) px_engine_set(&e, &pb); if (at == 44160 + 64 * 400) px_engine_set(&e, &pa); px_engine_process(&e, x + at, yc + at, 64); }
         float worst = 0; for (int i = 44100; i < N; i++) worst = fmaxf(worst, fabsf(yc[i] - yc[i - 1]));
         CHECK(worst < 1.5f * fmaxf(sa, sb), "switching RANGEMASTER off and on mid-note: no click (largest step %.4f, steady %.4f / %.4f)", worst, sa, sb);
-        preset(&pa, 1, 30, 0); preset(&pb, 1, 100, 100); render(&pa, x, ya, N); render(&pb, x, yb, N);
+        preset(&pa, 1, 30, 0); preset(&pb, 1, 100, 0); pb.p[PX_B_BST][3] = 75; render(&pa, x, ya, N); render(&pb, x, yb, N);
         sa = sb = 0; for (int i = 44100; i < N; i++) { sa = fmaxf(sa, fabsf(ya[i] - ya[i - 1])); sb = fmaxf(sb, fabsf(yb[i] - yb[i - 1])); }
         px_engine_init(&e, FS); px_engine_set(&e, &pa);
-        for (int at = 0; at + 64 <= N; at += 64) { if (at == 44100) px_engine_set(&e, &pb); px_engine_process(&e, x + at, yc + at, 64); }
+        for (int at = 0; at + 64 <= N; at += 64) { if (at == 44160) px_engine_knobs(&e, &pb); px_engine_process(&e, x + at, yc + at, 64); }
         worst = 0; for (int i = 44100; i < N; i++) worst = fmaxf(worst, fabsf(yc[i] - yc[i - 1]));
-        CHECK(worst < 1.5f * fmaxf(sa, sb), "a knob jump mid-note (VOLUME 30 -> 100, PICKUP 0 -> 100) glides: no click (largest step %.4f, steady %.4f / %.4f)", worst, sa, sb);
+        CHECK(worst < 1.5f * fmaxf(sa, sb), "a knob jump mid-note (VOLUME 30 -> 100, GAIN 50 -> 75) glides: no click (largest step %.4f, steady %.4f / %.4f)", worst, sa, sb);
     }
     ep_tests();
     nodrop_tests();

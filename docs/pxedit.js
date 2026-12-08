@@ -399,6 +399,11 @@ export function presetFromJSON(o, cat, base) {
     }
     q.on[i] = ob.on ? 1 : 0;
     let t = typeof ob.type === "number" ? ob.type : cat.blocks[i].types.findIndex((x) => x.name === ob.type);
+    if (ob.block === "BST" && t < 0) {
+      const rangeMaster = cat.blocks[i].types.findIndex((x) => x.name === "RANGE MASTER");
+      if (rangeMaster >= 0 && ob.type === "RANGEMASTER") t = 0;  // the firmware upgrades the old id and its scenes
+      if (rangeMaster >= 0 && ob.type === "RM CAL TEST") t = rangeMaster;
+    }
     if (t < 0 || t >= cat.blocks[i].types.length) { warn.push(`${ob.block}: unknown type ${ob.type}`); t = q.type[i]; }
     q.type[i] = t;
     if (Array.isArray(ob.params)) for (let k = 0; k < q.p[i].length; k++) {

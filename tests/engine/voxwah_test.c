@@ -52,7 +52,8 @@ int main(void)
     /* ---- the catalogue ---- */
     CHECK(PX_NBLK == 10 && PX_B_BST == 9, "ten blocks, BST the last (%d, %d)", PX_NBLK, PX_B_BST);
     CHECK(!strcmp(px_block_label(PX_B_BST), "BST") && !strcmp(px_block_name(PX_B_BST), "BOOST / PREAMP"), "BST is named BOOST / PREAMP");
-    CHECK(px_ntypes(PX_B_BST) == PX_BST_COUNT && px_nlive(PX_B_BST) == PX_BST_COUNT - 2, "BOOST / PREAMP: all live but FIXED WAH and FUZZ FACE (v99: moved)");
+    CHECK(px_ntypes(PX_B_BST) == PX_BST_COUNT && px_nlive(PX_B_BST) == PX_BST_COUNT - 3,
+        "BOOST / PREAMP: legacy Rangemaster, FIXED WAH and FUZZ FACE are hidden");
     CHECK(!strcmp(px_block_label(PX_B_FILTER), "FLT") && !strcmp(px_block_name(PX_B_FILTER), "FILTER"), "v99: FILTER");
     CHECK(!strcmp(px_type_name(PX_B_FILTER, PX_FLT_VOXWAH), "FIXED WAH") && px_nparams(PX_B_FILTER, PX_FLT_VOXWAH) == 3 &&
           !strcmp(px_param_name(PX_B_FILTER, PX_FLT_VOXWAH, 0), "POSITION") && !strcmp(px_param_name(PX_B_FILTER, PX_FLT_VOXWAH, 1), "PEAK") && !strcmp(px_param_name(PX_B_FILTER, PX_FLT_VOXWAH, 2), "LEVEL"), "VOX FIXED WAH: POSITION, PEAK, LEVEL");
@@ -61,15 +62,17 @@ int main(void)
     CHECK(px_param_text(PX_B_FILTER, PX_FLT_VOXWAH, 2, 100, b) == 1 && !strcmp(b, "+12"), "LEVEL 100 reads +12");
     { uint8_t o[PX_NBLK]; px_order_default(o); CHECK(px_order_valid(o) && o[0] == PX_B_GATE && o[1] == PX_B_BST, "the default order: the gate, then BST"); }
     px_preset_factory(&p, 0); CHECK(p.on[PX_B_BST] == 0 && px_order_valid(p.order), "a factory preset: BST off");
-    for (int t = 0; t < PX_BST_COUNT; t++) CHECK(px_type_retired(PX_B_BST, t) == (t == PX_BST_VOXWAH || t == PX_BST_FUZZFACE), "BST type %d: live unless moved", t);
+    for (int t = 0; t < PX_BST_COUNT; t++) CHECK(px_type_retired(PX_B_BST, t) == (t == PX_BST_RANGEMASTER_LEGACY || t == PX_BST_VOXWAH || t == PX_BST_FUZZFACE), "BST type %d: live unless moved", t);
     for (int t = PX_SFX_ENHANCE; t <= PX_SFX_MAXIMIZER; t++) CHECK(px_type_retired(PX_B_SFX, t) && !strcmp(px_type_name(PX_B_SFX, t), ""), "SFX type %d is a tombstone now", t);
 
     /* ---- px_preset_canonical ---- */
+    static const int bst_target[] = {PX_BST_RANGEMASTER, PX_BST_EPBOOST, PX_BST_MAXIMIZER, PX_BST_ENHANCE};
     for (int t = 0; t < 4; t++) {
         const int sfx = t == 3 ? PX_SFX_ENHANCE : PX_SFX_RANGEMASTER + t;   /* RANGEMASTER, EP BOOST, MAXIMIZER, then ENHANCE */
         px_preset_base(&p); p.on[PX_B_SFX] = 1; p.type[PX_B_SFX] = (uint8_t)sfx; for (int k = 0; k < 5; k++) p.p[PX_B_SFX][k] = (uint8_t)(11 + k);
         px_preset_canonical(&p);
-        CHECK(p.on[PX_B_BST] == 1 && p.type[PX_B_BST] == (t == 3 ? PX_BST_ENHANCE : PX_BST_RANGEMASTER + t) && p.p[PX_B_BST][0] == 11 && p.p[PX_B_BST][2] == 13, "SFX type %d moves to BST with its settings", sfx);
+        CHECK(p.on[PX_B_BST] == 1 && p.type[PX_B_BST] == bst_target[t] && p.p[PX_B_BST][0] == 11 && p.p[PX_B_BST][2] == 13, "SFX type %d moves to BST with its settings", sfx);
+        if (t == 0) CHECK(p.p[PX_B_BST][3] == 50, "legacy SFX Range Master starts at Gain 50");
         CHECK(p.on[PX_B_SFX] == 0 && p.type[PX_B_SFX] == PX_SFX_RING, "... and SFX is its first type, off");
         q = p; px_preset_canonical(&q); CHECK(!memcmp(&p, &q, sizeof p), "canonical twice: nothing changes");
     }

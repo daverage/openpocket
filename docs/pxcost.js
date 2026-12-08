@@ -47,6 +47,7 @@ export const COST = {
   "MOD:ROTARY": 7.4,
   "MOD:VIBRATO": 5.4,
   "BST:RANGEMASTER": 12.0,
+  "BST:RANGE MASTER": 17.0,
   "BST:EP BOOST": 5.0,
   "BST:MAXIMIZER": 6.0,
   "BST:ENHANCE": 4.5,

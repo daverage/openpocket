@@ -75,6 +75,37 @@ int main(void)
     st_get(5, &q);
     CHECK(!memcmp(&q, &f, sizeof q), "empty flash: slot 6 is its factory preset");
 
+    /* Stored type 0 predates Gain; the listening build already uses type 8. */
+    {
+        const unsigned slot = 50;
+        px_preset_t old, migrated;
+        px_scene_record scenes = {.start = 1}, read;
+        px_preset_base(&old);
+        old.on[PX_B_BST] = 1;
+        old.type[PX_B_BST] = PX_BST_RANGEMASTER_LEGACY;
+        old.p[PX_B_BST][0] = 67;
+        old.p[PX_B_BST][3] = 0;
+        st_pack_preset(slot, &old);
+        px_scene_capture(&scenes.other[0], &old);
+        scenes.other[0].p[PX_B_BST][0] = 35;
+        st_scene[slot] = scenes;
+        st_get(slot, &migrated);
+        st_scene_of(slot, &read);
+        CHECK(migrated.type[PX_B_BST] == PX_BST_RANGEMASTER && migrated.on[PX_B_BST]
+            && migrated.p[PX_B_BST][0] == 67 && migrated.p[PX_B_BST][3] == 50,
+            "old Rangemaster upgrades to Range Master with its volume and nominal gain");
+        CHECK(read.other[0].p[PX_B_BST][0] == 35 && read.other[0].p[PX_B_BST][3] == 50,
+            "old Rangemaster scene has its volume and nominal gain");
+        migrated.p[PX_B_BST][3] = 0;
+        st_pack_preset(slot, &migrated);
+        st_get(slot, &migrated);
+        st_scene_of(slot, &read);
+        CHECK(migrated.p[PX_B_BST][3] == 0 && read.other[0].p[PX_B_BST][3] == 0,
+            "Range Master presets and scenes preserve intentional Gain 0");
+        memset(st_slot[slot], 0xFF, ST_SLOT);
+        memset(&st_scene[slot], 0, sizeof st_scene[slot]);
+    }
+
     /* save, reboot, the sound is there and the pedal starts on it */
     px_preset_factory(&p, 5);
     p.p[PX_B_SYN][0] = 99; strcpy(p.name, "MY LEAD");

@@ -302,7 +302,7 @@ static const char *const PN_CRUSH[] = {"BITS", "SR DIV", "MIX"};
 static const char *const PN_SLICE[] = {"RATE", "DEPTH", "PATTERN"};
 static const char *const PN_LOFI[] = {"TONE", "DRIVE", "MIX"};
 static const char *const PN_SYN[] = {"SWEEP", "RESO", "SUB", "MIX"};
-static const char *const PN_RM[] = {"VOLUME", "PICKUP", "BODY"};   /* RANGEMASTER: VOLUME (unity at 50), PICKUP is the source (single coil 0 .. humbucker 100), BODY the input capacitor (5 nF treble booster .. 100 nF full range): engine/px_pedals.h */
+static const char *const PN_RM[] = {"VOLUME", "PICKUP", "BODY", "GAIN"};
 static const char *const PN_EP[] = {"GAIN", "VOICE"};   /* EP BOOST: the 500k log volume pot; VOICE is the source bypass (EARLY .. LATE .. FAT): engine/px_pedals.h */
 static const char *const PN_BBE[] = {"LO CONTOUR", "PROCESS"};   /* MAXIMIZER: the BBE process, fitted to the real unit: engine/px_pedals.h */
 static const char *const PN_VW[] = {"POSITION", "PEAK", "LEVEL"};   /* BST VOX FIXED WAH: the parked pedal's position (heel .. toe, shown in Hz), the peak's Q and height (R7), the boost 0..+12 dB: engine/px_pedals.h */
@@ -347,7 +347,7 @@ static const tdef T_SYN[PX_SYN_COUNT] = {
     {"ARCADE", 5, PN_BS_ARCADE}, {"HAMMOND", 5, PN_HAMMOND},
     {"SQUARE SYNTH", 4, PN_SYN},                       /* v99 (was SPECIAL FX) */
 };
-static const tdef T_BST[PX_BST_COUNT] = {{"RANGEMASTER", 3, PN_RM}, {"EP BOOST", 2, PN_EP}, {"MAXIMIZER", 2, PN_BBE}, {"", 0, 0}, {"ENHANCE", 2, PN_ENH}, {"", 0, 0}, {"ACOUSTIC PRE", 5, PN_AP}, {"SIGNATURE", 5, PN_SIGNATURE}};   /* (v99: FIXED WAH in FILTER, FUZZ FACE in DRIVE) */
+static const tdef T_BST[PX_BST_COUNT] = {{"", 0, 0}, {"EP BOOST", 2, PN_EP}, {"MAXIMIZER", 2, PN_BBE}, {"", 0, 0}, {"ENHANCE", 2, PN_ENH}, {"", 0, 0}, {"ACOUSTIC PRE", 5, PN_AP}, {"SIGNATURE", 5, PN_SIGNATURE}, {"RANGE MASTER", 4, PN_RM}};
 static const tdef T_DRV[PX_DRV_COUNT] = {{"FUZZ FACE", 5, PN_FF}, {"POLY OCT FUZZ", 5, PN_OCT_FUZZ}, {"ACOUSTIC DRIVE", 5, PN_AD}};   /* v99 */
 static const tdef T_FLT[PX_FLT_COUNT] = {{"FIXED WAH", 3, PN_VW}, {"ENVELOPE WAH", 4, PN_AWAH}, {"AUTO WAH", 4, PN_LWAH}};   /* v99 */
 /* v75: the SFX types that moved to the BST block and the BST type each became (-1: still an SFX type). The one place that lists them
@@ -355,7 +355,7 @@ static const tdef T_FLT[PX_FLT_COUNT] = {{"FIXED WAH", 3, PN_VW}, {"ENVELOPE WAH
 static int px_sfx_to_bst(int t)
 {
     switch (t) {
-    case PX_SFX_RANGEMASTER: return PX_BST_RANGEMASTER;
+    case PX_SFX_RANGEMASTER: return PX_BST_RANGEMASTER_LEGACY;
     case PX_SFX_EPBOOST:     return PX_BST_EPBOOST;
     case PX_SFX_MAXIMIZER:   return PX_BST_MAXIMIZER;
     case PX_SFX_ENHANCE:     return PX_BST_ENHANCE;
@@ -428,16 +428,29 @@ int px_ntypes(int b)
 }
 /* v70: the retired types (v63/64: BASS SYNTH, PWM SYNTH HQ, TRUMPET MODEL, the delay-line POLY OCTAVE) are removed, so
  * every type is its own; kept for the callers (the store, MIDI, the screen) */
-int px_type_canonical(int b, int t) { return b == PX_B_PITCH && t == PX_PIT_POLY2_HQ ? PX_PIT_POLYOCT_HQ : t; }   /* v105: the v104 id of POLY OCTAVE 2 is type 4 now */
-void px_block_canonical(int b, uint8_t *type, uint8_t *p) { (void)p; if (b == PX_B_PITCH && *type == PX_PIT_POLY2_HQ) *type = PX_PIT_POLYOCT_HQ; }
+int px_type_canonical(int b, int t)
+{
+    if (b == PX_B_PITCH && t == PX_PIT_POLY2_HQ) return PX_PIT_POLYOCT_HQ;
+    if (b == PX_B_BST && t == PX_BST_RANGEMASTER_LEGACY) return PX_BST_RANGEMASTER;
+    return t;
+}
+void px_block_canonical(int b, uint8_t *type, uint8_t *p)
+{
+    if (b == PX_B_BST && *type == PX_BST_RANGEMASTER_LEGACY) p[3] = 50;
+    *type = (uint8_t)px_type_canonical(b, *type);
+}
 /* v75: ENHANCE (SFX type 9), RANGEMASTER, EP BOOST and MAXIMIZER (SFX types 10..12, test builds 929..931); they live in the BST block now. A preset that still holds one has it
  * moved (type, on/off and settings) when the BST block is still as the factory and the older formats leave it (RANGEMASTER, off, default settings); the SFX
  * block is then an ENVELOPE WAH, off, with its default settings. With BST already used (on, or another type or settings), the old SFX pedal stays as a
  * tombstone (off; the engine bypasses it) and BST is never overwritten. Idempotent. */
 static int bst_untouched(const px_preset_t *p)   /* BST as a format 6 slot, an older editor file or the factory has it: RANGEMASTER, off, its defaults */
 {
-    static const uint8_t DEF[PX_NPAR] = {50, 0, 0, 0, 0};
-    return !p->on[PX_B_BST] && p->type[PX_B_BST] == PX_BST_RANGEMASTER && !memcmp(p->p[PX_B_BST], DEF, PX_NPAR);
+    static const uint8_t legacy[PX_NPAR] = {50, 0, 0, 0, 0};
+    static const uint8_t current[PX_NPAR] = {50, 0, 0, 50, 0};
+    if (p->on[PX_B_BST]) return 0;
+    if (p->type[PX_B_BST] == PX_BST_RANGEMASTER_LEGACY)
+        return !memcmp(p->p[PX_B_BST], legacy, PX_NPAR);
+    return p->type[PX_B_BST] == PX_BST_RANGEMASTER && !memcmp(p->p[PX_B_BST], current, PX_NPAR);
 }
 void px_preset_canonical(px_preset_t *p)
 {
@@ -449,7 +462,6 @@ void px_preset_canonical(px_preset_t *p)
         p->type[PX_B_COMP] = PX_CMP_SQUASH;
         px_type_defaults(PX_B_COMP, PX_CMP_SQUASH, p->p[PX_B_COMP]);
     }
-    for (int b = 0; b < PX_NBLK; b++) px_block_canonical(b, &p->type[b], p->p[b]);
     const int to = px_sfx_to_bst(p->type[PX_B_SFX]);
     if (to >= 0 && bst_untouched(p)) {
         p->type[PX_B_BST] = (uint8_t)to;
@@ -459,6 +471,7 @@ void px_preset_canonical(px_preset_t *p)
         static const uint8_t DEF[PX_NPAR] = {60, 60, 60, 40, 0};
         memcpy(p->p[PX_B_SFX], DEF, PX_NPAR);
     }
+    for (int b = 0; b < PX_NBLK; b++) px_block_canonical(b, &p->type[b], p->p[b]);
     /* v75: a retired type (the SYNTH types of v29..v73, SFX APPLAUSE and the SFX pedals that moved to BST) is never shown or kept: the block becomes the first live type of
      * its block, switched off, its settings as they were. The screen and the editor have no "retired type" any more (the engine still bypasses a tombstone it is
      * handed directly). Idempotent. */
@@ -712,7 +725,7 @@ static void base_preset(px_preset_t *p)
     blk(p, PX_B_DRIVE,  0, PX_DRV_FUZZFACE, 65, 50, 50, 50, 0);
     blk(p, PX_B_FILTER, 0, PX_FLT_VOXWAH, 50, 50, 0, 50, 50);
     blk(p, PX_B_SYN,    0, PX_SYN_ORGAN, 50, 50, 50, 50, 50);
-    blk(p, PX_B_BST,    0, PX_BST_RANGEMASTER, 50, 0, 0, 0, 0);
+    blk(p, PX_B_BST,    0, PX_BST_RANGEMASTER, 50, 0, 0, 50, 0);
     px_order_default(p->order);
 }
 static void setname(px_preset_t *p, const char *s)
@@ -735,7 +748,7 @@ static const fact_spec FACT[] = {
     /* 01..05 clean, boost and dynamics */
     {"CLEAN COMP",    51, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0)}},
     {"STUDIO CLEAN",  49, {FB(PX_B_COMP, PX_CMP_STUDIO, 40, 35, 50, 55, 0), FB(PX_B_EQ, PX_EQ_PARAM, 52, 45, 58, 45, 55)}},
-    {"TREBLE BOOST",  43, {FB(PX_B_BST, PX_BST_RANGEMASTER, 58, 25, 10, 0, 0)}},
+    {"TREBLE BOOST",  43, {FB(PX_B_BST, PX_BST_RANGEMASTER, 58, 25, 10, 50, 0)}},
     {"EP PUSH",       38, {FB(PX_B_BST, PX_BST_EPBOOST, 40, 30, 0, 0, 0), FB(PX_B_MOD, PX_MOD_CHORUS, 28, 45, 35, 0, 0)}},
     {"SLOW SWELL",    55, {FB(PX_B_COMP, PX_CMP_SWELL, 55, 50, 50, 0, 0)}},
     /* 06..08 drive and fuzz */
@@ -1110,7 +1123,7 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     if (blk == PX_B_GATE) return;
     uint8_t d[PX_NPAR] = {50, 50, 50, 50, 50};
     if (blk == PX_B_BST) switch (type) {
-    case PX_BST_RANGEMASTER: d[1] = 0; d[2] = 0; break;                        /* VOLUME 50 = unity, single coil, treble booster */
+    case PX_BST_RANGEMASTER: d[1] = 0; d[2] = 0; d[4] = 0; break;               /* SINGLE, TREBLE, Gain 50 */
     case PX_BST_EPBOOST: d[0] = 0; d[1] = 0; break;                            /* near unity on guitar loops, EARLY */
     case PX_BST_ENHANCE: d[1] = 0; break;                                      /* LOUDER 0 = unity */
     case PX_BST_ACOUSTIC: d[0] = 55; d[1] = 40; d[3] = 0; break;               /* LOW CUT about 70 Hz, DEQUACK 40, BODY flat, NOTCH off, LEVEL 0 dB */
@@ -1340,7 +1353,8 @@ static void rc_bst(px_engine *e)
     switch (e->cur.type[PX_B_BST] % PX_BST_COUNT) {
     case PX_BST_MAXIMIZER: pxp_bbe_set(&e->bbe, (float)q[0], (float)q[1]); break;   /* LO CONTOUR, PROCESS */
     case PX_BST_EPBOOST: pxp_ep_set(&e->ep, (float)q[0], (float)q[1], e->sr); break;   /* GAIN, VOICE */
-    case PX_BST_RANGEMASTER: pxp_rm_set(&e->rm, (float)q[0], (float)q[1], (float)q[2]); break;   /* VOLUME, PICKUP, BODY: the state is kept on a knob move (the volume glides) */
+    case PX_BST_RANGEMASTER: pxrm_set(&e->range_master, e->sr, q, q[3]); break;
+    case PX_BST_RANGEMASTER_LEGACY: pxrm_set(&e->range_master, e->sr, q, 50); break;
     case PX_BST_ENHANCE: pxe_set(&e->enh, (float)q[0], (float)q[1]); break;   /* BETTER, LOUDER; the filter state is kept on a knob move (the mixes glide over 10 ms) */
     case PX_BST_ACOUSTIC: ap_set(&e->ap, e->sr, q); break;   /* LOW CUT, DEQUACK, BODY, NOTCH, LEVEL */
     case PX_BST_SIGNATURE: signature_set(&e->signature, e->sr, q); break;
@@ -1407,7 +1421,8 @@ static inline float bst_tick(px_engine *e, int type, float x)
         return previous + mix * (next - previous);
     }
     switch (type) {
-    case PX_BST_RANGEMASTER: return pxp_rm_tick(&e->rm, x);
+    case PX_BST_RANGEMASTER:
+    case PX_BST_RANGEMASTER_LEGACY: return pxrm_tick(&e->range_master, x);
     case PX_BST_EPBOOST: return pxp_ep_tick(&e->ep, x);
     case PX_BST_MAXIMIZER: return pxp_bbe_tick(&e->bbe, x);
     case PX_BST_ENHANCE: return pxe_tick(&e->enh, x);
@@ -1893,7 +1908,8 @@ void px_engine_globals(px_engine *e, const px_global_t *g)
 /* Return the PRE / BOOST models to rest. */
 static void bst_reset(px_engine *e)
 {
-    pxe_init(&e->enh, e->sr); pxp_rm_init(&e->rm, e->sr); pxp_ep_init(&e->ep, e->sr); pxp_bbe_init(&e->bbe, e->sr); memset(&e->ap, 0, sizeof e->ap);
+    memset(&e->range_master, 0, sizeof e->range_master);
+    pxe_init(&e->enh, e->sr); pxp_ep_init(&e->ep, e->sr); pxp_bbe_init(&e->bbe, e->sr); memset(&e->ap, 0, sizeof e->ap);
     memset(&e->signature, 0, sizeof e->signature);
 }
 /* v99: DRIVE's and FILTER's circuits to rest */
