@@ -34,6 +34,11 @@ double lab_opt(const cfg_t *c, const char *k, double d);
 #ifdef WP10_SP
 #include "wp10/px_spshift.h"
 #endif
+#ifdef WP10_SPRO
+#include "wp10/px_spro.h"
+static spr_t SPR; static float SPR_RING[SPR_N];
+static size_t spro_lab_init(const cfg_t *c) { spr_init(&SPR, SPR_RING); spr_set_ratio(&SPR, (float)pow(2.0, c->st / 12.0)); return sizeof(spr_t) + sizeof SPR_RING; }
+#endif
 static void px_setup(const cfg_t *c)
 {
     px_preset_t p; px_preset_base(&p); memset(p.on, 0, sizeof p.on); p.valve_on = 0;
@@ -61,6 +66,9 @@ static void eng_init(const cfg_t *c)
 #ifdef WP10_SP
     case 3: state_bytes = sp_lab_init(c); break;
 #endif
+#ifdef WP10_SPRO
+    case 5: state_bytes = spro_lab_init(c); break;
+#endif
     }
 }
 static void eng_run(const cfg_t *c, const float *x, float *y, int n)
@@ -73,6 +81,9 @@ static void eng_run(const cfg_t *c, const float *x, float *y, int n)
 #ifdef WP10_SP
     case 3: sp_lab_run(x, y, n); break;
 #endif
+#ifdef WP10_SPRO
+    case 5: spr_process(&SPR, x, y, n); break;
+#endif
     }
 }
 int main(int argc, char **argv)
@@ -80,7 +91,7 @@ int main(int argc, char **argv)
     if (argc < 5) { fprintf(stderr, "usage: ps_lab ENGINE SEMITONES in.f32 out.f32 [--passes N] [key=value ...]\n"); return 2; }
     cfg_t c; memset(&c, 0, sizeof c);
     const char *en = argv[1]; c.st = atof(argv[2]);
-    c.kind = !strcmp(en, "idle") ? 4 : !strcmp(en, "poly") ? 0 : !strcmp(en, "whammy") ? 1 : !strcmp(en, "td") ? 2 : !strcmp(en, "sp") ? 3 : -1;
+    c.kind = !strcmp(en, "idle") ? 4 : !strcmp(en, "poly") ? 0 : !strcmp(en, "whammy") ? 1 : !strcmp(en, "td") ? 2 : !strcmp(en, "sp") ? 3 : !strcmp(en, "spro") ? 5 : -1;
     if (c.kind < 0) { fprintf(stderr, "unknown engine %s\n", en); return 2; }
     int passes = 3;
     for (int i = 5; i < argc; i++) { if (!strcmp(argv[i], "--passes") && i + 1 < argc) passes = atoi(argv[++i]); else if (c.nopt < 32) c.opts[c.nopt++] = argv[i]; }
@@ -100,6 +111,9 @@ int main(int argc, char **argv)
     double s = 0, mx = 0; for (int k = 0; k < nblk; k++) { s += tm[k]; if (tm[k] > mx) mx = tm[k]; ts[k] = tm[k]; }
     qsort(ts, nblk, sizeof *ts, dcmp);
     printf("{\"engine\":\"%s\",\"st\":%g,\"blocks\":%d,\"ns_mean\":%.0f,\"ns_p99\":%.0f,\"ns_max\":%.0f,\"state_bytes\":%zu}\n", en, c.st, nblk, s / nblk, ts[(int)(nblk * 0.99)], mx, state_bytes);
+#ifdef WP10_SPRO
+    if (c.kind == 5) fprintf(stderr, "spro frames %d skipped %d late %d\n", SPR.frames, SPR.skipped, SPR.late);
+#endif
 #ifdef WP10_TD
     if (c.kind == 2) fprintf(stderr, "td events: resets %d spawns %d sync %d full %d maxMAC/block %d\n", TD.ev_resets, TD.ev_spawns, TD.job.nsync, TD.job.nfull, TD.macs_max);
 #endif

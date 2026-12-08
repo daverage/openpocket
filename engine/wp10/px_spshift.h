@@ -95,6 +95,13 @@ static inline float sp_cub(float y0, float y1, float y2, float y3, float f)     
     const float c1 = 0.5f * (y2 - y0), c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2), c2 = y0 - y1 + c1 - c3;
     return ((c3 * f + c2) * f + c1) * f + y1;
 }
+static inline float sp_hann_lobe(float d)       /* the Hann window's spectrum, sinc(d) / (1 - d^2), 1 at the centre; the limit at d = +-1 is 0.5 (0/0 otherwise) */
+{
+    const float a = d < 0.0f ? -d : d;
+    if (a < 1e-6f) return 1.0f;
+    if (a > 0.9999f && a < 1.0001f) return 0.5f;
+    return sinf(3.14159265f * d) / (3.14159265f * d) / (1.0f - d * d);
+}
 static void sp_frame(sp_t *s)
 {
     const int N = s->N, M = s->M, Ha = s->o.hop; const float r = s->ratio;
@@ -142,14 +149,14 @@ static void sp_frame(sp_t *s)
         if (p < SP_PMAX) { ntr[p].on = 1; ntr[p].k = kd; ntr[p].psi = psi; ntr[p].w = wd; }
         const float th = s->o.lock ? psi - php : 0.0f, cr = cosf(th), ci = sinf(th);
         if (s->o.lobe) {                                                   /* inverse-FFT additive synthesis: the peak is re-created as the Hann window's spectrum at its exact new position */
-            const float d0 = kap - (float)k, hw0 = d0 == 0.0f ? 1.0f : sinf(3.14159265f * d0) / (3.14159265f * d0) / (1.0f - d0 * d0);
+            const float d0 = kap - (float)k, hw0 = sp_hann_lobe(d0);
             const float amp = s->mag[k] / (hw0 > 0.3f ? hw0 : 0.3f);                           /* the sinusoid's own amplitude (window gain removed) */
             const float pr = s->Xr[k] / (s->mag[k] + 1e-20f), pi_ = s->Xi[k] / (s->mag[k] + 1e-20f);
             const float er = pr * cr - pi_ * ci, ei = pr * ci + pi_ * cr;   /* unit phasor e^{i psi} (analysis phase rotated onto the synthesis phase) */
             const int jc = (int)floorf(kd + 0.5f), L = s->o.lobew;
             for (int j = jc - L; j <= jc + L; j++) {
                 if (j < 1 || j > M - 1) continue;
-                const float dd = (float)j - kd; const float w = (dd == 0.0f) ? 1.0f : sinf(3.14159265f * dd) / (3.14159265f * dd) / (1.0f - dd * dd);
+                const float w = sp_hann_lobe((float)j - kd);
                 s->Yr[j] += amp * w * er; s->Yi[j] += amp * w * ei;
             }
             continue;
