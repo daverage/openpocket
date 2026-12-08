@@ -27,6 +27,7 @@ All of it exists only with `-DPX_DROPTUNE -DPX_PROPITCH` (default-off). **The de
 - **Host tests (all pass, `tests/run_tests.sh` exit 0):** `droptune_test`, `propitch_test`, `whammy_td_test` on both pitch paths (PX_RUNS 1 and 0). Sines within about 1 cent at -12..+12 (Pro Pitch, Down Tune) and within 3 cents at -12..+12 (Whammy); SHIFT 0 and MIX 0 dry (same as the stock build); sweep finite and bounded; silence in, silence out; attack 1.4 ms late.
 - **Stack safety (second core, 2816 B):** `pitch_run` frame is 364 B (the default build's), checked in the disassembly for the shipped build; `td_run` 8 B, `td_whammy_run` 28 B, `td_sample` 32 B. All three run from RAM (`firmware/build.sh` list).
 - **Pedal, BlackBox_1072 (Pro Pitch, chord loop, 14 s each):** second core ON, 0 late blocks, no shed. +12: max load 30 %, worst peak 77 %; +7: 23 % / 77 %; Down Tune -2: 15 % / 19 %.
+- **Pedal, BlackBox_1076 (WHAMMY +-12, merged head):** flashed 2026-12-08; reports BlackBox_1076 v176, 0 xruns, load 35-37 % idle. The second core came up OFF after the flash (known: a flash can bar it until a 30 s USB unplug), so the WHAMMY load check (+12/-5/-12, want 0 late and +12 peak near 77 %) is **not yet done**.
 - **Pedal, BlackBox_1074 (this branch's head code):** flashed, reports second core ON, 0 xruns (idle 11 %, 32 % at one reading). The owner has not reported a listening verdict on WHAMMY at 1074.
 
 ## Known limits (not defects of this sign-off, but worth knowing)
