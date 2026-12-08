@@ -21,6 +21,12 @@
 #ifdef PX_DROPTUNE
 #include "wp10/px_tdshift.h"                         /* WP10 DROP TUNE (host and firmware: built only with -DPX_DROPTUNE) */
 #endif
+#ifdef PX_PROPITCH
+#ifndef PX_DROPTUNE
+#error "PX_PROPITCH is numbered after PX_PIT_DROPTUNE: build with -DPX_DROPTUNE -DPX_PROPITCH"
+#endif
+#include "wp10/px_spro.h"                            /* WP10 PRO PITCH SHIFT (built only with -DPX_PROPITCH) */
+#endif
 #include "px_pedals.h"                                /* the analogue pedal circuit models (RANGEMASTER, ...) */                                /* SFX ENHANCE's state (the engine holds one) */
 
 #ifdef __cplusplus
@@ -55,6 +61,9 @@ enum { PX_PIT_OCTAVER, PX_PIT_WHAMMY, PX_PIT_HARMONY, PX_PIT_DETUNE, PX_PIT_POLY
        PX_PIT_POLY2_HQ,                                 /* v104: POLY OCTAVE 2: POG's +1 and -1 voicing at CHARACTER 0, with RANGE and OCT -2 (no OCT +2) */
 #ifdef PX_DROPTUNE
        PX_PIT_DROPTUNE,                                 /* WP10 DROP TUNE: the whole signal moved down (0..-12 semitones, FINE cents) by the low-latency time-domain engine (engine/wp10/px_tdshift.h), fully wet by default; new id, never PX_PIT_DROP */
+#endif
+#ifdef PX_PROPITCH
+       PX_PIT_PROPITCH,                                 /* WP10 PRO PITCH SHIFT: the whole signal moved -12..+12 semitones (FINE cents) by the polyphonic spectral engine (engine/wp10/px_spro.h), about 110 ms late; new id */
 #endif
        PX_PIT_COUNT };
 /* Type ids are stored in presets, so they are never renumbered or reused. A RESERVED id belongs to a removed effect (v99: its code is
@@ -297,6 +306,9 @@ typedef struct px_engine_s {
     uint8_t up_stab;                                   /* v98: POLY / LOWEST OCTAVE HQ's +1 steadied (erb_bank): 0 off, 1 its level smoothed; erb_pitch only */
 #ifdef PX_DROPTUNE
     td_t dt; int dt_on;                                /* WP10 DROP TUNE: the time-domain shifter (its own 16 KB ring) */
+#endif
+#ifdef PX_PROPITCH
+    spr_t sp; int sp_on, sp_cnt;                       /* WP10 PRO PITCH SHIFT: the spectral shifter (its input ring is ps_buf) and the 64-sample step counter */
 #endif
     px_pshift psh;                                     /* POLY SHIFTER's MIX (and DROP TUNE's) */                 /* (v49: the bank's coefficients are shared statics, px_dsp.c) */
     float erb_pitch_range;

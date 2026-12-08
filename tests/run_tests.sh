@@ -125,6 +125,11 @@ for runs in 1 0; do
   $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -DPX_DROPTUNE -Iengine tests/engine/droptune_test.c firmware/px_math.c -lm -o build/droptune_test_$runs
   run_summary 1 build/droptune_test_$runs
 done
+# WP10 PRO PITCH SHIFT (new pitch id after DROP TUNE, built only with -DPX_DROPTUNE -DPX_PROPITCH): defaults, semitones -12..+12 within 10 cents, chord, latency, bounds (both pitch paths)
+for runs in 1 0; do
+  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -DPX_DROPTUNE -DPX_PROPITCH -Iengine tests/engine/propitch_test.c firmware/px_math.c -lm -o build/propitch_test_$runs
+  run_summary 1 build/propitch_test_$runs
+done
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/global_test.c firmware/px_math.c -lm -o build/global_test
 run_summary 1 build/global_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/triode_test.c firmware/px_math.c -lm -o build/triode_test
