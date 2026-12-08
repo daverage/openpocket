@@ -308,6 +308,7 @@ typedef struct px_engine_s {
 #endif
 #ifdef PX_PROPITCH
     int dt_type;                                       /* WP10: the type the time-domain shifter (dt) was set up for (DOWN TUNE or PRO PITCH SHIFT) */
+    float dt_rm;                                       /* WP10 WHAMMY: the ratio its anti-alias filter was last tuned for */
 #endif
     px_pshift psh;                                     /* POLY SHIFTER's MIX (and DOWN TUNE's) */                 /* (v49: the bank's coefficients are shared statics, px_dsp.c) */
     float erb_pitch_range;

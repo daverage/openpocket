@@ -129,6 +129,8 @@ done
 for runs in 1 0; do
   $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -DPX_DROPTUNE -DPX_PROPITCH -Iengine tests/engine/propitch_test.c firmware/px_math.c -lm -o build/propitch_test_$runs
   run_summary 1 build/propitch_test_$runs
+  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -DPX_DROPTUNE -DPX_PROPITCH -Iengine tests/engine/whammy_td_test.c firmware/px_math.c -lm -o build/whammy_td_test_$runs
+  run_summary 1 build/whammy_td_test_$runs
 done
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/global_test.c firmware/px_math.c -lm -o build/global_test
 run_summary 1 build/global_test
