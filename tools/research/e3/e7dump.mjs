@@ -39,6 +39,7 @@ function decode(w, p) {
   const mult = (w[45] & 0xFFF) + 2;
   return {
     magic: hex(w[0]), uptimeMs: w[1], blocks: w[2], collectCostMaxUs: Math.round((w[3] / 24) * 100) / 100, rounds: w[4],
+    cpu1Fault: { pc: hex(w[70]), rets: hex(w[71]) },
     cpu1: { on: !!(w[5] & 1), why: bits(w[5], 4, 4), faults: bits(w[5], 8, 8), request: w[6], complete: w[7], rejected: w[8], misread: w[9], jobs: w[10] },
     crash: w[11] ? crash : "none recorded", crashFrame: frame,
     audioLoop: { stage: w[26], blocks: w[27], load: w[28], peak: w[29], nans: w[30], c1: w[31], loops: w[32], crashSeen: w[33], safe: w[34] },

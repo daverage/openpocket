@@ -796,6 +796,7 @@ static void e7_collect(void)             /* every word is a read: of RAM, of the
     w[0] = E7_MAGIC; w[1] = ms_now(); w[2] = a_blocks; w[3] = e7_cost_max; w[4] = e7_rounds;
 #if DSP_CPU1
     w[5] = (uint32_t)fm1_cpu1_on | ((uint32_t)fm1_cpu1_gave_up << 4) | ((fm1_cpu1_fault.count & 0xFFu) << 8);
+    w[70] = fm1_cpu1_fault.pc; w[71] = fm1_cpu1_fault.rets;   /* WP10: where the second core faulted (the E7 words 70, 71 were free) */
     w[6] = fm1_cpu1_mb.request; w[7] = fm1_cpu1_mb.complete; w[8] = fm1_cpu1_mb.rejected; w[9] = fm1_cpu1_mb.misread; w[10] = fm1_cpu1_mb.jobs;
 #endif
     if (fm1_crash.magic == FM1_CRASH_MAGIC) {

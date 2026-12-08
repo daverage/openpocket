@@ -148,7 +148,8 @@ static int td_job_run(td_t *t, int budget)
     }
     j->credit = budget; return j->fin;
 }
-static float td_sample(td_t *t, float xin)
+/* not inlined: its locals would grow pitch_run's frame, and the second core's stack (2816 B) has no room for it on the POLY OCTAVE path (WP10 firmware finding: erb_octaves2 faulted on the stack guard) */
+static __attribute__((noinline)) float td_sample(td_t *t, float xin)
 {
     const td_opt_t *o = &t->o; const int m = TD_N - 1;
     if (t->aaz[0] != 0.0f || t->aab[0] != 0.0f) {         /* transposed direct form II */
