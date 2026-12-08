@@ -67,8 +67,8 @@ ok(refreshed.blocks[1].types.length === 5 && refreshed.blocks[1].types.at(-1).na
 const ntypes = cat.blocks.reduce((n, b) => n + b.types.length, 0);
 ok(cat.blocks.length === 10 && cat.blocks.map((b) => b.label).join() === "GT,DYN,PIT,SYN,SFX,EQ,MOD,DRV,FLT,BST", `catalogue: 10 blocks, ${ntypes} types (${Date.now() - t0} ms)`);
 ok(cat.blocks[3].name === "SYNTH" && cat.blocks[3].color === "#ff6500", `catalogue: the SYNTH block and its tile colour (${cat.blocks[3].color})`);
-ok(cat.blocks[2].types.some((t) => t.name === "POLY SHIFTER") &&
-   !cat.blocks[2].types.some((t) => t.name === "DROP TUNE"), "Catalogue: Poly Shifter available and Drop Tune retired");
+ok(cat.blocks[2].types.some((t) => t.name === "PITCH SHIFT") &&
+   !cat.blocks[2].types.some((t) => ["POLY SHIFTER", "DOWN TUNE", "DROP TUNE"].includes(t.name)), "Catalogue: Pitch Shift available, Poly Shifter and Down Tune retired");
 for (const name of ["STRINGS OCTAVE", "CHOIR OCTAVE"]) {
   const type = cat.blocks[3].types.find((t) => t.name === name);
   ok(type?.params[3].name === "OCTAVE MIX", `Catalogue: ${name} offers Octave Mix`);

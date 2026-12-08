@@ -1,4 +1,6 @@
-# POLY SHIFTER
+# POLY SHIFTER (retired in v106)
+
+> Retired in v106: PITCH SHIFT replaces it, and saved POLY SHIFTER presets open as PITCH SHIFT with the same interval. This page describes the v104–v105 effect.
 
 POLY SHIFTER moves the whole signal, chords included, by −12 to +12 semitones with fine tuning of ±50 cents. It is a virtual capo: the guitar's notes and their harmonics all move by the same interval, so a chord stays a chord.
 

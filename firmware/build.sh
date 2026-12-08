@@ -82,7 +82,7 @@ RAM_DSP="px_engine_process px_engine_part px_wet_run px_wet_swap dly_block rv_bl
   gate_run comp_run bq_chain lowest_pitch_run pxl_run pxr_advance lf_run lf_pick
   bs_run bs_bank bs_chain organ_run hum_detect hum_input suppressor_detect
   pxp_ff_solve pxp_ff_core pxp_up pxp_down
-  td_run td_whammy_run td_sample td_start td_job_run td_ujob_run td_align"   # WP10 (-DPX_DROPTUNE): the time-domain shifter's alignment search and voice start run from RAM too (not in the default object: ramcode only notes it)
+  td_run td_whammy_run td_sample td_start td_job_run td_ujob_run td_align"   # v106 PITCH SHIFT / WHAMMY: the time-domain shifter's alignment search and voice start run from RAM too
 case "$OP_DSP_EXTRA" in *OP_C2PROBE=1*) RAM_DSP="$RAM_DSP px_c2p_erb_chunk px_c2p_drive_chunk";; esac   # WP4 probe: its two engine workloads run from RAM, as the audio path does
 case "$OP_DSP_EXTRA" in *OP_WP4_ERB=0*) ;; *) RAM_DSP="$RAM_DSP erb_octaves_par erb_l_b1 erb_l_b2 erb_l_pass px_wp4_lane_b";; esac   # WP4 design B (default ON since the WP8 freeze; -DOP_WP4_ERB=0 turns it off): the bank's passes run from RAM, as the audio path does
 RAM_FW="a_enc a_dec a_block a_send a_collect a_commit dsp_block dsp_out dsp_load dsp_job

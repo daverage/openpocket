@@ -5,7 +5,7 @@ It is a fork of [OpenPocket by isod89](https://github.com/isod89/openpocket). Th
 synths, chord-friendly pitch shifting, a dedicated preamp and boost block, and patch scenes you can switch from
 the footswitches or web editor. Plug in a regular guitar and play without a special pickup.
 
-[Web installer](https://daverage.github.io/openpocket/) · [Preset editor](https://daverage.github.io/openpocket/editor.html) · [Pedal controls](docs/SOUNDS-AND-CONTROLS.md) · [v105 release notes](docs/WHATS-NEW-v105.md)
+[Web installer](https://daverage.github.io/openpocket/) · [Preset editor](https://daverage.github.io/openpocket/editor.html) · [Pedal controls](docs/SOUNDS-AND-CONTROLS.md) · [v106 release notes](docs/WHATS-NEW-v106.md)
 
 ![OpenPocket Synth2 editor showing the String Pad preset, active scene and ten-block signal chain](docs/screenshots/editor-scenes.png)
 
@@ -65,10 +65,10 @@ your computer’s input. [Simulator guide](docs/SIMULATOR.md)
 1. Back up your presets and keep a copy of the official firmware for your pedal.
 2. Open the [web installer](https://daverage.github.io/openpocket/) in desktop Chrome or Edge. Connect the
    powered pedal with a USB data cable, click **Connect**, and allow MIDI access.
-3. Confirm your model and **v105 · build 1005** under **Available firmware**, then click **Install**. Leave the pedal
+3. Confirm your model and **v106 · build 1006** under **Available firmware**, then click **Install**. Leave the pedal
    powered and connected until the installer verifies it after restart.
 
-The published packages are `PocketX_1005.fwsc` and `BlackBox_1005.fwsc`. v105 replaces POLY OCTAVE HQ with POLY OCTAVE 2 (same type, same controls, about 22 points more load) and models the Phase 90. v104 added POLY OCTAVE 2 (a polyphonic octave with OCT -1, OCT +1, OCT -2 and a RANGE that keeps the notes below its cutoff whole), rebuilds POLY SHIFTER on the delay-line voice with a WINDOW control, and adds a Reamp switch to the editor.
+The published packages are `PocketX_1006.fwsc` and `BlackBox_1006.fwsc`. v106 makes PITCH SHIFT (the whole signal, -12 to +12 semitones, about 14 ms of delay) and WHAMMY on the same low-latency engine the default, retires POLY SHIFTER and DOWN TUNE (their presets open as PITCH SHIFT), adds the calibrated Range Master and makes the bank synths up to 29 % cheaper. v105 replaces POLY OCTAVE HQ with POLY OCTAVE 2 (same type, same controls, about 22 points more load) and models the Phase 90. v104 added POLY OCTAVE 2 (a polyphonic octave with OCT -1, OCT +1, OCT -2 and a RANGE that keeps the notes below its cutoff whole), rebuilds POLY SHIFTER on the delay-line voice with a WINDOW control, and adds a Reamp switch to the editor.
 
 When migrating from the original multi-effects preset format, Synth2 retains global settings and starts
 with its factory bank. Retired synth types and Drop Tune load bypassed. Firmware older than v75 cannot read
@@ -84,14 +84,11 @@ See the [build guide](docs/BUILDING.md) for the JieLi toolchain, native builds a
 
 ## Research builds (off in the release)
 
-The published firmware (v105) is built without the research work that lives in the tree. It is switched on only by
-build flags and is covered by the same host tests:
+The published firmware (v106) is built without the research work that lives in the tree. It is switched on only by
+build flags and is covered by the same host tests. The WP10 low-latency pitch engine (`engine/wp10/px_tdshift.h`) was
+research until v105 and is the default from v106: [WP10 results](docs/research/WP10-RESULTS.md),
+[sign-off](docs/research/WP10-SIGNOFF.md).
 
-- **Low-latency pitch effects (WP10).** `-DPX_DROPTUNE -DPX_PROPITCH` adds PRO PITCH SHIFT (the whole signal, -12 to
-  +12 semitones, with fine tuning) on an original time-domain engine (`engine/wp10/px_tdshift.h`), and moves WHAMMY
-  onto the same engine (SHIFT -12 to +12). POLY SHIFTER and DOWN TUNE are retired in those builds. Mean added delay is
-  about 12 ms. Example: `OP_CHANNEL=wp10 OP_TEST_VERSION=NNN OP_DSP_EXTRA='-DPX_DROPTUNE -DPX_PROPITCH' sh firmware/build.sh`.
-  Results and limits: [WP10 results](docs/research/WP10-RESULTS.md) and [sign-off](docs/research/WP10-SIGNOFF.md).
 - **Second core, block overhead, clock selection and audio scheduling (WP2 to WP8).** The measurements and decisions are in
   `docs/research/`. The 372 MHz clock selection (`OP_CLKSEL`) is off and not qualified on the current firmware; the
   release runs at the stock 360 MHz.

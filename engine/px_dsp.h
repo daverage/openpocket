@@ -18,14 +18,7 @@
 
 #include <stdint.h>
 #include "px_enhance.h"
-#ifdef PX_DROPTUNE
 #include "wp10/px_tdshift.h"                         /* WP10 DOWN TUNE (host and firmware: built only with -DPX_DROPTUNE) */
-#endif
-#ifdef PX_PROPITCH
-#ifndef PX_DROPTUNE
-#error "PX_PROPITCH is numbered after PX_PIT_DROPTUNE: build with -DPX_DROPTUNE -DPX_PROPITCH"
-#endif
-#endif
 #include "px_pedals.h"                                /* the analogue pedal circuit models (RANGEMASTER, ...) */                                /* SFX ENHANCE's state (the engine holds one) */
 #include "px_range_master.h"
 
@@ -55,16 +48,12 @@ enum { PX_GATE_NORMAL, PX_GATE_SUPPRESSOR, PX_GATE_COUNT };
 enum { PX_CMP_SQUASH, PX_CMP_STUDIO, PX_CMP_OPTO, PX_CMP_SWELL, PX_CMP_VALVE, PX_CMP_COUNT };
 enum { PX_PIT_OCTAVER, PX_PIT_WHAMMY, PX_PIT_HARMONY, PX_PIT_DETUNE, PX_PIT_POLYOCT_HQ,
        PX_PIT_LOWEST_HQ,
-       PX_PIT_POLYSHIFT,                                /* POLY SHIFTER: the whole signal moved by SHIFT and FINE, on the delay-line voice (v104; the bank and the phase vocoder are gone) */
+       PX_PIT_POLYSHIFT,                                /* retired v106: POLY SHIFTER (px_block_canonical makes it PITCH SHIFT) */
        PX_PIT_DROP,                                     /* retired Drop Tune ID, kept for saved presets */
        PX_PIT_POG_HQ,                                   /* v98: POG OCTAVE HQ, POLY OCTAVE HQ's bank with a POG-inspired CHARACTER (docs/research/POG-OCTAVE.md) */
        PX_PIT_POLY2_HQ,                                 /* v104: POLY OCTAVE 2: POG's +1 and -1 voicing at CHARACTER 0, with RANGE and OCT -2 (no OCT +2) */
-#ifdef PX_DROPTUNE
-       PX_PIT_DROPTUNE,                                 /* WP10 DOWN TUNE: the whole signal moved down (0..-12 semitones, FINE cents) by the low-latency time-domain engine (engine/wp10/px_tdshift.h), fully wet by default; new id, never PX_PIT_DROP */
-#endif
-#ifdef PX_PROPITCH
-       PX_PIT_PROPITCH,                                 /* WP10 PRO PITCH SHIFT: the whole signal moved -12..+12 semitones (FINE cents) by the same low-latency time-domain engine as DOWN TUNE (engine/wp10/px_tdshift.h; the spectral engine px_spro.h was ~110 ms late, owner: too slow); new id */
-#endif
+       PX_PIT_DROPTUNE,                                 /* retired v106: WP10 DOWN TUNE (px_block_canonical makes it PITCH SHIFT) */
+       PX_PIT_PROPITCH,                                 /* v106 PITCH SHIFT: the whole signal -12..+12 semitones (FINE cents) on the low-latency time-domain engine (engine/wp10/px_tdshift.h) */
        PX_PIT_COUNT };
 /* Type ids are stored in presets, so they are never renumbered or reused. A RESERVED id belongs to a removed effect (v99: its code is
  * gone): its name is "" (px_type_retired), the engine bypasses it, the UI and MIDI skip it, and a saved preset keeps its stored
@@ -287,8 +276,7 @@ typedef struct px_engine_s {
     float cmp_env, cmp_slow, cmp_att, cmp_rel, cmp_k, cmp_make, cmp_mix, cmp_sw, cmp_thr, cmp_rise, cmp_slowk;
     /* pitch: delay-line shifters (2 voices) + analog octaver */
     float ps_buf[PX_PS_N]; int ps_w, ps_nv;
-    float ps_ph[2], ps_inc[2], ps_W[2], ps_lvl[2], ps_off[2][2], ps_dry, ps_r, ps_rt, ps_glide, ps_invW, ps_whammy_blend;
-    float ps_pw, ps_pwt;                               /* POLY SHIFTER: the delay window now and its target (WINDOW) */
+    float ps_ph[2], ps_inc[2], ps_W[2], ps_lvl[2], ps_off[2][2], ps_dry, ps_r, ps_rt, ps_glide, ps_whammy_blend;
     px_erb_octave erb_pitch, erb_syn;
     struct {                                           /* v98 POG OCTAVE HQ (rc_pitch from CHARACTER; docs/research/POG-OCTAVE.md) */
         uint8_t on;                                    /* POG OCTAVE HQ or POLY OCTAVE 2: the 36/46-band voicing path */
@@ -304,13 +292,9 @@ typedef struct px_engine_s {
         px_bq hx_in, hx_out;                           /* its band limits: the input under 5.5 kHz (2f under 11 kHz), the output under 12 kHz */
     } pog;
     uint8_t up_stab;                                   /* v98: POLY / LOWEST OCTAVE HQ's +1 steadied (erb_bank): 0 off, 1 its level smoothed; erb_pitch only */
-#ifdef PX_DROPTUNE
     td_t dt; int dt_on;                                /* WP10 DOWN TUNE: the time-domain shifter (its own 16 KB ring) */
-#endif
-#ifdef PX_PROPITCH
-    int dt_type;                                       /* WP10: the type the time-domain shifter (dt) was set up for (DOWN TUNE or PRO PITCH SHIFT) */
+    int dt_type;                                       /* WP10: the type the time-domain shifter (dt) was set up for (DOWN TUNE or PITCH SHIFT) */
     float dt_rm;                                       /* WP10 WHAMMY: the ratio its anti-alias filter was last tuned for */
-#endif
     px_pshift psh;                                     /* POLY SHIFTER's MIX (and DOWN TUNE's) */                 /* (v49: the bank's coefficients are shared statics, px_dsp.c) */
     float erb_pitch_range;
     int erb_pitch_active;

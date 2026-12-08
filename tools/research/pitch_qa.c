@@ -351,14 +351,13 @@ static void build_cfgs(void)
     /* the other users of the ERB bank (PL-2 must leave them bit-exact): POLY OCT FUZZ (DRIVE block) and BANK ORGAN (SYNTH block) */
     addb("octfuzz", PX_B_DRIVE, PX_DRV_OCTFUZZ);
     addb("bank_organ", PX_B_SYN, PX_SYN_ORGAN);
-    /* WHAMMY: SHIFT knob = 100 (st/48 + 0.5), MIX 100, GLIDE 0 */
-    addc("whammy_p12",        PX_PIT_WHAMMY,     1, 2.0, 75, 100, 0, 0, 0);
-    addc("whammy_m12",        PX_PIT_WHAMMY,     1, 0.5, 25, 100, 0, 0, 0);
-    addc("whammy_p24",        PX_PIT_WHAMMY,     1, 4.0, 100, 100, 0, 0, 0);
-    /* POLY SHIFTER (drop tuning / capo): SHIFT, FINE 50 (= 0), MIX 100, WINDOW 100 (the default) */
+    /* WHAMMY (v106: the time-domain voice, SHIFT -12..+12 = knob 0..100), MIX 100, GLIDE 0 */
+    addc("whammy_p12",        PX_PIT_WHAMMY,     1, 2.0, 100, 100, 0, 0, 0);
+    addc("whammy_m12",        PX_PIT_WHAMMY,     1, 0.5, 0, 100, 0, 0, 0);
+    /* PITCH SHIFT (v106; POLY SHIFTER retired): SHIFT, FINE 50 (= 0), MIX 100 */
     static const int ST[] = {-1, -2, -3, -5, -7, -12, 4, 7, 12};
     static char nm[9][20];
-    for (int i = 0; i < 9; i++) { snprintf(nm[i], sizeof nm[i], "polyshift_%c%d", ST[i] < 0 ? 'm' : 'p', ST[i] < 0 ? -ST[i] : ST[i]); addc(nm[i], PX_PIT_POLYSHIFT, 1, pow(2.0, ST[i] / 12.0), knob_for(ST[i]), 50, 100, 100, 0); }
+    for (int i = 0; i < 9; i++) { snprintf(nm[i], sizeof nm[i], "pitchshift_%c%d", ST[i] < 0 ? 'm' : 'p', ST[i] < 0 ? -ST[i] : ST[i]); addc(nm[i], PX_PIT_PROPITCH, 1, pow(2.0, ST[i] / 12.0), knob_for(ST[i]), 50, 100, 0, 0); }
 }
 
 int main(int argc, char **argv)

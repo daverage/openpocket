@@ -324,10 +324,10 @@ ok(st.slot === s.slot + 1, "editor: STATE follows a footswitch pressed over HTTP
   for (let b = 0; b < cat.blocks.length; b++) await ed.setOn(b, b === pitch);
   await ed.setOn(VALVE_ACTION, false);
   await ed.setType(pitch, whammy);
-  for (const [param, value] of [[0, 75], [1, 100], [2, 0]]) await ed.setParam(pitch, param, value);
+  for (const [param, value] of [[0, 100], [1, 100], [2, 0]]) await ed.setParam(pitch, param, value);
   const fs = await ed.footswitch({ left: WHAMMY_ACTION, right: 15, stomp: true, gestures: [16, 16, 15, 15] });
   const idle = await state();
-  ok(ed.hasMomentaryWhammy && fs.left === WHAMMY_ACTION && idle.whammyUnison && idle.preset.p[pitch][0] === 75,
+  ok(ed.hasMomentaryWhammy && fs.left === WHAMMY_ACTION && idle.whammyUnison && idle.preset.p[pitch][0] === 100,
     "momentary Whammy: assigned and dry at rest, with +12 stored as SHIFT");
 
   const engine = new PxEngine(engineModule());
@@ -351,14 +351,14 @@ ok(st.slot === s.slot + 1, "editor: STATE follows a footswitch pressed over HTTP
       !heldState.whammyUnison && heldState.mode !== "tuner", "momentary Whammy: press slides an octave and long hold sustains it");
   await act("/api/up/fs_dn");
   const released = await state();
-  ok(released.whammyUnison && Math.abs(play(released) - atRest) <= 1 && released.preset.p[pitch][0] === 75,
+  ok(released.whammyUnison && Math.abs(play(released) - atRest) <= 1 && released.preset.p[pitch][0] === 100,
     "momentary Whammy: release returns to unison without editing SHIFT");
   await act("/api/down/fs_dn");
   await ed.save(released.slot);
   await ed.select(released.slot);
   const reloaded = await state();
   await act("/api/up/fs_dn");
-  ok(reloaded.whammyUnison && reloaded.preset.p[pitch][0] === 75 && reloaded.fs[0] === WHAMMY_ACTION,
+  ok(reloaded.whammyUnison && reloaded.preset.p[pitch][0] === 100 && reloaded.fs[0] === WHAMMY_ACTION,
     "momentary Whammy: save and recall keep the assignment and interval, and clear the hold");
   await act("/api/down/fs_dn"); await act("/api/down/fs_up");
   const tuner = await state();

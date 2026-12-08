@@ -107,13 +107,15 @@ footer a,.note a{color:inherit}
     </details>
   </section>
 
-  <section class="card" id="build1005">
-    <h2>What’s new in build 1005</h2>
+  <section class="card" id="build1006">
+    <h2>What’s new in build 1006</h2>
     <ul>
-      <li>POLY OCTAVE 2 replaces POLY OCTAVE HQ: same type and controls, so saved presets keep their settings; it costs about 22 points more load.</li>
-      <li>A Phase 90 model for the phaser.</li>
+      <li>PITCH SHIFT: the whole signal moved -12 to +12 semitones with fine tuning, chords included, on a low-latency engine (about 14 ms). It replaces POLY SHIFTER; saved POLY SHIFTER presets become PITCH SHIFT with the same settings.</li>
+      <li>WHAMMY runs on the same engine (SHIFT -12 to +12): chords stay whole and the attack is no longer delayed.</li>
+      <li>The calibrated Range Master replaces the Rangemaster, with its own GAIN control.</li>
+      <li>The bank synths (CHOIR, PIPE ORGAN, BRASS, ARCADE) use up to 29 % less processing, with no change in sound. Factory preset 20 is now DROP D.</li>
     </ul>
-    <div class="row links"><a href="WHATS-NEW-v105.md">Build 1005 release notes</a><a href="SOUNDS-AND-CONTROLS.md">Pedal controls guide</a></div>
+    <div class="row links"><a href="WHATS-NEW-v106.md">Build 1006 release notes</a><a href="SOUNDS-AND-CONTROLS.md">Pedal controls guide</a></div>
   </section>
 
   <section class="card">
@@ -220,7 +222,7 @@ let sawV21 = false;
 
 if (!navigator.requestMIDIAccess) { $("nomidi").hidden = false; $("connect").disabled = true; }
 $("testchan").hidden = !CHANNEL;
-$("build1005").hidden = !!CHANNEL;
+$("build1006").hidden = !!CHANNEL;
 
 async function loadManifest() {
   try {
@@ -230,7 +232,7 @@ async function loadManifest() {
     if (!Number.isInteger(m.version) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version} · build ${900 + m.version}` + (CHANNEL ? ` (${CHANNEL})` : "");
-    if (m.version < 105) $("build1005").hidden = true;
+    if (m.version < 106) $("build1006").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;

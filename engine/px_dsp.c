@@ -263,36 +263,20 @@ static const char *const PN_WHAM[] = {"SHIFT", "MIX", "GLIDE"};
 static const char *const PN_HARM[] = {"INTERVAL", "MIX"};
 static const char *const PN_DET[] = {"CENTS", "MIX"};
 static const char *const PN_PSH[] = {"SHIFT", "FINE", "MIX", "WINDOW"};   /* v75 POLY SHIFTER (v104: WINDOW replaces ATTACK) */
-#ifdef PX_DROPTUNE
 static const char *const PN_DROP[] = {"SHIFT", "FINE", "MIX"};   /* WP10 DOWN TUNE: SHIFT -12..+12 semitones, FINE -50..+50 cents, MIX (100 = fully wet) */
-#endif
-#ifdef PX_PROPITCH
-static const char *const PN_PROP[] = {"SHIFT", "FINE", "MIX"};   /* WP10 PRO PITCH SHIFT: SHIFT -12..+12 semitones, FINE -50..+50 cents, MIX (100 = fully wet) */
-#endif
+static const char *const PN_PROP[] = {"SHIFT", "FINE", "MIX"};   /* WP10 PITCH SHIFT: SHIFT -12..+12 semitones, FINE -50..+50 cents, MIX (100 = fully wet) */
 static const char *const PN_POG[] = {"DRY", "OCT -1", "OCT +1", "OCT +2", "CHARACTER"};   /* v98 POG OCTAVE HQ */
 static const tdef T_PITCH[PX_PIT_COUNT] = {
     {"OCTAVER", 5, PN_OCT},
     {"WHAMMY", 3, PN_WHAM}, {"HARMONIZER", 2, PN_HARM},
     {"DETUNE", 2, PN_DET}, {"POLY OCTAVE 2", 5, PN_POLY_HQ},   /* v105: type 4 now runs the POLY OCTAVE 2 voicing (POG's +1/-1, RANGE note gate, OCT -2); the v73..v104 POLY OCTAVE HQ is gone */
     {"LOWEST OCTAVE HQ", 4, PN_POLY_HQ},   /* DRY, OCT -1, OCT +1, RANGE (the same note cut as POLY OCTAVE HQ) */
-#ifdef PX_PROPITCH
-    {"", 0, 0},                            /* WP10: POLY SHIFTER is retired (PRO PITCH SHIFT replaces it; the id stays for saved presets) */
-#else
-    {"POLY SHIFTER", 4, PN_PSH},           /* v75: SHIFT -12..+12 semitones, FINE -50..+50 cents, MIX, WINDOW (v104: the delay-line grain: short = less delay, more warble; long = smoother, more delay; 100 = 1400 samples) */
-#endif
+    {"", 0, 0},                            /* POLY SHIFTER: retired in v106 (a saved one becomes PITCH SHIFT, same SHIFT, FINE, MIX: px_block_canonical) */
     {"", 0, 0},                          /* retired Drop Tune ID */
     {"POG OCTAVE HQ", 5, PN_POG},          /* v98: POLY OCTAVE HQ with a POG-inspired CHARACTER (0: POLY OCTAVE HQ itself) */
     {"", 0, 0},                            /* v104 POLY OCTAVE 2's own id: retired in v105 (px_block_canonical moves it to type 4, same controls) */
-#ifdef PX_DROPTUNE
-#ifdef PX_PROPITCH
-    {"", 0, 0},                            /* WP10: DOWN TUNE is retired in the PRO PITCH build (its engine runs PRO PITCH SHIFT and WHAMMY; the id stays) */
-#else
-    {"DOWN TUNE", 3, PN_DROP},             /* WP10: low-latency whole-signal drop, new id */
-#endif
-#endif
-#ifdef PX_PROPITCH
-    {"PRO PITCH SHIFT", 3, PN_PROP},       /* WP10: polyphonic spectral shift, new id */
-#endif
+    {"", 0, 0},                            /* WP10 DOWN TUNE: retired in v106 (a saved one becomes PITCH SHIFT: px_block_canonical) */
+    {"PITCH SHIFT", 3, PN_PROP},           /* v106: the whole signal -12..+12 st on the time-domain engine (WP10 PITCH SHIFT) */
 };
 
 static const char *const PN_AWAH[] = {"SENS", "RESO", "RANGE", "DECAY"};
@@ -431,12 +415,16 @@ int px_ntypes(int b)
 int px_type_canonical(int b, int t)
 {
     if (b == PX_B_PITCH && t == PX_PIT_POLY2_HQ) return PX_PIT_POLYOCT_HQ;
+    if (b == PX_B_PITCH && (t == PX_PIT_POLYSHIFT || t == PX_PIT_DROPTUNE)) return PX_PIT_PROPITCH;   /* v106 */
     if (b == PX_B_BST && t == PX_BST_RANGEMASTER_LEGACY) return PX_BST_RANGEMASTER;
     return t;
 }
 void px_block_canonical(int b, uint8_t *type, uint8_t *p)
 {
     if (b == PX_B_BST && *type == PX_BST_RANGEMASTER_LEGACY) p[3] = 50;
+    if (b == PX_B_PITCH && (*type == PX_PIT_POLYSHIFT || *type == PX_PIT_DROPTUNE)) {   /* v106: POLY SHIFTER and DOWN TUNE become PITCH SHIFT (the same SHIFT, FINE, MIX) */
+        *type = PX_PIT_PROPITCH; p[3] = p[4] = 0;
+    }
     *type = (uint8_t)px_type_canonical(b, *type);
 }
 /* v75: ENHANCE (SFX type 9), RANGEMASTER, EP BOOST and MAXIMIZER (SFX types 10..12, test builds 929..931); they live in the BST block now. A preset that still holds one has it
@@ -637,23 +625,11 @@ int px_param_text(int b, int t, int k, int v, char *buf)
             }
             return 1;
         }
-        if (t == PX_PIT_POLYSHIFT && k == 0) { put_int(buf, (int)(x * 24.0f + 0.5f) - 12, 1); return 1; }              /* SHIFT in semitones */
-#ifdef PX_DROPTUNE
-        if (t == PX_PIT_DROPTUNE && k == 0) { put_int(buf, (int)(x * 24.0f + 0.5f) - 12, 1); return 1; }                     /* SHIFT in semitones */
-        if (t == PX_PIT_DROPTUNE && k == 1) { put_int(buf, (int)((x - 0.5f) * 100.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }
-#endif
-#ifdef PX_PROPITCH
         if (t == PX_PIT_PROPITCH && k == 0) { put_int(buf, (int)(x * 24.0f + 0.5f) - 12, 1); return 1; }
         if (t == PX_PIT_PROPITCH && k == 1) { put_int(buf, (int)((x - 0.5f) * 100.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }
-#endif
-        if (t == PX_PIT_POLYSHIFT && k == 1) { put_int(buf, (int)((x - 0.5f) * 100.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }   /* FINE in cents */
         if (t == PX_PIT_HARMONY && k == 0) { put_str(buf, HARM_TXT[harm_idx(v)]); return 1; }
         if (t == PX_PIT_WHAMMY && k == 0) {
-#ifdef PX_PROPITCH
             float st = (x - 0.5f) * 24.0f;                  /* WP10: SHIFT -12..+12 st (the time-domain voice is good to +-12: beyond +14 it wobbles, a second stage made late blocks) */
-#else
-            float st = (x - 0.5f) * 48.0f;
-#endif
             put_int(buf, (int)(st + (st >= 0 ? 0.5f : -0.5f)), 1); return 1; }
         if (t == PX_PIT_DETUNE && k == 0) { put_int(buf, (int)(3.0f + x * 27.0f + 0.5f), 0); return 1; }
         break;
@@ -768,12 +744,8 @@ static const fact_spec FACT[] = {
     {"ROTARY",        51, {FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 55, 0, 0)}},
     /* 18..20 pitch */
     {"POLY OCTAVES",  55, {FB(PX_B_PITCH, PX_PIT_POLYOCT_HQ, 55, 60, 45, 100, 40)}},
-#ifdef PX_PROPITCH
-    {"WHAMMY +12",    49, {FB(PX_B_PITCH, PX_PIT_WHAMMY, 100, 50, 35, 0, 0)}},   /* (WP10: SHIFT spans -12..+12) */
-#else
-    {"WHAMMY +12",    49, {FB(PX_B_PITCH, PX_PIT_WHAMMY, 75, 50, 35, 0, 0)}},
-#endif
-    {"DETUNE",        50, {FB(PX_B_PITCH, PX_PIT_DETUNE, 45, 50, 0, 0, 0)}},
+    {"WHAMMY +12",    49, {FB(PX_B_PITCH, PX_PIT_WHAMMY, 100, 50, 35, 0, 0)}},   /* (v106: on the time-domain voice, SHIFT -12..+12) */
+    {"DROP D",        50, {FB(PX_B_PITCH, PX_PIT_PROPITCH, 42, 50, 100, 0, 0)}},   /* v106: PITCH SHIFT -2 semitones, fully wet (was DETUNE) */
     /* 21..24 synths */
     {"SQUARE LEAD",   32, {FB(PX_B_SYN, PX_SYN_SQUARE, 60, 40, 55, 100, 0)}},
     {"JAZZ ORGAN",    35, {FB(PX_B_SYN, PX_SYN_ORGAN, 10, 50, 25, 50, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 50, 0, 0)}},
@@ -1011,41 +983,6 @@ static void rc_pitch(px_engine *e)
             e->ps_lvl[0] *= powf(100.0f / (float)q[3], PX_POLY_RANGE_MAKEUP) * powf(10.0f, PX_POLY_RANGE_LIFT * 0.05f * (fade > 1.0f ? 1.0f : fade));
         }
         break;
-    case PX_PIT_POLYSHIFT: {                           /* v104 virtual capo: the full-band delay-line voice (as WHAMMY's), the whole signal moved by SHIFT + CENTS */
-        const int st = (int)(f01(q[0]) * 24.0f + 0.5f) - 12;
-        const float semis = (float)st + (f01(q[1]) - 0.5f);
-        e->ps_nv = 0; e->ps_dry = 0.0f; e->ps_lvl[0] = 1.0f;   /* the wet voice alone: MIX scales it (pitch_run's WHAMMY-style branch) */
-        e->ps_pwt = 600.0f + 8.0f * f01(q[3]) * 100.0f;   /* WINDOW: 600 (0) .. 1400 (100) samples; glided per sample (ps_pw), not in GL_F */
-        if (e->ps_pw <= 0.0f) e->ps_pw = e->ps_pwt;
-        e->ps_rt = expf(semis * 0.05776227f);          /* 2^(semis/12) */
-        if (e->ps_r <= 0.0f) e->ps_r = e->ps_rt;
-        e->ps_glide = 0.002f;                          /* a turned SHIFT glides over ~10 ms, both ways */
-        e->psh.mix = f01(q[2]);
-    } break;
-#ifdef PX_DROPTUNE
-    case PX_PIT_DROPTUNE: {                            /* WP10: SHIFT -12..+12 st, FINE +-50 cents; one time-domain voice, MIX scales it (dry otherwise) */
-        const int st = (int)(f01(q[0]) * 24.0f + 0.5f) - 12;
-        const float semis = (float)st + (f01(q[1]) - 0.5f);
-        e->ps_nv = 0; e->ps_dry = 0.0f; e->ps_lvl[0] = 1.0f;
-        e->ps_rt = expf(semis * 0.05776227f);
-        if (e->ps_r <= 0.0f) e->ps_r = e->ps_rt;
-        e->ps_glide = 0.002f;
-        e->psh.mix = f01(q[2]);
-        if (!e->dt_on
-#ifdef PX_PROPITCH
-            || e->dt_type != PX_PIT_DROPTUNE
-#endif
-            ) {
-            td_opt_t o; td_defaults(&o);               /* the measured Drop Tune configuration (docs/research/WP10-RESULTS.md) */
-            o.W = 2048; o.L = 768; o.cl = 512; o.js = 4; o.omax = 1200; o.herm = 1; o.refine = 1; o.onset = 1; o.onth = 20.0f; o.mode = 2;
-            td_init(&e->dt, 0.0, &o); e->dt_on = 1;
-#ifdef PX_PROPITCH
-            e->dt_type = PX_PIT_DROPTUNE;
-#endif
-        }
-    } break;
-#endif
-#ifdef PX_PROPITCH
     case PX_PIT_PROPITCH: {                            /* WP10: SHIFT -12..+12 st, FINE +-50 cents; the same time-domain voice as DOWN TUNE (no latency), MIX scales it */
         const int st = (int)(f01(q[0]) * 24.0f + 0.5f) - 12;
         const float semis = (float)st + (f01(q[1]) - 0.5f);
@@ -1057,40 +994,28 @@ static void rc_pitch(px_engine *e)
         if (!e->dt_on || e->dt_type != PX_PIT_PROPITCH) {
             td_opt_t o; td_defaults(&o);               /* the Drop Tune configuration, plus the up-shift guard */
             o.W = 2048; o.L = 768; o.cl = 512; o.js = 4; o.omax = 1200; o.herm = 1; o.refine = 1; o.onset = 1; o.onth = 20.0f; o.mode = 2; o.aa = 1;
-            o.dsoft = 500; o.lmin = 250; o.cthr = 0.85f; o.rehold = 128;   /* down-shifts splice early, whenever the waveform matches (mean delay 12 ms instead of 23) */
+            o.dsoft = 700; o.lmin = 250; o.cthr = 0.85f; o.rehold = 128;   /* down-shifts splice early on a good match (mean delay 14 ms instead of 27); v106: from 700 samples (500 could not reach a low E's period: -16 cents at -2, -143 at -12) */
             o.ucl = 512; o.ujs = 4; o.ucs = 8; o.uomax = 1200; o.ulead = 256; o.uL = 384;   /* the up-shift's search is spread over 256 samples (a synchronous full search made late blocks on the pedal, a light one made the upper registers wobble) and its crossfade is 384 */
             td_init(&e->dt, 0.0, &o); e->dt_on = 1; e->dt_type = PX_PIT_PROPITCH;
         }
         if (e->ps_rt > 1.0f) td_lowpass(&e->dt, 0.45f / e->ps_rt);   /* nothing may fold back over fs/2 after an up-shift */
         else { for (int k = 0; k < 5; ++k) e->dt.aab[k] = 0.0f; e->dt.aaz[0] = e->dt.aaz[1] = 0.0f; }
     } break;
-#endif
     case PX_PIT_WHAMMY: {
-#ifdef PX_PROPITCH
         float st = (f01(q[0]) - 0.5f) * 24.0f, m = f01(q[1]);
-#else
-        float st = (f01(q[0]) - 0.5f) * 48.0f, m = f01(q[1]);
-#endif
-#ifdef PX_PROPITCH
-        e->ps_nv = 0; e->ps_dry = 0.0f; e->ps_lvl[0] = m; e->psh.mix = m;   /* WP10: WHAMMY runs on PRO PITCH SHIFT's time-domain voice (SHIFT -12..+12 st, MIX, GLIDE) */
+        e->ps_nv = 0; e->ps_dry = 0.0f; e->ps_lvl[0] = m; e->psh.mix = m;   /* WP10: WHAMMY runs on PITCH SHIFT's time-domain voice (SHIFT -12..+12 st, MIX, GLIDE) */
         e->ps_rt = expf(st * 0.05776227f);
         if (e->ps_r <= 0.0f) e->ps_r = e->ps_rt;
         e->ps_glide = onepole_k(sr, 0.003f + f01(q[2]) * f01(q[2]) * 0.6f);
         if (!e->dt_on || e->dt_type != PX_PIT_WHAMMY) {
-            td_opt_t o; td_defaults(&o);               /* PRO PITCH SHIFT's configuration */
+            td_opt_t o; td_defaults(&o);               /* PITCH SHIFT's configuration */
             o.W = 2048; o.L = 768; o.cl = 512; o.js = 4; o.omax = 1200; o.herm = 1; o.refine = 1; o.onset = 1; o.onth = 20.0f; o.mode = 2; o.aa = 1;
-            o.dsoft = 500; o.lmin = 250; o.cthr = 0.85f; o.rehold = 128;
+            o.dsoft = 700; o.lmin = 250; o.cthr = 0.85f; o.rehold = 128;
             o.ucl = 512; o.ujs = 4; o.ucs = 8; o.uomax = 1200; o.ulead = 256; o.uL = 384;
             td_init(&e->dt, 0.0, &o); e->dt_on = 1; e->dt_type = PX_PIT_WHAMMY; e->dt_rm = 1.0f;
         }
         break;
-#endif
-        e->ps_nv = 1; e->ps_dry = 1.0f - m; e->ps_lvl[0] = m;
-        e->ps_W[0] = 1400.0f; e->ps_invW = 1.0f / 1400.0f;
-        e->ps_rt = expf(st * 0.05776227f);             /* 2^(st/12) */
-        if (e->ps_r <= 0.0f) e->ps_r = e->ps_rt;
-        e->ps_glide = onepole_k(sr, 0.003f + f01(q[2]) * f01(q[2]) * 0.6f);
-    } break;
+    }
     case PX_PIT_HARMONY: {
         float r = expf((float)HARM_ST[harm_idx(q[0])] * 0.05776227f);
         e->ps_nv = 1; e->ps_dry = 1.0f; e->ps_lvl[0] = f01(q[1]) * 1.1f;
@@ -1129,13 +1054,7 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     case PX_BST_ACOUSTIC: d[0] = 55; d[1] = 40; d[3] = 0; break;               /* LOW CUT about 70 Hz, DEQUACK 40, BODY flat, NOTCH off, LEVEL 0 dB */
     case PX_BST_SIGNATURE: d[0] = 60; d[1] = 55; d[2] = 25; d[3] = 30; break;  /* BODY, FOCUS, RICHNESS, PUNCH, LEVEL 0 dB */
     }
-#ifdef PX_DROPTUNE
-    if (blk == PX_B_PITCH && type == PX_PIT_DROPTUNE) { d[0] = 42; d[1] = 50; d[2] = 100; }   /* -2 semitones (drop D), no fine, fully wet */
-#endif
-#ifdef PX_PROPITCH
     if (blk == PX_B_PITCH && type == PX_PIT_PROPITCH) { d[0] = 100; d[1] = 50; d[2] = 100; }  /* +12 semitones (octave up), no fine, fully wet */
-#endif
-    if (blk == PX_B_PITCH && type == PX_PIT_POLYSHIFT) d[3] = 100;             /* WINDOW 100 = 1400 samples, the voice as first approved */
     if (blk == PX_B_SFX && type == PX_SFX_LOFI) d[2] = 25;                    /* keep the pick present at the stock mix */
     if (blk == PX_B_COMP && type == PX_CMP_SWELL) d[2] = 16;                   /* Allow headroom on sustained guitar. */
     if (blk == PX_B_FILTER && type == PX_FLT_ENVWAH) d[2] = 45;               /* keep the stock sweep grounded on low strings */
@@ -2404,7 +2323,6 @@ static __attribute__((noinline)) void ps_voice_run(const float *buf, int w, floa
     *ph = a0; off[0] = o0; off[1] = o1;
 }
 /* PITCH's shifters: POLY OCT, WHAMMY, HARMONY, DETUNE */
-#ifdef PX_PROPITCH
 /* WHAMMY on the time-domain voice: feathered to the dry near unison, the anti-alias filter follows the larger of the ratio and its target (its own function: td_run's frame stays small) */
 static __attribute__((noinline)) void td_whammy_run(px_engine *e, float *xb, int n0, float strim)
 {
@@ -2420,14 +2338,10 @@ static __attribute__((noinline)) void td_whammy_run(px_engine *e, float *xb, int
     }
     e->ps_r = r; e->ps_whammy_blend = blend; e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
 }
-#endif
-#ifdef PX_DROPTUNE
 static __attribute__((noinline)) void td_run(px_engine *e, float *xb, int n0, float strim)   /* WP10: time-domain voice per sample; the dry is mixed in only if MIX < 100 */
 {
     const float mm = e->psh.mix, rt = e->ps_rt, gl = e->ps_glide; float r = e->ps_r;
-#ifdef PX_PROPITCH
     if (e->dt_type == PX_PIT_WHAMMY) { td_whammy_run(e, xb, n0, strim); return; }
-#endif
     for (int k = 0; k < n0; ++k) {
         r += (rt - r) * gl; td_set_ratio(&e->dt, r);
         const float x = xb[k], wet = td_sample(&e->dt, x);
@@ -2435,17 +2349,10 @@ static __attribute__((noinline)) void td_run(px_engine *e, float *xb, int n0, fl
     }
     e->ps_r = r; e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
 }
-#endif
 static __attribute__((noinline)) void pitch_run(px_engine *e, int type, float *xb, int n0, float strim)
 {
-#ifdef PX_DROPTUNE
-#ifdef PX_PROPITCH
-    if ((1u << type) & ((1u << PX_PIT_DROPTUNE) | (1u << PX_PIT_PROPITCH) | (1u << PX_PIT_WHAMMY)))   /* one mask test: a chain of compares grew this frame by 8 bytes */
-#else
-    if (type == PX_PIT_DROPTUNE)
-#endif
+    if ((1u << type) & ((1u << PX_PIT_PROPITCH) | (1u << PX_PIT_WHAMMY)))   /* one mask test: a chain of compares grew this frame by 8 bytes */
         { td_run(e, xb, n0, strim); return; }          /* WP10 (its own function: pitch_run's frame stays the default build's, the second core's stack has no room on the POLY OCTAVE path) */
-#endif
     if (type == PX_PIT_LOWEST_HQ) {
         for (int k = 0; k < n0; ++k) xb[k] = lowest_pitch_run(e, xb[k]) * strim;
         e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
@@ -2511,30 +2418,6 @@ static __attribute__((noinline)) void pitch_run(px_engine *e, int type, float *x
                 y[k] = x * dry;
             }
             e->ps_w = w;
-        }
-        if (type == PX_PIT_WHAMMY || type == PX_PIT_POLYSHIFT) {   /* (POLY SHIFTER: MIX scales the feather, its dry is 0) */
-            const float mm = type == PX_PIT_POLYSHIFT ? e->psh.mix : 1.0f;
-            float r = e->ps_r, blend = e->ps_whammy_blend;
-            float a0 = e->ps_ph[0], o0 = e->ps_off[0][0], o1 = e->ps_off[0][1];
-            const float rt = e->ps_rt, gl = e->ps_glide, invW = e->ps_invW, W = e->ps_W[0], lvl = e->ps_lvl[0];
-            const int poly = type == PX_PIT_POLYSHIFT;
-            float pw = e->ps_pw;                       /* POLY SHIFTER's window (its own glide); WHAMMY keeps W and invW */
-            const float pwt = e->ps_pwt;
-            int w = w0;
-            for (int k = 0; k < n; k++) {
-                r += (rt - r) * gl;
-                if (poly) pw += (pwt - pw) * gl;
-                blend = whammy_blend(blend, r);
-                if (blend != 0.0f) {
-                    const float wet = poly ? ps_step(e->ps_buf, w, &a0, &o0, &o1, (1.0f - r) * (1.0f / pw), pw, xs)
-                                           : ps_step(e->ps_buf, w, &a0, &o0, &o1, (1.0f - r) * invW, W, xs);
-                    xb[k] = whammy_mix(xb[k], (y[k] + wet * lvl) * strim, blend * mm);
-                }
-                if (++w >= PX_PS_N) w = 0;
-            }
-            e->ps_r = r; e->ps_whammy_blend = blend; if (poly) e->ps_pw = pw;
-            e->ps_ph[0] = a0; e->ps_off[0][0] = o0; e->ps_off[0][1] = o1;
-            continue;
         }
         for (int v = 0; v < e->ps_nv; v++)
             ps_voice_run(e->ps_buf, w0, &e->ps_ph[v], e->ps_off[v], e->ps_inc[v], e->ps_W[v], e->ps_lvl[v], y, n, xs);
@@ -2849,41 +2732,17 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                         x = x * e->ps_dry + erb_octaves(e, &e->erb_pitch, x, e->ps_lvl[1], e->ps_lvl[0], e->erb_pitch_range);
                         break;
                     }
-#ifdef PX_DROPTUNE
-                    if (pit_t == PX_PIT_DROPTUNE
-#ifdef PX_PROPITCH
-                        || pit_t == PX_PIT_PROPITCH || pit_t == PX_PIT_WHAMMY
-#endif
-                        ) {   /* WP10 (the Bluetooth image's sample path; the runs: pitch_run) */
+                    if (pit_t == PX_PIT_PROPITCH || pit_t == PX_PIT_WHAMMY) {   /* WP10 (the Bluetooth image's sample path; the runs: pitch_run) */
                         e->ps_r += (e->ps_rt - e->ps_r) * e->ps_glide; td_set_ratio(&e->dt, e->ps_r);
-#ifdef PX_PROPITCH
                         if (pit_t == PX_PIT_WHAMMY) {
                             const float wet = td_sample(&e->dt, x), blend = whammy_blend(e->ps_whammy_blend, e->ps_r); e->ps_whammy_blend = blend;
                             x = whammy_mix(x, ((1.0f - e->psh.mix) * x + e->psh.mix * wet) * strim, blend);
                             xb[k] = x; continue;           /* (strim is applied: not again after the switch) */
                         }
-#endif
                         x = (x + (td_sample(&e->dt, x) - x) * e->psh.mix) * strim;
                         xb[k] = x; continue;
                     }
-#endif
                     e->ps_buf[e->ps_w] = x;
-                    if (pit_t == PX_PIT_WHAMMY || pit_t == PX_PIT_POLYSHIFT) {   /* (POLY SHIFTER: MIX scales the feather) */
-                        const float mm = pit_t == PX_PIT_POLYSHIFT ? e->psh.mix : 1.0f;
-                        e->ps_r += (e->ps_rt - e->ps_r) * e->ps_glide;
-                        if (pit_t == PX_PIT_POLYSHIFT) e->ps_pw += (e->ps_pwt - e->ps_pw) * e->ps_glide;
-                        const float blend = whammy_blend(e->ps_whammy_blend, e->ps_r);
-                        e->ps_whammy_blend = blend;
-                        if (blend != 0.0f) {
-                            const int poly = pit_t == PX_PIT_POLYSHIFT;
-                            const float inc = poly ? (1.0f - e->ps_r) * (1.0f / e->ps_pw) : (1.0f - e->ps_r) * e->ps_invW;
-                            const float wet = ps_voice_al(e->ps_buf, e->ps_w, &e->ps_ph[0], e->ps_off[0], inc, poly ? e->ps_pw : e->ps_W[0]);
-                            x = whammy_mix(x, (x * e->ps_dry + wet * e->ps_lvl[0]) * strim, blend * mm);
-                        }
-                        if (++e->ps_w >= PX_PS_N) e->ps_w = 0;
-                        xb[k] = x;
-                        continue;
-                    }
                     float y = x * e->ps_dry;
                     for (int v = 0; v < e->ps_nv; v++)
                         y += ps_voice_al(e->ps_buf, e->ps_w, &e->ps_ph[v], e->ps_off[v], e->ps_inc[v], e->ps_W[v]) * e->ps_lvl[v];

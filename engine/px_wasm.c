@@ -17,9 +17,9 @@ static float a_in[A_FR], a_out[A_FR];
 static float a_gain = 0.64f, a_mg = 1.0f;
 static int a_bypass, a_tmute, a_nan, a_has_global;
 
-void *memcpy(void *d, const void *s, unsigned long n) { char *a = d; const char *b = s; while (n--) *a++ = *b++; return d; }
-void *memset(void *d, int c, unsigned long n) { char *a = d; while (n--) *a++ = (char)c; return d; }
-int memcmp(const void *x, const void *y, unsigned long n) { const unsigned char *a = x, *b = y; for (; n; n--, a++, b++) if (*a != *b) return *a < *b ? -1 : 1; return 0; }   /* (v38) */
+void *memcpy(void *d, const void *s, unsigned n) { char *a = d; const char *b = s; while (n--) *a++ = *b++; return d; }
+void *memset(void *d, int c, unsigned n) { char *a = d; while (n--) *a++ = (char)c; return d; }
+int memcmp(const void *x, const void *y, unsigned n) { const unsigned char *a = x, *b = y; for (; n; n--, a++, b++) if (*a != *b) return *a < *b ? -1 : 1; return 0; }   /* (v38) */
 
 #define EXPORT(name) __attribute__((export_name(#name)))
 

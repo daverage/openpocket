@@ -95,11 +95,26 @@ static const float BS_STOPS[4][8] = {
 #define BS_BAND erb_oband
 #define BS_FC erb_ofc
 #endif
+/* v106 efficiency: each band's last harmonic (k fc under 4600 Hz, the test the loop made with a division per band per step), once per
+ * rate; and the voice's last harmonic with a weight. The loop stops at the lower of the two: the steps it skips added nothing (their
+ * weight is 0, or the band's limit stopped them), so the output is bit-identical (tests/equiv.sh). */
+static uint8_t bs_kband[BS_NB];
+static float bs_kband_rate;
 static PX_HOT float bs_bank(px_engine *e, float x)
 {
     px_erb_octave *s = &e->erb_syn;
     px_bsyn *b = &e->bs;
     float y = 0.0f, yl = 0.0f, ym = 0.0f;   /* (y: the upper multiples; yl the 16', ym the 8': the choir's sections) */
+    if (bs_kband_rate != erb_rate) {
+        for (int i = 0; i < BS_NB; ++i) {
+            const float lim = 4600.0f / BS_FC[i];
+            int k = 1; while (k < 8 && (float)(k + 1) < lim) ++k;
+            bs_kband[i] = (uint8_t)k;
+        }
+        bs_kband_rate = erb_rate;
+    }
+    int ktop = 1;                                       /* (k 7 has no weight: k 8 reads w[7]) */
+    if (b->w[7] != 0.0f) ktop = 8; else for (int k = 6; k >= 2; --k) if (b->w[k] != 0.0f) { ktop = k; break; }
     for (int i = 0; i < BS_NB; ++i) {
         const px_erb_band *f = &BS_BAND[i];
         const float real = f->b0 * x + s->z1[i].r, imag = s->z1[i].i;
@@ -122,8 +137,8 @@ static PX_HOT float bs_bank(px_engine *e, float x)
         ym += w[1] * real;
         /* harmonics k = 2..8 while k fc stays under the bank's 5.5 kHz limit */
         float pr = ur, pi = ui;
-        const float lim = 4600.0f / BS_FC[i];
-        for (int k = 2; k <= 8 && (float)k < lim; ++k) {
+        const int kend = bs_kband[i] < ktop ? bs_kband[i] : ktop;
+        for (int k = 2; k <= kend; ++k) {
             const float nr = pr * ur - pi * ui; pi = pr * ui + pi * ur; pr = nr;
             const float wk = k <= 6 ? w[k] : (k == 8 ? w[7] : 0.0f);
             if (wk != 0.0f) y += wk * 0.6f * mag * pr;

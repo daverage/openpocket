@@ -103,33 +103,20 @@ $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/hum_test.c firmw
 run_summary 1 build/hum_test
 $CC -O2 -w tests/tunersim.c -lm -o build/tunersim
 run_summary 1 build/tunersim
-# POLY SHIFTER, the delay-line voice (v104; the bank and v75's phase vocoder retired): chord energy, semitones, bounds
-$CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/pshift_test.c firmware/px_math.c -lm -o build/pshift_test
-run_summary 1 build/pshift_test
 # POLY OCTAVE 2 (v104): POG's +1 and -1 at CHARACTER 0 with RANGE and OCT -2: bounds, OCT -2 and RANGE act, +1 steady as POG's (both pitch paths)
 for runs in 1 0; do
   $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/poly2_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/poly2_test_$runs
   run_summary 1 build/poly2_test_$runs
 done
-# POLY SHIFTER at unison is the dry input at every MIX, glides settle both ways, a semitone still shifts, WINDOW turns click-free (both pitch paths: the Bluetooth image is PX_RUNS=0)
-for runs in 1 0; do
-  $CC -O2 -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/pshift_unison_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/pshift_unison_$runs
-  run_summary 1 build/pshift_unison_$runs
-done
 for runs in 1 0; do
   $CC -O2 -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/whammy_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/whammy_test
   run_summary 1 build/whammy_test
 done
-# WP10 DOWN TUNE (new pitch id, built only with -DPX_DROPTUNE: the default build never contains it): defaults, semitones 0..-12 within 10 cents, chord, attack, bounds (both pitch paths)
+# PITCH SHIFT (v106, WP10 time-domain engine) and WHAMMY on it: defaults, semitones -12..+12 within 10 cents, chord, latency, bounds (both pitch paths)
 for runs in 1 0; do
-  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -DPX_DROPTUNE -Iengine tests/engine/droptune_test.c firmware/px_math.c -lm -o build/droptune_test_$runs
-  run_summary 1 build/droptune_test_$runs
-done
-# WP10 PRO PITCH SHIFT (new pitch id after DOWN TUNE, built only with -DPX_DROPTUNE -DPX_PROPITCH): defaults, semitones -12..+12 within 10 cents, chord, latency, bounds (both pitch paths)
-for runs in 1 0; do
-  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -DPX_DROPTUNE -DPX_PROPITCH -Iengine tests/engine/propitch_test.c firmware/px_math.c -lm -o build/propitch_test_$runs
+  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/propitch_test.c firmware/px_math.c -lm -o build/propitch_test_$runs
   run_summary 1 build/propitch_test_$runs
-  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -DPX_DROPTUNE -DPX_PROPITCH -Iengine tests/engine/whammy_td_test.c firmware/px_math.c -lm -o build/whammy_td_test_$runs
+  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/whammy_td_test.c firmware/px_math.c -lm -o build/whammy_td_test_$runs
   run_summary 1 build/whammy_td_test_$runs
 done
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/global_test.c firmware/px_math.c -lm -o build/global_test
