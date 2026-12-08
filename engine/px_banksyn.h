@@ -455,7 +455,7 @@ static void bs_run(px_engine *e, int t, float *xb, int n, float strim)
     px_bsyn *b = &e->bs;
     const float sr = e->sr;
 #if PX_WP4_ERB
-    float wv[PX_MAX_BLOCK];                              /* v107: the bank's output for the whole call, from both cores */
+    static float wv[PX_MAX_BLOCK];                       /* v107: the bank's output for the whole call, from both cores (static: not on CPU1's 2.8 KB stack) */
     const int par = bs_chain_par(e, xb, wv, n);
 #else
     const int par = 0; float *const wv = xb;

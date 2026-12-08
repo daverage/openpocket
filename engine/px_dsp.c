@@ -2638,7 +2638,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         if (sblk == PX_B_DRIVE && drv_t == PX_DRV_FUZZFACE) { pxp_ff_block(&e->ff, xb, n, strim); e->dn = ((n - 1) & 1) ? 1e-15f : -1e-15f; goto faded; }   /* v107: over the block */
         if (sblk == PX_B_DRIVE && drv_t == PX_DRV_OCTFUZZ) {   /* v99 (was SYNTH): the octaves on its own bank, the Fuzz Face clipper, tone, level */
 #if PX_WP4_ERB
-            float eo[PX_MAX_BLOCK];                    /* v107: the bank's bands on two cores (bit-identical to the loop below) */
+            static float eo[PX_MAX_BLOCK];             /* v107: the bank's bands on two cores (bit-identical to the loop below; static: not on CPU1's 2.8 KB stack) */
             if (eo_octaves_par(&e->ofz.erb, xb, eo, n, e->ofz.lvl[0], e->ofz.lvl[1], ERB_FULL))
                 for (int k = 0; k < n; ++k) xb[k] = xb[k] + eo[k];
             else
