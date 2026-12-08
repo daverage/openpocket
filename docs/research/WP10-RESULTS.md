@@ -71,3 +71,9 @@ Conditions: 80 Hz input high-pass, synthetic E2/B2/E3 chords, GuitarSet 4 takes 
 - `tests/engine/propitch_test.c` (both pitch paths, wired into `run_tests.sh`): 220 Hz sine within 10 cents at -12, -7, -5, -1, 0, +1, +5, +7, +12 (measured within 0.5 cent); chord at +7 / -5 lands on the shifted partials; pluck latency 88.8 ms (limit 60..160); bounded at every knob; silent on silence.
 - Default build untouched: protected golden 936 runs identical, pitch_qa 0 changes (both run modes), `px_engine.wasm` byte-identical (only `.sources` hash updated), `tests/run_tests.sh` exit 0.
 - Still open: attack path for the lobe synthesis, finer step granularity / FFT backend, firmware RAM/E3 timing with both flags, catalogue/editor entries.
+
+### Firmware build with `-DPX_DROPTUNE -DPX_PROPITCH` (build only, nothing flashed)
+
+- The engine headers now build with the pedal's minimal math (`engine/wp10/px_wp10_math.h`: floor and atan2 from textbook identities; `pow`/`cos` replaced by `expf`/`cosf`); host tests unchanged (same numbers).
+- `OP_CHANNEL=wp10test OP_DSP_EXTRA='-DPX_DROPTUNE -DPX_PROPITCH' sh firmware/build.sh` links: image 258 164 B (default 247 524 B, +10.6 KB flash); data pool left 149.5 KB (default 192.2 KB: both engines' state is 42.7 KB, 16 KB of it Drop Tune's ring); RAM-code window free 31.1 KB (default 36.7 KB; the RAM code grows 5.6 KB). Everything fits with room.
+- Not yet measured: block time on the pedal (E3 with these flags), for which the build must be flashed (owner approval needed).

@@ -11,6 +11,7 @@
 #ifndef PX_SPRO_H
 #define PX_SPRO_H
 #include <math.h>
+#include "px_wp10_math.h"
 #include <string.h>
 #include <stdint.h>
 #define SPR_N 2048
@@ -42,7 +43,7 @@ static float spr_i0(float x) { float t = 1.0f, sum = 1.0f; const float q = x * x
 static void spr_init(spr_t *s, float *ring)
 {
     memset(s, 0, sizeof *s); s->ratio = 1.0f; s->ring = ring; memset(ring, 0, sizeof(float) * SPR_N);
-    for (int i = 0; i <= SPR_N / 4; i++) s->ct[i] = (float)cos(6.283185307179586 * i / SPR_N);
+    for (int i = 0; i <= SPR_N / 4; i++) s->ct[i] = cosf(6.2831853f * (float)i / (float)SPR_N);
     const int c = (SPR_NTAP - 1) / 2; const float beta = 7.5f, ib = spr_i0(beta);
     for (int n = 0; n < SPR_NTAP; n++) {                   /* half-band: sinc((n - c) / 2) / 2 times a Kaiser window */
         const float d = (float)(n - c), x = d * 0.5f, sinc = (n == c) ? 1.0f : sinf(3.14159265f * x) / (3.14159265f * x);
@@ -132,11 +133,11 @@ static void spr_analyse(spr_t *s)
         float m1, m2_, m3; { const float q1 = a[2 * k - 2] * a[2 * k - 2] + a[2 * k - 1] * a[2 * k - 1], q3 = a[2 * k + 2] * a[2 * k + 2] + a[2 * k + 3] * a[2 * k + 3]; m1 = 0.5f * logf(q1 + 1e-40f); m2_ = 0.5f * logf(cm[p] + 1e-40f); m3 = 0.5f * logf(q3 + 1e-40f); }
         const float den = m1 - 2.0f * m2_ + m3; float dl = den < -1e-9f ? 0.5f * (m1 - m3) / den : 0.0f; if (dl > 0.5f) dl = 0.5f; if (dl < -0.5f) dl = -0.5f;
         float kap = (float)k + dl;
-        const float php = atan2f(xi, xr);
+        const float php = wp_atan2f(xi, xr);
         if (s->have_prev) for (int q = 0; q < s->npv; q++) if (s->pv[q].k - k >= -1 && s->pv[q].k - k <= 1) {
             const float pr = s->pv[q].c[2 * (k - s->pv[q].k + 1)], pi = s->pv[q].c[2 * (k - s->pv[q].k + 1) + 1];
-            const float adv = atan2f(xi * pr - xr * pi, xr * pr + xi * pi);
-            const float ex = PI2 * kap * (float)SPR_H / (float)SPR_N, nnr = floorf((ex - adv) / PI2 + 0.5f);
+            const float adv = wp_atan2f(xi * pr - xr * pi, xr * pr + xi * pi);
+            const float ex = PI2 * kap * (float)SPR_H / (float)SPR_N, nnr = wp_floorf((ex - adv) / PI2 + 0.5f);
             const float kin = (adv + PI2 * nnr) * (float)SPR_N / (PI2 * (float)SPR_H);
             if (fabsf(kin - kap) < 0.6f) kap = kin;
             break;
@@ -157,7 +158,7 @@ static void spr_synth(spr_t *s)
 {
     float *a = s->a; memset(a, 0, sizeof(float) * (SPR_N + 2));
     for (int p = 0; p < s->npk; p++) {
-        const spr_pk_t *o = &s->pk[p]; const int jc = (int)floorf(o->kd + 0.5f);
+        const spr_pk_t *o = &s->pk[p]; const int jc = (int)wp_floorf(o->kd + 0.5f);
         for (int j = jc - 4; j <= jc + 4; j++) {
             if (j < 1 || j > SPR_M - 1) continue;
             const float v = o->amp * spr_lobe((float)j - o->kd) * ((j & 1) ? -1.0f : 1.0f);      /* the centring sign undone */

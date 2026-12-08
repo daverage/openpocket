@@ -12,6 +12,7 @@
 #ifndef PX_TDSHIFT_H
 #define PX_TDSHIFT_H
 #include <math.h>
+#include "px_wp10_math.h"
 #include <string.h>
 #include <stdint.h>
 #ifdef LAB_OPT
@@ -47,7 +48,7 @@ static inline float td_herm(float y0, float y1, float y2, float y3, float f)
 }
 static inline float td_read(const td_t *t, float D)       /* D >= 3 */
 {
-    float pos = (float)t->w - D; int i = (int)floorf(pos); float f = pos - (float)i; const int m = TD_N - 1;
+    float pos = (float)t->w - D; int i = (int)wp_floorf(pos); float f = pos - (float)i; const int m = TD_N - 1;
     if (!t->o.herm) return t->buf[i & m] + (t->buf[(i + 1) & m] - t->buf[i & m]) * f;
     return td_herm(t->buf[(i - 1) & m], t->buf[i & m], t->buf[(i + 1) & m], t->buf[(i + 2) & m], f);
 }
@@ -64,7 +65,7 @@ static void td_lowpass(td_t *t, float fc_over_fs)             /* RBJ 2nd-order B
 static void td_set_ratio(td_t *t, float r) { t->ratio = r; t->inc = 1.0f - r; }     /* a turned control: the voices follow at once (the callers glide r) */
 static void td_init(td_t *t, double st, const td_opt_t *o)
 {
-    memset(t, 0, sizeof *t); t->o = *o; t->ratio = (float)pow(2.0, st / 12.0); t->inc = 1.0f - t->ratio;
+    memset(t, 0, sizeof *t); t->o = *o; t->ratio = expf((float)st * 0.057762265f); t->inc = 1.0f - t->ratio;
     t->w = 8; t->v[0].on = 1; t->v[0].D = (float)o->d0; t->v[0].g0 = t->v[0].g1 = 1.0f; t->v[0].x = 1.0f;
     if (o->aa && t->ratio > 1.0f) td_lowpass(t, 0.45f / t->ratio);
 }
