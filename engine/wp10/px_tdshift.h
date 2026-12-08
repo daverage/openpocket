@@ -26,11 +26,12 @@
 typedef struct {
     int W, L, Lon, Dr, hold, lead, bud, trk, jsc, leadgeo, d0, omin, omax, cl, js, cs, herm, refine, onset, aa, mode;
     int ucl, ujs, ucs, uomax, ulead, uL;   /* the synchronous search of an up-shift (modes 0, 1 and every upward voice change): 0 = as cl, js, cs, omax. A smaller one bounds the worst block (WP10: pedal measurement) */
-    float onth, onfloor, pen;
+    int dsoft, rehold, lmin;                     /* similarity-triggered early splice (down-shifts, mode 2; 0 = off): look for a splice as soon as the delay passes dsoft samples, take it if the best match correlates at least cthr, else try again after rehold samples; the splice at the end of the window is forced as before */
+    float onth, onfloor, pen, cthr;
 } td_opt_t;
 typedef struct { float D, g0, g1, x, dx; int on; } td_voice_t;
 typedef struct {            /* a spread-out alignment search for the next voice (mode 2) */
-    int active, remain, stage, ref, R0, nc, cur, best, fin, full_, nmac, nsync, nfull, ntrack, lo, hi, st;
+    int active, remain, stage, ref, R0, nc, omx, cur, best, fin, full_, nmac, nsync, nfull, ntrack, lo, hi, st;
     float Dpred, Dref0, bc, bq, oprev, cv[3], refen, bs, qfull; int credit;
 } td_job_t;
 typedef struct {            /* the up-shift's alignment search, spread over the lead before the voice is needed (mode 2) */
@@ -40,10 +41,10 @@ typedef struct {            /* the up-shift's alignment search, spread over the 
 typedef struct {
     td_opt_t o; float buf[TD_N]; td_ujob_t uj; int w; float ratio, inc;
     td_voice_t v[TD_NV];
-    td_job_t job; int lead_eff, macs_blk, macs_max, macs_cnt;
+    td_job_t job; int lead_eff, macs_blk, macs_max, macs_cnt, hold2;
     float ef, es, hold, xprev;                 /* onset detector */
     float aab[5], aaz[2];                /* low-pass biquad: b0 b1 b2 a1 a2 and state */
-    int ev_resets, ev_spawns;
+    int ev_resets, ev_spawns, ev_skips;
 } td_t;
 static inline float td_f(float x) { return 0.5f - 0.5f * cosf(3.14159265f * x); }
 static inline float td_herm(float y0, float y1, float y2, float y3, float f)
@@ -60,7 +61,7 @@ static inline float td_read(const td_t *t, float D)       /* D >= 3 */
 static void td_defaults(td_opt_t *o)
 {
     o->W = 1024; o->L = 512; o->Lon = 48; o->d0 = 4; o->omin = 0; o->omax = 512; o->cl = 64; o->js = 4; o->cs = 8; o->herm = 0; o->refine = 0; o->onset = 0; o->aa = 0; o->mode = 0; o->ucl = o->ujs = o->ucs = o->uomax = 0; o->ulead = 256; o->uL = 0;
-    o->pen = 0.15f; o->onth = 12.0f; o->onfloor = 2e-6f; o->Dr = 48; o->hold = 1100; o->lead = 1024; o->bud = 16; o->trk = 16; o->jsc = 8; o->leadgeo = 100;
+    o->dsoft = 0; o->rehold = 256; o->lmin = 0; o->cthr = 0.9f; o->pen = 0.15f; o->onth = 12.0f; o->onfloor = 2e-6f; o->Dr = 48; o->hold = 1100; o->lead = 1024; o->bud = 16; o->trk = 16; o->jsc = 8; o->leadgeo = 100;
 }
 static void td_lowpass(td_t *t, float fc_over_fs)             /* RBJ 2nd-order Butterworth low-pass */
 {
@@ -130,11 +131,11 @@ static int td_job_run(td_t *t, int budget)
     td_job_t *j = &t->job; const td_opt_t *o = &t->o; const int per = o->cl / (o->js < 1 ? 1 : o->js), perc = o->cl / (o->jsc < 1 ? 1 : o->jsc);
     while (budget > 0 && !j->fin) {
         if (j->stage == 0) {                                         /* around the last good offset */
-            if (j->cur == 0) { j->lo = (int)j->oprev - o->trk; j->hi = (int)j->oprev + o->trk; if (j->lo < j->nc) j->lo = j->nc; if (j->hi > o->omax) j->hi = o->omax; j->cur = j->lo; j->bc = -1e30f; j->bs = -1e30f; j->st = 4; }
+            if (j->cur == 0) { j->lo = (int)j->oprev - o->trk; j->hi = (int)j->oprev + o->trk; if (j->lo < j->nc) j->lo = j->nc; if (j->hi > j->omx) j->hi = j->omx; j->cur = j->lo; j->bc = -1e30f; j->bs = -1e30f; j->st = 4; }
             if (j->cur > j->hi) { if (j->best > j->lo && j->best <= j->hi - j->st && j->bc >= (j->qfull - 0.1f > 0.4f ? j->qfull - 0.1f : 0.4f)) { j->stage = 2; j->cur = 0; }   /* tracked: the peak is inside the window (a peak on its edge may be beyond it) */ else { j->stage = 1; j->cur = 0; j->nfull++; j->full_ = 1; } continue; }
             const float c = td_job_eval(t, j->cur, o->js); budget -= per; { const float sc = c - o->pen * (float)j->cur / (float)o->omax; if (sc > j->bs) { j->bs = sc; j->bc = c; j->best = j->cur; } } j->cur += j->st;
         } else if (j->stage == 1) {                                   /* the whole range, coarse */
-            if (j->cur == 0) { j->lo = j->nc; j->hi = o->omax; j->cur = j->lo; j->bc = -1e30f; j->bs = -1e30f; j->st = o->cs; }
+            if (j->cur == 0) { j->lo = j->nc; j->hi = j->omx; j->cur = j->lo; j->bc = -1e30f; j->bs = -1e30f; j->st = o->cs; }
             if (j->cur > j->hi) { j->stage = 2; j->cur = 0; continue; }
             const float c = td_job_eval(t, j->cur, o->jsc); budget -= perc; { const float sc = c - o->pen * (float)j->cur / (float)o->omax; if (sc > j->bs) { j->bs = sc; j->bc = c; j->best = j->cur; } } j->cur += j->st;
         } else {                                                       /* fine, stride 1, then the parabola */
@@ -217,9 +218,15 @@ static __attribute__((noinline)) float td_sample(td_t *t, float xin)
         if (!jb->fin) { jb->nmac = 0; { const int est = (o->omax / (o->cs < 1 ? 1 : o->cs) + 1) * (o->cl / (o->jsc < 1 ? 1 : o->jsc)) + 24 * (o->cl / (o->js < 1 ? 1 : o->js)); int bud = (est * 9 / 8) / (t->lead_eff < 1 ? 1 : t->lead_eff); if (bud < o->bud) bud = o->bud; jb->credit += bud; } if (jb->credit > 0) td_job_run(t, jb->credit); t->macs_blk += jb->nmac; }
         if (--jb->remain <= 0) {
             if (!jb->fin) { jb->nmac = 0; td_job_run(t, 1 << 30); t->macs_blk += jb->nmac; jb->nsync++; }
+#ifdef TD_DEBUG
+            fprintf(stderr, "DEC t=%.3f D=%.0f bc=%.3f best=%d\n", t->w / 44100.0, t->v[jb->ref].D, jb->bc, jb->best);
+#endif
+            if (o->dsoft > 0 && jb->bc < o->cthr && t->v[jb->ref].D < (float)(o->d0 + o->W) - (float)o->L * t->inc - 8.0f) { jb->active = 0; t->hold2 = o->rehold; t->ev_skips++; }   /* an early look: no good match, keep the voice */
+            else {
             const td_voice_t *rv = &t->v[jb->ref]; const float lam = jb->Dpred - (float)o->d0 - (float)jb->best - jb->cv[0];
             float Dn = rv->D + t->inc * 0.0f - lam; if (Dn < (float)o->d0) Dn = (float)o->d0;
             td_start(t, Dn, o->L, 0); jb->active = 0;
+            }
         }
     }
     td_ujob_t *uj = &t->uj;
@@ -237,11 +244,15 @@ static __attribute__((noinline)) float td_sample(td_t *t, float xin)
         const td_voice_t *mv = &t->v[k]; const float dmax = (float)(o->d0 + o->W);
         if (t->inc > 1e-7f && o->mode == 2) {
             int lead = o->lead; { const int lg = (int)((float)o->leadgeo / t->inc); if (lg < lead) lead = lg; if (lead < 64) lead = 64; }
-            if (mv->D >= dmax - (float)o->L * t->inc - (float)lead * t->inc) {
+            const float dforce = dmax - (float)o->L * t->inc - (float)lead * t->inc;
+            if (t->hold2 > 0) t->hold2--;
+            if (mv->D >= dforce || (o->dsoft > 0 && t->hold2 <= 0 && mv->D >= (float)o->dsoft)) {
                 const float oprev = jb->oprev, qfull = jb->qfull; const int nsync = jb->nsync, nfull = jb->nfull; memset(jb, 0, sizeof *jb); jb->oprev = oprev; jb->qfull = qfull; jb->nsync = nsync; jb->nfull = nfull;
                 jb->active = 1; jb->remain = lead; t->lead_eff = lead; jb->refen = 1e-9f; for (int q = 0; q < o->cl; q += (o->js < 1 ? 1 : o->js)) { const float xv = t->buf[(t->w - (int)mv->D - q) & (TD_N - 1)]; jb->refen += xv * xv; } jb->ref = k; jb->R0 = t->w - (int)mv->D; jb->Dref0 = mv->D; jb->Dpred = mv->D + t->inc * (float)lead;
                 jb->nc = 0; /* smallest o that keeps the candidate inside the history: lambda <= Dref0 - 3 */
                 { const int need = (int)(jb->Dpred - (float)o->d0 - (mv->D - 3.0f)) + 1; jb->nc = need > o->omin ? need : o->omin; if (jb->nc < 0) jb->nc = 0; }
+                jb->omx = o->omax; if (o->dsoft > 0 && o->lmin > 0) { const int cap = (int)(jb->Dpred - (float)o->d0 - (float)o->lmin); if (cap < jb->omx) jb->omx = cap; }   /* an early splice must move the voice back by at least lmin samples (else the best match is the voice itself) */
+                if (jb->nc > jb->omx) jb->nc = jb->omx;
                 if (jb->oprev < (float)jb->nc) jb->oprev = (float)jb->nc;
             }
         } else if (t->inc > 1e-7f && mv->D >= dmax - (float)o->L * t->inc) {
@@ -267,7 +278,7 @@ static __attribute__((noinline)) float td_sample(td_t *t, float xin)
 }
 /* ---- lab hooks (tools/research/wp10/ps_lab.c) ---- */
 #ifdef LAB_OPT
-static td_t TD; static td_opt_t TDO; static double TD_ST;
+static td_t TD, TD2; static td_opt_t TDO; static double TD_ST; static int TD_CASC;
 static size_t td_lab_init(const cfg_t *c)
 {
     td_defaults(&TDO); TD_ST = c->st;
@@ -277,9 +288,11 @@ static size_t td_lab_init(const cfg_t *c)
     TDO.cs = (int)lab_opt(c, "cs", TDO.cs); TDO.herm = (int)lab_opt(c, "herm", TDO.herm); TDO.refine = (int)lab_opt(c, "refine", TDO.refine);
     TDO.onset = (int)lab_opt(c, "onset", TDO.onset); TDO.aa = (int)lab_opt(c, "aa", TDO.aa); TDO.mode = (int)lab_opt(c, "mode", TDO.mode);
     TDO.pen = (float)lab_opt(c, "pen", TDO.pen); TDO.lead = (int)lab_opt(c, "lead", TDO.lead); TDO.jsc = (int)lab_opt(c, "jsc", TDO.jsc); TDO.leadgeo = (int)lab_opt(c, "leadgeo", TDO.leadgeo); TDO.bud = (int)lab_opt(c, "bud", TDO.bud); TDO.trk = (int)lab_opt(c, "trk", TDO.trk);
-    TDO.onth = (float)lab_opt(c, "onth", TDO.onth); TDO.onfloor = (float)lab_opt(c, "onfloor", TDO.onfloor); TDO.Dr = (int)lab_opt(c, "Dr", TDO.Dr); TDO.hold = (int)lab_opt(c, "hold", TDO.hold);
+    TDO.dsoft = (int)lab_opt(c, "dsoft", 0); TDO.rehold = (int)lab_opt(c, "rehold", TDO.rehold); TDO.lmin = (int)lab_opt(c, "lmin", 0); TDO.cthr = (float)lab_opt(c, "cthr", TDO.cthr); TDO.onth = (float)lab_opt(c, "onth", TDO.onth); TDO.onfloor = (float)lab_opt(c, "onfloor", TDO.onfloor); TDO.Dr = (int)lab_opt(c, "Dr", TDO.Dr); TDO.hold = (int)lab_opt(c, "hold", TDO.hold);
+    TD_CASC = (int)lab_opt(c, "casc", 0);
+    if (TD_CASC) { const double s1 = c->st > 12 ? 12 : c->st; td_init(&TD, s1, &TDO); td_init(&TD2, c->st - s1, &TDO); return 2 * sizeof(td_t); }   /* WHAMMY beyond +-12 st: two stages in series */
     td_init(&TD, c->st, &TDO); return sizeof(td_t);
 }
-static void td_lab_run(const float *x, float *y, int n) { for (int i = 0; i < n; i++) y[i] = td_sample(&TD, x[i]); }
+static void td_lab_run(const float *x, float *y, int n) { for (int i = 0; i < n; i++) y[i] = TD_CASC ? td_sample(&TD2, td_sample(&TD, x[i])) : td_sample(&TD, x[i]); }
 #endif
 #endif

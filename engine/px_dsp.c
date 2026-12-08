@@ -1034,6 +1034,7 @@ static void rc_pitch(px_engine *e)
         if (!e->dt_on || e->dt_type != PX_PIT_PROPITCH) {
             td_opt_t o; td_defaults(&o);               /* the Drop Tune configuration, plus the up-shift guard */
             o.W = 2048; o.L = 768; o.cl = 512; o.js = 4; o.omax = 1200; o.herm = 1; o.refine = 1; o.onset = 1; o.onth = 20.0f; o.mode = 2; o.aa = 1;
+            o.dsoft = 500; o.lmin = 250; o.cthr = 0.85f; o.rehold = 128;   /* down-shifts splice early, whenever the waveform matches (mean delay 12 ms instead of 23) */
             o.ucl = 512; o.ujs = 4; o.ucs = 8; o.uomax = 1200; o.ulead = 256; o.uL = 384;   /* the up-shift's search is spread over 256 samples (a synchronous full search made late blocks on the pedal, a light one made the upper registers wobble) and its crossfade is 384 */
             td_init(&e->dt, 0.0, &o); e->dt_on = 1; e->dt_type = PX_PIT_PROPITCH;
         }
@@ -1051,8 +1052,9 @@ static void rc_pitch(px_engine *e)
         if (!e->dt_on || e->dt_type != PX_PIT_WHAMMY) {
             td_opt_t o; td_defaults(&o);               /* PRO PITCH SHIFT's configuration */
             o.W = 2048; o.L = 768; o.cl = 512; o.js = 4; o.omax = 1200; o.herm = 1; o.refine = 1; o.onset = 1; o.onth = 20.0f; o.mode = 2; o.aa = 1;
+            o.dsoft = 500; o.lmin = 250; o.cthr = 0.85f; o.rehold = 128;
             o.ucl = 512; o.ujs = 4; o.ucs = 8; o.uomax = 1200; o.ulead = 256; o.uL = 384;
-            td_init(&e->dt, 0.0, &o); e->dt_on = 1; e->dt_type = PX_PIT_WHAMMY; e->dt_rm = 1.0f;
+            td_init(&e->dt, 0.0, &o); td_init(&e->dt2, 0.0, &o); e->dt_on = 1; e->dt_type = PX_PIT_WHAMMY; e->dt_rm = e->dt_rm2 = 1.0f;
         }
         break;
 #endif
@@ -2377,16 +2379,21 @@ static __attribute__((noinline)) void ps_voice_run(const float *buf, int w, floa
 static __attribute__((noinline)) void td_whammy_run(px_engine *e, float *xb, int n0, float strim)
 {
     const float mm = e->psh.mix, rt = e->ps_rt, gl = e->ps_glide; float r = e->ps_r;
-        float blend = e->ps_whammy_blend; const float rm = r > rt ? r : rt;
-        if (rm > 1.0f) { if (px_abs(rm - e->dt_rm) > 0.004f * rm) { td_lowpass(&e->dt, 0.45f / rm); e->dt_rm = rm; } }
-        else if (e->dt_rm > 1.0f) { for (int k = 0; k < 5; ++k) e->dt.aab[k] = 0.0f; e->dt.aaz[0] = e->dt.aaz[1] = 0.0f; e->dt_rm = 1.0f; }
-        for (int k = 0; k < n0; ++k) {
-            r += (rt - r) * gl; td_set_ratio(&e->dt, r);
-            const float x = xb[k], wet = td_sample(&e->dt, x);
-            blend = whammy_blend(blend, r);
-            xb[k] = whammy_mix(x, ((1.0f - mm) * x + mm * wet) * strim, blend);
-        }
-        e->ps_r = r; e->ps_whammy_blend = blend; e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
+    float blend = e->ps_whammy_blend; const float rm = r > rt ? r : rt;
+    const float m1 = rm > 2.0f ? 2.0f : rm, m2 = rm / m1;   /* up-shifts: stage 1 does up to +12 st (where this engine is good), stage 2 the rest (a single stage beyond +14 st wobbles badly: host AM 30-46 % against 0.2-0.4 % in series); down-shifts stay a single stage (a second one made them worse) */
+    if (m1 > 1.0f) { if (px_abs(m1 - e->dt_rm) > 0.004f * m1) { td_lowpass(&e->dt, 0.45f / m1); e->dt_rm = m1; } }
+    else if (e->dt_rm > 1.0f) { for (int k = 0; k < 5; ++k) e->dt.aab[k] = 0.0f; e->dt.aaz[0] = e->dt.aaz[1] = 0.0f; e->dt_rm = 1.0f; }
+    if (m2 > 1.0f) { if (px_abs(m2 - e->dt_rm2) > 0.004f * m2) { td_lowpass(&e->dt2, 0.45f / m2); e->dt_rm2 = m2; } }
+    else if (e->dt_rm2 > 1.0f) { for (int k = 0; k < 5; ++k) e->dt2.aab[k] = 0.0f; e->dt2.aaz[0] = e->dt2.aaz[1] = 0.0f; e->dt_rm2 = 1.0f; }
+    for (int k = 0; k < n0; ++k) {
+        r += (rt - r) * gl;
+        const float r1 = r > 2.0f ? 2.0f : r;
+        td_set_ratio(&e->dt, r1); td_set_ratio(&e->dt2, r / r1);
+        const float x = xb[k], wet = td_sample(&e->dt2, td_sample(&e->dt, x));
+        blend = whammy_blend(blend, r);
+        xb[k] = whammy_mix(x, ((1.0f - mm) * x + mm * wet) * strim, blend);
+    }
+    e->ps_r = r; e->ps_whammy_blend = blend; e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
 }
 #endif
 #ifdef PX_DROPTUNE
@@ -2826,7 +2833,8 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                         e->ps_r += (e->ps_rt - e->ps_r) * e->ps_glide; td_set_ratio(&e->dt, e->ps_r);
 #ifdef PX_PROPITCH
                         if (pit_t == PX_PIT_WHAMMY) {
-                            const float wet = td_sample(&e->dt, x), blend = whammy_blend(e->ps_whammy_blend, e->ps_r); e->ps_whammy_blend = blend;
+                            const float r1 = e->ps_r > 2.0f ? 2.0f : e->ps_r; td_set_ratio(&e->dt, r1); td_set_ratio(&e->dt2, e->ps_r / r1);
+                            const float wet = td_sample(&e->dt2, td_sample(&e->dt, x)), blend = whammy_blend(e->ps_whammy_blend, e->ps_r); e->ps_whammy_blend = blend;
                             x = whammy_mix(x, ((1.0f - e->psh.mix) * x + e->psh.mix * wet) * strim, blend);
                             xb[k] = x; continue;           /* (strim is applied: not again after the switch) */
                         }
