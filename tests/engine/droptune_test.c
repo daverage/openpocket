@@ -1,6 +1,6 @@
 /* WP10 DOWN TUNE (PX_PIT_DROPTUNE, built with -DPX_DROPTUNE), through the whole engine, both pitch paths (PX_RUNS 1 and 0).
  *  - the type's defaults are SHIFT -2 semitones, FINE 0, MIX 100 (fully wet)
- *  - a 220 Hz sine shifted by 0..-12 semitones lands within 10 cents
+ *  - a 220 Hz sine shifted by +12..-12 semitones lands within 10 cents
  *  - a low chord (E2 B2 E3 G#3) shifted by -2 and -5: the shifted partials outweigh the original ones
  *  - the attack is not delayed: a pluck's wet onset is within 3 ms of the input's (a delay-line shifter without the onset reset is up to 16 ms)
  *  - finite and bounded at every knob's 0 / 50 / 100; silent on silence; SHIFT 0 keeps the level */
@@ -26,12 +26,12 @@ static double dft_power(const float *x, int n, double hz)
     for (int i = 0; i < n; i++) { const double w = 0.5 - 0.5 * cos(2 * M_PI * i / n); re += w * x[i] * cos(2 * M_PI * hz * i / 44100.0); im += w * x[i] * sin(2 * M_PI * hz * i / 44100.0); }
     return re * re + im * im;
 }
-static uint8_t knob_for(int st) { return (uint8_t)((-st * 100 + 6) / 12); }   /* SHIFT knob for -st semitones: round(-st * 100 / 12) */
+static uint8_t knob_for(int st) { return (uint8_t)(((st + 12) * 100 + 23) / 24); }   /* SHIFT knob (-12..+12 semitones, 24 steps): the first knob value that shows st */
 int main(void)
 {
     uint8_t d[PX_NPAR] = {0}; px_type_defaults(PX_B_PITCH, PX_PIT_DROPTUNE, d);
-    CHECK(d[0] == 17 && d[1] == 50 && d[2] == 100, "defaults: SHIFT -2, FINE 0, MIX 100 (got %d %d %d)", d[0], d[1], d[2]);
-    for (int st = 0; st >= -12; st--) {
+    CHECK(d[0] == 42 && d[1] == 50 && d[2] == 100, "defaults: SHIFT -2, FINE 0, MIX 100 (got %d %d %d)", d[0], d[1], d[2]);
+    for (int st = 12; st >= -12; st--) {
         for (int i = 0; i < N; i++) in[i] = 0.2f * sinf(6.2831853f * 220.0f * i / 44100.0f);
         const uint8_t q[5] = {knob_for(st), 50, 100, 0, 0}; render(q);
         const double want = 220.0 * pow(2.0, st / 12.0); double best = 0, bh = 0;

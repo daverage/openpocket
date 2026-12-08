@@ -264,7 +264,7 @@ static const char *const PN_HARM[] = {"INTERVAL", "MIX"};
 static const char *const PN_DET[] = {"CENTS", "MIX"};
 static const char *const PN_PSH[] = {"SHIFT", "FINE", "MIX", "WINDOW"};   /* v75 POLY SHIFTER (v104: WINDOW replaces ATTACK) */
 #ifdef PX_DROPTUNE
-static const char *const PN_DROP[] = {"SHIFT", "FINE", "MIX"};   /* WP10 DOWN TUNE: SHIFT 0..-12 semitones, FINE -50..+50 cents, MIX (100 = fully wet) */
+static const char *const PN_DROP[] = {"SHIFT", "FINE", "MIX"};   /* WP10 DOWN TUNE: SHIFT -12..+12 semitones, FINE -50..+50 cents, MIX (100 = fully wet) */
 #endif
 #ifdef PX_PROPITCH
 static const char *const PN_PROP[] = {"SHIFT", "FINE", "MIX"};   /* WP10 PRO PITCH SHIFT: SHIFT -12..+12 semitones, FINE -50..+50 cents, MIX (100 = fully wet) */
@@ -618,7 +618,7 @@ int px_param_text(int b, int t, int k, int v, char *buf)
         }
         if (t == PX_PIT_POLYSHIFT && k == 0) { put_int(buf, (int)(x * 24.0f + 0.5f) - 12, 1); return 1; }              /* SHIFT in semitones */
 #ifdef PX_DROPTUNE
-        if (t == PX_PIT_DROPTUNE && k == 0) { put_int(buf, -(int)(x * 12.0f + 0.5f), 1); return 1; }                     /* SHIFT in semitones */
+        if (t == PX_PIT_DROPTUNE && k == 0) { put_int(buf, (int)(x * 24.0f + 0.5f) - 12, 1); return 1; }                     /* SHIFT in semitones */
         if (t == PX_PIT_DROPTUNE && k == 1) { put_int(buf, (int)((x - 0.5f) * 100.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }
 #endif
 #ifdef PX_PROPITCH
@@ -992,8 +992,8 @@ static void rc_pitch(px_engine *e)
         e->psh.mix = f01(q[2]);
     } break;
 #ifdef PX_DROPTUNE
-    case PX_PIT_DROPTUNE: {                            /* WP10: SHIFT 0..-12 st, FINE +-50 cents; one time-domain voice, MIX scales it (dry otherwise) */
-        const int st = -(int)(f01(q[0]) * 12.0f + 0.5f);
+    case PX_PIT_DROPTUNE: {                            /* WP10: SHIFT -12..+12 st, FINE +-50 cents; one time-domain voice, MIX scales it (dry otherwise) */
+        const int st = (int)(f01(q[0]) * 24.0f + 0.5f) - 12;
         const float semis = (float)st + (f01(q[1]) - 0.5f);
         e->ps_nv = 0; e->ps_dry = 0.0f; e->ps_lvl[0] = 1.0f;
         e->ps_rt = expf(semis * 0.05776227f);
@@ -1080,7 +1080,7 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     case PX_BST_SIGNATURE: d[0] = 60; d[1] = 55; d[2] = 25; d[3] = 30; break;  /* BODY, FOCUS, RICHNESS, PUNCH, LEVEL 0 dB */
     }
 #ifdef PX_DROPTUNE
-    if (blk == PX_B_PITCH && type == PX_PIT_DROPTUNE) { d[0] = 17; d[1] = 50; d[2] = 100; }   /* -2 semitones (drop D), no fine, fully wet */
+    if (blk == PX_B_PITCH && type == PX_PIT_DROPTUNE) { d[0] = 42; d[1] = 50; d[2] = 100; }   /* -2 semitones (drop D), no fine, fully wet */
 #endif
 #ifdef PX_PROPITCH
     if (blk == PX_B_PITCH && type == PX_PIT_PROPITCH) { d[0] = 100; d[1] = 50; d[2] = 100; }  /* +12 semitones (octave up), no fine, fully wet */
