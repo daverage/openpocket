@@ -1,5 +1,7 @@
 # Neural amp models (NAM A2) on the pedal (v37)
 
+> **Removed in this fork.** This page describes the original OpenPocket (v42 and earlier). The NAM engine, its models and the editor's model library are not in v109. See [DIFFERENCES-FROM-UPSTREAM.md](DIFFERENCES-FROM-UPSTREAM.md).
+
 Since v37 the AMP block has a ninth type, **NAM**, that plays a [Neural Amp Modeler](https://www.neuralampmodeler.com/)
 network instead of an amp built from circuit stages. It plays the networks of NAM's **A2** architecture, at its
 3-channel size, **A2-Lite**. That is the size the pedal's CPU can run.

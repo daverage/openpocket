@@ -4,9 +4,27 @@ OpenPocket is guitar firmware for the **Donner Pocket X** and **M-VAVE BlackBox*
 pitch effects, guitar synths and boosts, with scenes and footswitch controls for playing live.
 Plug in a regular guitar and play.
 
-[Install firmware](https://daverage.github.io/openpocket/) · [Open the preset editor](https://daverage.github.io/openpocket/editor.html) · [Sounds and controls](docs/SOUNDS-AND-CONTROLS.md) · [v109 release notes](docs/WHATS-NEW-v109.md)
+[Install firmware](https://daverage.github.io/openpocket/) · [Open the preset editor](https://daverage.github.io/openpocket/editor.html) · [Sounds and controls](docs/SOUNDS-AND-CONTROLS.md) · [v109 release notes](docs/WHATS-NEW-v109.md) · [Differences from the original](docs/DIFFERENCES-FROM-UPSTREAM.md)
 
 ![OpenPocket preset editor showing a synth patch, its active scene and ten-block signal chain](docs/screenshots/editor-scenes.png)
+
+## How this differs from the original OpenPocket
+
+This is a fork of [isod89/openpocket](https://github.com/isod89/openpocket) (v42), now 269 commits and 67 versions
+further on, compared here against the original's latest `main`. The original is an amp-and-effects multi-effects.
+This fork is pitch, synth and boost firmware, so it gives up amps, cabinets, neural amp models, delay and reverb.
+
+| | Original (v42) | This fork (v109) |
+| --- | --- | --- |
+| Blocks | 12, including amp, cab, delay, reverb | 10 reorderable, plus a Valve input stage |
+| Amps, cabs, NAM models | 8 amps, 7 cabs, user IRs, 12 + 16 NAM slots, TONE3000 | Removed |
+| Pitch and synths | Octaver, poly octave, Whammy; pitch-tracking synths | Poly Octave 2, Pitch Shift, Whammy, Lowest Octave HQ; synths that follow the waveform |
+| Boosts | none | Boost / Preamp block with seven boost and preamp types |
+| Live use | Patch mode | Patch, Stomp and Scene modes; two or three scenes per patch; gestures editable on the pedal |
+| Output | Per-patch level | Leveller, global EQ, input high-pass and limiter |
+| Presets | 24 factory, 28 user | 26 factory, 26 user; the older preset format is not converted |
+
+[Full comparison, what was removed and what carries over](docs/DIFFERENCES-FROM-UPSTREAM.md)
 
 ## Sounds
 
@@ -60,8 +78,10 @@ Use `PocketX_1009.fwsc` for Donner Pocket X or `BlackBox_1009.fwsc` for M-VAVE B
 The current release includes the calibrated Sixpence, improved Lowest Octave HQ tracking, on-pedal gesture
 editing and a shortcut for recovering load-shed effects. [Full release notes](docs/WHATS-NEW-v109.md)
 
-Existing OpenPocket Synth2 patches carry over. See the build guide and earlier release notes for migration
-from the original OpenPocket multi-effects bank.
+**Coming from the original OpenPocket (isod89, v42 or earlier)?** Read [how this fork differs](docs/DIFFERENCES-FROM-UPSTREAM.md)
+first. Presets saved by the original are not converted. This firmware leaves that older preset store untouched
+and does not save to it. This is read from the source and has not been tested on a pedal. Back up your presets
+before switching.
 
 [Installation and local builds](docs/BUILDING.md#installing-from-the-browser) · [Restore stock firmware or recover a pedal](docs/RESCUE.md)
 

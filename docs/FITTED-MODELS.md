@@ -1,5 +1,7 @@
 # Fitted amps, drives and cabinets (v34)
 
+> **Removed in this fork.** This page describes the original OpenPocket (v42 and earlier). The amps, cabinets and the TS9, Klon, M77 and HM-2 drives are not in v109. See [DIFFERENCES-FROM-UPSTREAM.md](DIFFERENCES-FROM-UPSTREAM.md).
+
 From v34, OpenPocket's amps, drive pedals and the 4x12 V30 cabinet are **fitted to captures of real gear** instead
 of being voiced by ear. The engine is the same (tube stages, tone stack, power amp, clippers, cabinet filters), and so
 is its CPU cost on the pedal: only the numbers in its tables change. A computer finds those numbers so that the

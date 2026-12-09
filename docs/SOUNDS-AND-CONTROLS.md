@@ -261,6 +261,9 @@ The right input channel only carries constant noise (−77 dB); before v28 it wa
 high-gain amps turned it into a constant hiss, even with nothing plugged in.
 
 ## Checks run on the PC (with the pedal's own math library, `firmware/px_math.c`)
+
+_Measured at v35 on the original amp, cabinet, delay and reverb chain. Those blocks no longer exist; the current checks are in `tests/run_tests.sh`._
+
 - 2,443 configurations (every block × type × extreme settings, changed while playing; signal, silence, very loud
   signal): 0 NaN.
 - 231 long runs (3 s plucked string + 8 s of silence, every model at full settings): nothing runs away; only the
