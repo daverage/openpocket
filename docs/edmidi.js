@@ -198,7 +198,7 @@ function renderConn() {
   el.append(
     h("div", { class: "card-head" }, h("h2", { id: "midiconn-h", text: "Connection" })),
     h("dl", { class: "facts" },
-      h("dt", { text: "Pedal" }), h("dd", { text: `${info.identity.replace(/_9?\d+$/, "")} · OpenPocket ${info.version}` }),
+      h("dt", { text: "Pedal" }), h("dd", { text: `${info.identity.replace(/_9?\d+$/, "")} · Firmware ${info.version}` }),
       h("dt", { text: "USB MIDI port" }), h("dd", { text: info.port }),
       h("dt", { text: "Editor protocol" }), h("dd", { text: `version ${info.proto}` }),
       h("dt", { text: "Controllers" }), h("dd", { id: "midictl" }, others.length ? others.map((n) => h("span", { class: "chip ok", text: n })) : h("span", { class: "dim", text: "None. Plug a MIDI controller into this computer and it shows up here." })),
@@ -215,7 +215,7 @@ function renderConn() {
     ua && h("p", { class: "dim", id: "uanote", text: "With USB audio on, the pedal is also a USB sound card, with no driver to install (stereo, 16 bit, 44.1 kHz). The computer records the pedal's sound, and what the computer plays comes out of the pedal's output." }),
     h("p", { class: "dim" }, "The pedal's own MIDI settings are on the pedal: ", h("b", { text: "hold FX for 0.8 s" }),
       " for CHANNEL (OMNI or 1 to 16), SEND and CLOCK > DELAY. The editor cannot read or change them. ",
-      h("a", { href: "https://github.com/isod89/openpocket/blob/main/docs/MIDI.md", target: "_blank", rel: "noopener" }, "The MIDI reference ", icon("ext"))));
+      h("a", { href: "guide.html?doc=MIDI", target: "_blank", rel: "noopener" }, "The MIDI reference ", icon("ext"))));
 }
 
 // ---- the map ----

@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Installer uses the product site's palette, navigation and typography.
+   All updater control IDs, data attributes and states remain unchanged. */
+.installer-page{--acc:var(--accent);--acc-ink:var(--bg);--ok:#80d59a;--err:#ff8585;--warn:#efbd6f;--bar:var(--raised);--code:#101213}
+.installer-wrap{max-width:860px;display:grid;gap:1rem;padding-bottom:3rem}
+.installer-head{padding-bottom:.5rem}
+.installer-head .actions{margin-bottom:.25rem}
+.installer-page .card{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:clamp(1rem,3vw,1.6rem);display:flex;flex-direction:column;gap:.85rem;min-width:0}
+.installer-page .card h2{margin:0;font-size:1.23rem;line-height:1.3;font-weight:750;letter-spacing:-.02em;display:flex;align-items:center;gap:.75rem}
+.installer-page .card h2 b{display:inline-grid;place-items:center;width:32px;height:32px;flex:none;border-radius:7px;background:var(--accent);color:var(--bg);font-size:1rem;letter-spacing:0}
+.installer-page .card ul{margin:0;padding-left:1.3rem;color:var(--dim)}
+.installer-page .card li+li{margin-top:.3rem}
+.installer-page .row{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;min-width:0}
+.installer-page button.go,.installer-page button.alt{font:inherit;font-weight:750;line-height:1.35;padding:.7rem 1.15rem;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:var(--bg);cursor:pointer;min-height:44px}
+.installer-page button.alt{border-color:var(--line);background:transparent;color:var(--ink)}
+.installer-page button.go:hover:not(:disabled){background:#ffb779;color:var(--bg)}
+.installer-page button.alt:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.installer-page button:disabled{opacity:.45;cursor:default}
+.installer-page .dev{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.25rem 1rem;margin:0;font-size:.92rem}
+.installer-page .dev dt{color:var(--dim)}
+.installer-page .dev dd{margin:0;font-weight:650;overflow-wrap:anywhere}
+.installer-page .pill{display:inline-block;font-size:.78rem;font-weight:650;padding:.25rem .7rem;border:1px solid var(--line);border-radius:99px;color:var(--dim)}
+.installer-page .pill.ok{color:var(--ok);border-color:currentColor}
+.installer-page .pill.err{color:var(--err);border-color:currentColor}
+.installer-page .pill.warn{color:var(--warn);border-color:currentColor}
+.installer-page .bar{height:10px;border-radius:5px;background:var(--bar);overflow:hidden}
+.installer-page .bar i{display:block;height:100%;width:0;background:var(--accent)}
+@media(prefers-reduced-motion:no-preference){.installer-page .bar i{transition:width .2s}}
+.installer-page .steps{display:flex;flex-wrap:wrap;gap:.4rem;font-size:.8rem;color:var(--dim)}
+.installer-page .steps span{padding:.25rem .55rem;border-radius:5px;background:var(--bar)}
+.installer-page .steps span.on{background:var(--accent);color:var(--bg)}
+.installer-page .steps span.done{background:transparent;color:var(--ok);outline:1px solid currentColor}
+.installer-page .note{font-size:.94rem;color:var(--dim);margin:0;max-width:74ch}
+.installer-page .note strong{color:var(--ink)}
+.installer-page #pkgver{color:var(--accent);font-size:1.06rem}
+.installer-page .links a{font-weight:650;overflow-wrap:anywhere}
+.installer-page .warnbox{border-left:3px solid var(--warn);background:var(--raised);padding:.7rem 1rem;border-radius:0 5px 5px 0}
+.installer-page .msg{font-weight:650;margin:0;overflow-wrap:anywhere}
+.installer-page .msg:empty{display:none}
+.installer-page .msg.ok{color:var(--ok)}
+.installer-page .msg.err{color:var(--err)}
+.installer-page input[type=file]{font:inherit;color:var(--dim);max-width:100%}
+.installer-page input[type=checkbox]{accent-color:var(--accent)}
+.installer-page label.chk{display:flex;gap:.6rem;align-items:flex-start;font-size:.94rem;margin:.7rem 0}
+.installer-page details summary{cursor:pointer;color:var(--ink);font-weight:650;font-size:.94rem}
+.installer-page details+details{padding-top:.8rem;border-top:1px solid var(--line)}
+.installer-page details[open]>summary{margin-bottom:.8rem}
+.installer-page details .note{margin-bottom:.65rem}
+.installer-page #pkgdownloads{margin-top:.6rem}
+.installer-page pre#log{margin:0;background:var(--code);border-radius:6px;padding:.8rem;font: .82rem/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.installer-page code{font:.85em ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--code);padding:.1rem .3rem;border-radius:3px}
+.installer-page .installer-notices{padding:.75rem 0}
+.installer-page [hidden]{display:none!important}
+@media(max-width:540px){.installer-page .row{gap:.55rem}.installer-page .dev{gap:.25rem .65rem}.installer-page .card h2{font-size:1.1rem}}

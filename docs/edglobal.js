@@ -46,7 +46,7 @@ function render() {
   const pop = $("globpop");
   if (!pop) return;
   pop.textContent = "";
-  if (!v) { pop.append(h("h2", { text: "Global settings" }), h("p", { class: "dim", text: app.ed && !app.ed.hasGlobal ? "This firmware has no global settings: update it (OpenPocket v75 or newer)." : "Connect the pedal first." })); return; }
+  if (!v) { pop.append(h("h2", { text: "Global settings" }), h("p", { class: "dim", text: app.ed && !app.ed.hasGlobal ? "This firmware has no global settings. Update to current YAFX firmware." : "Connect the pedal first." })); return; }
   const refs = Array.from({ length: 52 }, (_, i) => 415 + i);
   pop.append(
     h("h2", { text: "Global settings" }),

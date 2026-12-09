@@ -6,68 +6,20 @@
 <title>YAFX Installer | Yet Another FX</title>
 <link rel="icon" href="yafx-mark.svg" type="image/svg+xml">
 <meta name="description" content="Install Yet Another FX, an OpenPocket fork, on Donner Pocket X or M-VAVE BlackBox over USB.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;600&display=swap">
-<style>
-:root{--bg:#f4f1ec;--panel:#fffdf9;--ink:#1d1a16;--dim:#6d655b;--line:#e2dbd0;--acc:#e8590c;--acc-ink:#fff;--ok:#2f9e44;--err:#c92a2a;--warn:#b7791f;--bar:#ece5da;--code:#f0ebe3;color-scheme:light}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121110;--panel:#1b1917;--ink:#ece7e0;--dim:#a39a8f;--line:#2e2a26;--acc:#ff7a29;--acc-ink:#1b1206;--ok:#5fcf74;--err:#ff6b6b;--warn:#e7b04b;--bar:#2a2622;--code:#24211e;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#121110;--panel:#1b1917;--ink:#ece7e0;--dim:#a39a8f;--line:#2e2a26;--acc:#ff7a29;--acc-ink:#1b1206;--ok:#5fcf74;--err:#ff6b6b;--warn:#e7b04b;--bar:#2a2622;--code:#24211e;color-scheme:dark}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
-  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px 48px}
-.wrap{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
-header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
-h1{margin:0;font-size:clamp(28px,6vw,40px);font-weight:800;letter-spacing:-.02em;line-height:1.05;text-wrap:balance}
-h1 span{color:var(--acc)}
-.tag{margin:6px 0 0;color:var(--dim);max-width:60ch}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 18px 20px;display:flex;flex-direction:column;gap:12px;min-width:0}
-.card h2{margin:0;font-size:13px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);display:flex;align-items:center;gap:10px}
-.card h2 b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--panel);font-size:12px;letter-spacing:0}
-.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-button.go{font:600 15px/1 Inter,sans-serif;padding:12px 18px;border-radius:10px;border:0;background:var(--acc);color:var(--acc-ink);cursor:pointer}
-button.alt{font:600 14px/1 Inter,sans-serif;padding:11px 16px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
-button:disabled{opacity:.45;cursor:default}
-.dev{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px}
-.dev dt{color:var(--dim)}
-.dev dd{margin:0;font-weight:600;min-width:0;overflow-wrap:anywhere}
-.pill{display:inline-block;font:600 12px/1 Inter,sans-serif;padding:6px 10px;border-radius:999px;border:1px solid var(--line);color:var(--dim)}
-.pill.ok{color:var(--ok);border-color:currentColor}.pill.err{color:var(--err);border-color:currentColor}.pill.warn{color:var(--warn);border-color:currentColor}
-.bar{height:10px;border-radius:6px;background:var(--bar);overflow:hidden}
-.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
-.steps{display:flex;flex-wrap:wrap;gap:6px;font-size:12px;color:var(--dim)}
-.steps span{padding:4px 8px;border-radius:6px;background:var(--bar)}
-.steps span.on{background:var(--acc);color:var(--acc-ink)}
-.steps span.done{background:transparent;color:var(--ok);outline:1px solid currentColor}
-.note{font-size:13.5px;color:var(--dim);margin:0;max-width:68ch}
-.note strong{color:var(--ink)}
-.features{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:16px;margin:0}
-.features dt{font-weight:800;margin-bottom:4px}
-.features dd{margin:0;color:var(--dim);font-size:13.5px}
-.links a{color:var(--ink);font-weight:600;text-underline-offset:3px}
-.warnbox{border-left:3px solid var(--warn);padding:2px 0 2px 12px}
-.msg{font-weight:600;margin:0}
-.msg:empty{display:none}
-.msg.ok{color:var(--ok)}.msg.err{color:var(--err)}
-input[type=file]{font:inherit;color:var(--dim);max-width:100%}
-label.chk{display:flex;gap:8px;align-items:flex-start;font-size:13.5px}
-details summary{cursor:pointer;color:var(--dim);font-size:13px}
-#pkgdownloads{margin-top:8px}
-pre#log{margin:10px 0 0;background:var(--code);border-radius:10px;padding:12px;font:12px/1.5 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
-code{font:12.5px "JetBrains Mono",ui-monospace,monospace;background:var(--code);padding:1px 5px;border-radius:5px}
-footer{color:var(--dim);font-size:12.5px;display:flex;flex-direction:column;gap:6px}
-footer a,.note a{color:inherit}
-[hidden]{display:none!important}
-</style>
+<meta name="theme-color" content="#161819">
+<link rel="stylesheet" href="yafx.css">
+<link rel="stylesheet" href="installer.css">
 </head>
-<body>
-<div class="wrap">
-  <header>
-    <div>
-      <h1>YA<span>FX</span> Installer</h1><p class="note"><a href="index.html">← Product home</a> · <a href="history.html">Built on OpenPocket</a></p>
-      <p class="tag" data-t="tag"></p>
-    </div>
-    <a class="alt" id="toeditor" href="editor.html" data-t="toeditor" style="text-decoration:none;align-self:center;font:600 14px/1 Inter,sans-serif;padding:11px 16px;border-radius:10px;border:1px solid var(--line);color:var(--ink)"></a>
-  </header>
+<body class="installer-page">
+<a class="skip" href="#install-main">Skip to installer</a>
+<header class="top"><div class="navwrap"><a class="wordmark" href="index.html" aria-label="Yet Another FX home">YA<span>FX</span><small>YET ANOTHER FX</small></a><nav aria-label="Main navigation"><a href="index.html">Home</a><a href="sounds.html">Sounds</a><a href="compare.html">Compare</a><a href="technology.html">Technology</a><a href="guide.html">Docs</a><a href="editor.html">Editor</a><a href="install.html" aria-current="page" class="nav-install">Install</a></nav></div></header>
+<main class="container installer-wrap" id="install-main">
+  <section class="pagehead installer-head">
+    <p class="eyebrow">USB firmware installer</p>
+    <h1>Install <span class="accent">YAFX.</span></h1>
+    <p class="lede" data-t="tag"></p>
+    <div class="actions"><a class="button secondary" id="toeditor" href="editor.html" data-t="toeditor">Open YAFX Editor</a><a class="button secondary" href="guide.html?doc=BUILDING">Installation guide</a></div>
+  </section>
 
   <section class="card" id="nomidi" hidden>
     <p class="msg err" data-t="nomidi"></p>
@@ -119,8 +71,8 @@ footer a,.note a{color:inherit}
 
   <section class="card" id="differences">
     <h2>How this differs from the original OpenPocket</h2>
-    <p class="note">This firmware started from <a href="https://github.com/isod89/openpocket">isod89’s OpenPocket</a> (v42) and is now pitch, synth and boost firmware. It has no amps, cabinets, neural amp models, delay or reverb, and adds scenes, Stomp and Scene footswitch modes, a Leveller and a boost / preamp block.</p>
-    <p class="note warnbox">Original OpenPocket presets are not compatible with YAFX. Back up your existing presets and retain a copy of your original firmware before switching. Recreate your sounds using YAFX's effects and signal-chain architecture.</p>
+    <p class="note">YAFX is an independent fork and evolution of <a href="https://github.com/isod89/openpocket">isod89’s OpenPocket</a>, focusing on specialist creative effects. It has no amps, cabinets, neural amp models, delay or reverb, and adds scenes, Stomp and Scene footswitch modes, a Leveller and a boost / preamp block.</p>
+    <p class="note">See the comparison for the differences in sound, controls and preset architecture.</p>
     <div class="row links"><a href="compare.html">Full comparison</a></div>
   </section>
 
@@ -155,11 +107,9 @@ footer a,.note a{color:inherit}
     </details>
   </section>
 
-  <footer>
-    <span data-t="foot1"></span>
-    <span data-t="foot2"></span>
-  </footer>
-</div>
+  <div class="installer-notices small"><p data-t="foot1"></p><p data-t="foot2"></p></div>
+</main>
+<footer class="footer"><div class="container footgrid"><div><a class="wordmark" href="index.html" aria-label="Yet Another FX home">YA<span>FX</span><small>YET ANOTHER FX</small></a><p>Built on <a href="https://github.com/isod89/openpocket">OpenPocket</a>. Evolved in a different direction.</p><p>Independent of Donner and M-VAVE. GPL-3.0-only; component licences apply.</p></div><div><a href="https://github.com/daverage/openpocket">GitHub source</a><a href="history.html">Project history &amp; credits</a><a href="https://github.com/daverage/openpocket/blob/main/NOTICE.md">Licences &amp; notices</a></div><div><a href="guide.html?doc=CHANGELOG">Release notes</a><a href="guide.html?doc=RESCUE">Recovery &amp; stock firmware</a><a href="https://github.com/daverage/openpocket/issues">Report an issue</a></div></div></footer>
 
 <script type="module">
 import { Updater, IS_OTA, IS_OPENPOCKET, OUR_LOADER, MODELS } from "./pxota.js";
@@ -168,34 +118,34 @@ import { BLACKBOX_V21, verifyFactorySounds } from "./pxfactory.js";
 
 const T = {
   en: {
-    tag: "Pitch effects, guitar synths and boosts for the Donner Pocket X and M-VAVE BlackBox. Install Yet Another FX, an OpenPocket fork, over USB.",
+    tag: "Install Yet Another FX on your M-VAVE BlackBox or Donner Pocket X directly from your browser. Built on OpenPocket.",
     nomidi: "This browser has no Web MIDI. Use Chrome or Edge on a computer (Windows, macOS, Linux, ChromeOS).",
     s1: "Connect the pedal", s1note: "Turn the pedal on, plug it in over USB (a data cable) and close any other app using it. The browser asks for MIDI access: allow it.",
     connect: "Connect", idle: "waiting", searching: "searching…", found: "pedal found", none: "no pedal", busy: "working…",
     pedal: "Pedal", firmware: "Firmware", port: "MIDI port",
-    official: "official", opfw: "OpenPocket", loader: "update mode (loader)",
+    official: "official", opfw: "Firmware", loader: "update mode (loader)",
     s2: "Install YAFX", s2note: "Available firmware",
     s2how: "Click Install to transfer the package for the detected pedal over USB. Wait for the pedal to restart and for the installer to show the version it reports.",
     s2warn: "Keep the pedal powered and connected, and leave this tab open during the install. It usually takes 1 to 2 minutes. Back up your presets before switching firmware, and keep your stock firmware backup for a first install.",
     install: "Install", resume: "Resume the update",
     st_start: "start", st_verify: "check", st_loader: "loader", st_write: "write", st_reboot: "restart", st_done: "done",
-    done: "Done: the pedal now runs ", nexteditor: "Open the preset editor", nextnotes: "What is new in this version", sameok: "OpenPocket is up to date.",
+    done: "Done: the pedal now runs ", nexteditor: "Open YAFX Editor", nextnotes: "What is new in this version", sameok: "The installed firmware is up to date.",
     s3: "Restore stock firmware", s3note: "Choose the official .fwsc file for your pedal from Donner or M-VAVE. The browser checks it locally.",
     backoff: "Return to the official firmware", offknown: "Official file verified: ", offunknown: "Well-formed official file, unknown to this page: ",
     unknownok: "I understand: this file has not been tested with this page. Install it anyway.",
     rescue: "Rescue and advanced options",
-    rescuenote: "If the pedal stays in update mode, reconnect it: the Resume button appears. The button below puts a pedal running OpenPocket into the chip's UBOOT mode, for a recovery from the SD card (fm1buddy).",
-    rescuemac: "A pedal that restarts in a loop and cannot be reached by this page can be restored from a Mac, with no extra hardware: download the official BlackBox file (M-VAVE), then run `make rescue` in the OpenPocket folder (read-only check), and `make rescue-write` to restore it. The steps are in docs/RESCUE.md; the SD-card route (fm1buddy, flash/) is the second choice.",
+    rescuenote: "If the pedal stays in update mode, reconnect it: the Resume button appears. The button below puts a pedal running compatible firmware into the chip's UBOOT mode, for a recovery from the SD card (fm1buddy).",
+    rescuemac: "A pedal that restarts in a loop and cannot be reached by this page can be restored from a Mac, with no extra hardware: download the official BlackBox file (M-VAVE), then run `make rescue` in the YAFX repository folder (read-only check), and `make rescue-write` to restore it. The steps are in docs/RESCUE.md; the SD-card route (fm1buddy, flash/) is the second choice.",
     uboot: "Enter UBOOT mode", logt: "Log",
     foot1: "Yet Another FX is an independent fork of OpenPocket, not affiliated with Donner or M-VAVE. Install at your own risk. Source code: GPL-3.0-only.",
     foot2: "Update protocol and loader from Felucca and felucca-bsp (Hügelton Instruments, GPL-3.0 / MPL-2.0). JieLi AC79 SDK files: Apache-2.0. Inter typeface: SIL OFL 1.1.",
     e_notfound: "Pedal not found. Check the cable (data), close other MIDI apps, then try again.",
-toeditor: "Preset editor →",
-    rescueon: "For a pedal that restarts in a loop, enable rescue mode, click Connect, then plug the pedal in or let it restart. The installer starts as soon as the pedal answers and pauses sound processing. It uses the selected official file if it matches your pedal, or the OpenPocket package for your model.",
+toeditor: "Open YAFX Editor",
+    rescueon: "For a pedal that restarts in a loop, enable rescue mode, click Connect, then plug the pedal in or let it restart. The installer starts as soon as the pedal answers and pauses sound processing. It uses the selected official file if it matches your pedal, or the YAFX package for your model.",
     e_model: "This package is not for this pedal: ", e_lost: "The pedal was disconnected. Plug it back in and press Resume.",
     e_stopped: "The pedal stopped answering. ", e_noloader: "The update loader did not appear. Replug the cable, then Resume.",
     e_noreturn: "The pedal did not come back: switch it off and on.",
-    e_foreign: "The pedal is in the update mode of another firmware: ", e_pkg: "OpenPocket package missing on this site: ",
+    e_foreign: "The pedal is in the update mode of another firmware: ", e_pkg: "YAFX package missing on this site: ",
   },
 };
 const lang = "en";
@@ -321,12 +271,13 @@ async function run(job, resultMessage) {
     const res = await job();
     if (!resultMessage) { stepAt = STEPS.length; drawSteps(); }   // every stage done, none still lit
     const firmwareOnly = !resultMessage && res === BLACKBOX_V21;
-    const v = !resultMessage && /^(?:PocketX|BlackBox)_9(\d\d)$/.exec(res);
+    const build = !resultMessage && /^(?:PocketX|BlackBox)_(\d{3,})$/.exec(res);
+    const v = build && Number(build[1]) >= 900 ? Number(build[1]) - 900 : null;
     const message = resultMessage || (firmwareOnly
       ? "V21 firmware booted. Verify or restore the factory sounds in the Restore stock firmware section."
-      : t("done") + (v ? `${t("opfw")} v${+v[1]} (${res})` : res));
+      : t("done") + (v !== null ? `${t("opfw")} v${v} (${res})` : res));
     setMsg($("msg"), message, firmwareOnly ? "" : "ok");
-    if (v) { $("notes").href = "guide.html?doc=CHANGELOG"; $("next").hidden = false; }
+    if (v !== null) { $("notes").href = "guide.html?doc=CHANGELOG"; $("next").hidden = false; }
     log(message);
   } catch (e) {
     setMsg($("msg"), errText(e), "err");

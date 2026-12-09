@@ -90,7 +90,9 @@ const ok = (c, what) => { console.log(`${what.padEnd(64)} ${c ? "ok" : "FAIL"}`)
   ok(downloads.join() === "firmware/PocketX_1012.fwsc,firmware/BlackBox_1012.fwsc", "downloads follow both model entries in the manifest");
   const notes = await latest.request.get(url + "CHANGELOG.md");
   ok(notes.ok() && (await notes.text()).includes("OpenPocket v112"), "the build 1012 release notes are available");
-  await latest.screenshot({ path: join(OUT, "page_v110.png"), fullPage: true });
+  ok(await latest.locator(".top .wordmark").isVisible(), "installer uses the shared YAFX navigation");
+  ok(await latest.locator("body").evaluate(el => getComputedStyle(el).backgroundColor) === "rgb(22, 24, 25)", "installer uses the shared graphite palette");
+  await latest.screenshot({ path: join(OUT, "page_v112.png"), fullPage: true });
   await latest.goto(url);
   ok(await latest.getByRole("heading", {name:/Small pedal/}).isVisible(), "YAFX product homepage is accessible");
   ok(await latest.getByRole("link", {name:"Install YAFX"}).getAttribute("href")==="install.html", "homepage links to installer");
@@ -115,7 +117,7 @@ await page.screenshot({ path: join(OUT, "page_1_start.png"), fullPage: true });
 await page.click("#connect");
 await page.waitForSelector("#devinfo:not([hidden])", { timeout: 15000 });
 const fw = await page.textContent("#d-fw");
-ok(/OpenPocket v23/.test(fw), `detected: ${fw}`);
+ok(/Firmware v23/.test(fw), `detected: ${fw}`);
 ok(await page.isEnabled("#install"), "Install enabled");
 await page.screenshot({ path: join(OUT, "page_2_found.png"), fullPage: true });
 await page.click("#install");
@@ -123,10 +125,10 @@ await page.waitForFunction(() => /PocketX_924/.test(document.getElementById("msg
   document.getElementById("msg").classList.contains("err"), null, { timeout: 240000 });
 const msg = await page.textContent("#msg");
 ok(/PocketX_924/.test(msg), `result: ${msg}`);
-ok(/OpenPocket v24/.test(msg) && await page.isVisible("#next") && /guide\.html\?doc=CHANGELOG$/.test(await page.getAttribute("#notes", "href")), "the result names the version and links the editor and the release notes");
+ok(/Firmware v24/.test(msg) && await page.isVisible("#next") && /guide\.html\?doc=CHANGELOG$/.test(await page.getAttribute("#notes", "href")), "the result names the version and links the editor and the release notes");
 ok(await page.$$eval("#steps span", (s) => s.length > 0 && s.every((e) => e.className === "done")), "every stage shows done, none still lit");
 await page.waitForTimeout(1500);
-ok(/OpenPocket v24/.test(await page.textContent("#d-fw")), "the page now sees OpenPocket v24");
+ok(/Firmware v24/.test(await page.textContent("#d-fw")), "the page now sees Firmware v24");
 await page.screenshot({ path: join(OUT, "page_3_done.png"), fullPage: true });
 ok(simLog.some((l) => /step2 rc=0/.test(l)), "the simulated pedal wrote the new app");
 

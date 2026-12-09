@@ -80,6 +80,8 @@ svg, img { display: block; max-width: 100%; }
 .warn { color: var(--warn); }
 p .ic, a .ic, dd .ic { display: inline-block; vertical-align: -0.28em; }
 
+/* YAFX Stage: compact identity, independent of the performance controls. */
+.st-brand { display: inline-flex; align-items: center; font-size: .8rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); margin-inline-end: auto; }
 /* ---- controls ---- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -142,7 +144,7 @@ button.chip.link { color: var(--acc); border-color: color-mix(in oklch, var(--ac
   border-block-end: 1px solid var(--line-soft);
   background: var(--surface);
 }
-.brand { font-weight: 800; font-size: 1.125rem; letter-spacing: -0.01em; color: var(--ink); text-decoration: none; white-space: nowrap; display: flex; align-items: baseline; }
+.brand { font-weight: 900; font-size: 1.35rem; letter-spacing: -0.075em; color: var(--ink); text-decoration: none; white-space: nowrap; display: flex; align-items: baseline; }
 .brand b { color: var(--acc); font-weight: 800; }
 .brand span { margin-inline-start: 8px; font-weight: 600; font-size: 0.8125rem; color: var(--dim); }
 .tabs { display: flex; gap: 4px; }

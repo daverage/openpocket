@@ -36,6 +36,7 @@ function render() {
   root.classList.toggle("locked", locked);
   const p = app.st.preset, num = String(app.st.slot + 1).padStart(2, "0");
   const tools = h("div", { class: "st-tools" },
+    h("span", { class: "st-brand", text: "YAFX Stage" }),
     h("button", { type: "button", class: "st-btn", text: "◀", "aria-label": "Previous preset", disabled: locked, onclick: () => stepPreset(-1) }),
     h("button", { type: "button", class: "st-btn", text: "▶", "aria-label": "Next preset", disabled: locked, onclick: () => stepPreset(1) }),
     h("button", { type: "button", class: `st-btn${tuning ? " on" : ""}`, text: "Tuner", disabled: locked, onclick: () => (tuning ? stopTuner() : startTuner()) }),

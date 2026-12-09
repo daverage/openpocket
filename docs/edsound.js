@@ -196,7 +196,7 @@ function renderHeader() {
   $("compare").disabled = !st.dirty && !cmp;
   $("compare").setAttribute("aria-pressed", cmp ? "true" : "false");
   $("compare").textContent = cmp ? "Back to my changes" : "Compare";
-  document.title = `${st.dirty ? "• " : ""}${slotName(st.slot)} ${st.preset.name} · OpenPocket Editor`;
+  document.title = `${st.dirty ? "• " : ""}${slotName(st.slot)} ${st.preset.name} · YAFX Editor`;
   $("view-sound").classList.toggle("comparing", cmp);
   for (const id of ["tiles", "block"]) $(id).inert = cmp;
   $("hint").textContent = cmp ? "This is the preset as it is saved. Press “Back to my changes” to go on editing."

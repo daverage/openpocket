@@ -218,13 +218,13 @@ export function exportAll() {
     const all = [];
     for (let s = 0; s < app.slots.length; s++) { progress(s / app.slots.length); const e = await entry(s); all.push({ ...presetToJSON(e.preset, app.cat, s), factory: !e.saved }); }
     const d = new Date();
-    download(`openpocket-presets-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.json`, JSON.stringify(filePresets(all), null, 1));
+    download(`yafx-presets-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.json`, JSON.stringify(filePresets(all), null, 1));
     return `All ${app.slots.length} presets are in one file. Import it to bring them back.`;
   });
 }
 export async function importFile(f) {
   let list;
-  try { list = parsePresetFile(await f.text()); } catch (_) { say(`${f.name} is not an OpenPocket preset file.`, "err"); return; }
+  try { list = parsePresetFile(await f.text()); } catch (_) { say(`${f.name} is not a recognised preset file.`, "err"); return; }
   if (!list.length) { say(`${f.name} holds no preset.`, "err"); return; }
   if (list.length === 1) return importOne(list[0], f.name);
   const ok = list.filter((o) => Number.isInteger(o.slot) && o.slot >= 1 && o.slot <= app.slots.length);
@@ -236,6 +236,7 @@ export async function importFile(f) {
       h("span", { class: s.saved ? "tag warn" : "tag", text: s.saved ? `replaces your ${s.name}` : `over factory ${s.name}` }));
   }));
   const body = h("div", {},
+    h("p", { class: "warn", text: "Only import presets made for the compatible YAFX effect layout. Original OpenPocket presets are not compatible." }),
     h("p", { text: `${f.name} holds ${plural(list.length, "preset")}: ${plural(mine.length, "preset")} of yours` +
       `${ok.length - mine.length ? ` and ${plural(ok.length - mine.length, "factory preset")} (those numbers go back to factory)` : ""}` +
       `${list.length - ok.length ? `; ${list.length - ok.length} without a number are left out` : ""}.` }),
