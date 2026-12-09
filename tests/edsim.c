@@ -143,7 +143,7 @@ static uint32_t ed_flags(void) { return (dsp_bypass ? 1u : 0u) | 2u | (dsp_shed 
 static uint32_t ed_shed_mask(void) { return dsp_shed; }
 static float ed_tuner_hz(void) { return tuner_hz; }
 static uint32_t ed_shed_count(void) { return dsp_nshed; }
-static void ed_shed_clear(void) { dsp_shed = 0; }
+static void ui_restore_shed(void) { dsp_shed = 0; }
 static uint32_t ed_stat(uint32_t k) { return k < 2u ? dsp_load : k < 4u ? 0u : 4096u; }
 static volatile uint8_t ua_reamp;                                /* v102 prototype: reamp (px_uaudio.h) */
 static uint32_t ed_ua_stat(uint32_t k) { return k == 0u && ua_reamp ? 16u : 0u; }   /* v42: USB audio's figures: no computer records here */
@@ -284,7 +284,7 @@ static void json_list(const uint8_t *a, int n)
 }
 static void status(void)
 {
-    static const char *const MODE[] = {"chain", "block", "edit", "tuner", "save", "move", "midi", "list", "diag", "valve", "global", "patch", "scenes"};
+    static const char *const MODE[] = {"chain", "block", "edit", "tuner", "save", "move", "midi", "list", "diag", "valve", "global", "patch", "scenes", "footswitch"};
     frame_draw();
     printf("#status {\"slot\":%u,\"name\":", cur_preset);
     json_str(PRESET.name);

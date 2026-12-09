@@ -23,6 +23,13 @@ Four types model analogue pedals as **circuits and structures**, not as fitted w
 
 The original circuit and its full nodal comparison remain in `engine/px_pedals.h` and `tools/research/pedals/rm_circuit.py` for reference. Earlier NAM captures of the Rangemaster, BBE and EP Booster were used offline to compare the circuit responses.
 
+## Sixpence (BOOST / PREAMP)
+
+A buffered treble boost with separate **Gain** and **Volume** controls, both defaulting to 50. Gain sets how hard
+the boost drives its clipping stage. Volume sets output level. Either knob at zero mutes the block after it settles.
+The v108 calibration increases the clipping headroom to recover dynamics at louder input levels.
+[Hardware comparison summary](WHATS-NEW-v108.md#sounds)
+
 ## Levels (owner feedback: no volume control means at least unity)
 Measured with `node tests/pedal_levels.mjs OUT && python3 tests/pedal_levels_measure.py OUT` (BS.1770 loudness of five guitar loops through the engine, against the same loop with the block off):
 | | before | now |

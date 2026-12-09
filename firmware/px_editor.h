@@ -378,9 +378,9 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
                 if (!ui_stomp) ui_byp = ui_whammy_down = 0;
             }
         }
-        if (n >= 7u) for (k = 0; k < 4u; k++) if (a[3 + k] != 127u) ui_gs[k] = ui_ga_valid(a[3 + k]) ? a[3 + k] : 0xFFu;   /* v75: the gestures: an action, 15 nothing, 127 leave it */
+        if (n >= 7u) for (k = 0; k < 4u; k++) if (a[3 + k] != 127u) ui_gs[k] = ui_ga_valid(a[3 + k]) ? a[3 + k] : UI_GA_NONE;
         ed_b(ui_fs_get(0)); ed_b(ui_fs_get(1)); ed_b(ui_stomp); ed_b(ui_byp);
-        for (k = 0; k < 4u; k++) ed_b(ui_ga_valid(ui_gs[k]) ? ui_gs[k] : 15u);
+        for (k = 0; k < 4u; k++) ed_b(ui_ga_resolve(k, ui_gs[k]));
         break;
     case ED_SCENE: {
         rc = 0;
@@ -414,7 +414,7 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
         break;
     }
     case ED_SHED:                                      /* v75 (protocol 8): the blocks the load safeguard switched off (px_shed.h) */
-        if (n >= 1u && a[0] == 1u) ed_shed_clear();    /* 1: bring them back (they fade in at the next block) */
+        if (n >= 1u && a[0] == 1u) ui_restore_shed();    /* 1: bring them back (they fade in at the next block) */
         { const uint32_t m = ed_shed_mask(), c = ed_shed_count(); ed_b(m); ed_b(m >> 7); ed_b(c); ed_b(c >> 7); }
         break;
     case ED_GLOBAL:                                    /* v75 (protocol 9): the global settings; 11 values to set them (in RAM: COMMIT writes them with the store), none to read */

@@ -51,6 +51,8 @@ static int midi_saved;
 static void midi_persist(void) { midi_saved++; }
 #include "ui_text.h"
 #include "ui.h"
+static unsigned restore_count;
+static void ui_restore_shed(void) { restore_count++; ui_shed = 0; }
 static struct { px_global_t g; uint8_t lights; } st_cfg = {{0, {24, 24, 24, 24, 24}, 0}, 1};
 static void audio_globals(const px_global_t *g) { (void)g; }
 static int st_commit(void) { return 0; }
@@ -250,7 +252,17 @@ static int overhaul(const char *d)
     ui_turn(GL_DIAG, 0); tap(UB_PUSH);
     CHECK(ui_mode == M_DIAG && !a_tmute, "F12: diagnostics opens from the Global list");
     if (diagnostics(d)) return 1;
+    ui_shed = 1u << PX_B_SYN;
+    diag_draw(); shot(d, "diagnostics_restore_blocks");
+    tap(UB_PUSH);
+    CHECK(ui_mode == M_DIAG && restore_count == 1 && !ui_shed, "Diagnostics: PUSH restores the shed blocks and keeps the page open");
     tap(UB_FX); CHECK(ui_mode == M_CHAIN, "any control leaves the diagnostics");
+    ui_shed = 1u << PX_B_SYN;
+    ui_render(); shot(d, "play_restore_blocks");
+    hold(1u << UB_FX, 60);
+    hold((1u << UB_FX) | (1u << UB_PUSH), 60);
+    hold(0, 5);
+    CHECK(restore_count == 2 && ui_mode == M_CHAIN, "PLAY: FX+PUSH restores without either button opening a page");
     full();
     /* F11: the load figure in plain words, amber when high, red when a block ran late */
     CHECK(ui_load_kind(85, 0, 0, 0, 0) == UI_ST_HIGH && ui_load_kind(80, 0, 0, 0, 0) == UI_ST_NORM && ui_load_kind(85, 1, 0, 0, 0) == UI_ST_NORM
@@ -316,7 +328,18 @@ static int overhaul(const char *d)
     uint8_t gateControls[PX_NPAR]; memcpy(gateControls, PRESET.p[PX_B_GATE], PX_NPAR);
     ui_turn(4, 0); ui_render();
     CHECK(!memcmp(gateControls, PRESET.p[PX_B_GATE], PX_NPAR), "patch volume does not alter gate controls");
-    tap(UB_FX); CHECK(ui_mode == M_BLOCK && ui_pos_of(ui_blk) < 3, "F10: after Valve, FX starts again from the first utility block");
+    tap(UB_FX); CHECK(ui_mode == M_FOOTSWITCH, "FX on Patch Settings opens Footswitches");
+    ui_render(); shot(d, "footswitches");
+    CHECK(ui_ga_resolve(0, ui_gs[0]) == UI_GA_NEXT && ui_ga_resolve(2, ui_gs[2]) == UI_GA_NEXT,
+          "unassigned left and right double taps use Next Patch");
+    tap(UB_PUSH); ui_turn(1, 0); ui_render(); shot(d, "footswitch_action_edit");
+    tap(UB_HOME);
+    CHECK(ui_gs[0] == UI_GA_DEFAULT && !uf.editing, "HOME cancels a gesture edit");
+    tap(UB_PUSH); ui_turn(1, 0); tap(UB_PUSH);
+    CHECK(ui_gs[0] == UI_GA_NEXT && ui_dirty(), "PUSH applies a change to the live patch");
+    ui_gs[0] = UI_GA_DEFAULT;
+    tap(UB_HOME);
+    CHECK(ui_mode == M_PATCH, "Footswitches returns to Patch Settings");
     ui_home(); list_open();
     tap(UB_FX); CHECK(ui_mode == M_PATCH, "patch list FX opens patch volume independently of effects");
     ui_render(); shot(d, "patch_volume_from_list");
@@ -433,6 +456,18 @@ static int gestures(void)
     ui_gs[1] = 0xFF; { const unsigned sc = ui_scene; hold(1u << UB_FSDN, 900); hold(0, 400);
     GCHECK(ui_scene == (sc + PX_SCENES - 1u) % PX_SCENES, "SCENE mode: no hold gesture set: the press's step stands"); }
     ui_scene_switches(0);
+    /* The default follows both footswitches; an explicit Off is distinct. */
+    load_preset(9); cur_preset = 9; ui_stomp = 1; hold(0, 500);
+    tap(UB_FSDN); hold(0, 120); tap(UB_FSDN); hold(0, 500);
+    GCHECK(cur_preset == 10, "STOMP with default left double tap advances one patch");
+    tap(UB_FSUP); hold(0, 120); tap(UB_FSUP); hold(0, 500);
+    GCHECK(cur_preset == 11, "STOMP with default right double tap advances one patch");
+    ui_gs[2] = UI_GA_NONE;
+    tap(UB_FSUP); hold(0, 120); tap(UB_FSUP); hold(0, 500);
+    GCHECK(cur_preset == 11, "explicit Off disables a double tap");
+    ui_scene_enable(1); ui_scene_switches(1); hold(0, 500);
+    tap(UB_FSDN); hold(0, 120); tap(UB_FSDN); hold(0, 500);
+    GCHECK(cur_preset == 12, "SCENE default double tap advances one patch");
     /* the gestures are part of the preset: EDITED until they are saved, kept with the slot */
     ui_stomp = 1; load_preset(9); cur_preset = 9; ui_gs[0] = 0xFF; ui_gs[1] = 0xFF; ui_gs[2] = 0xFF; ui_gs[3] = 0xFF;
     GCHECK(!ui_dirty(), "unchanged gestures: not edited");

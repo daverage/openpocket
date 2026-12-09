@@ -77,7 +77,7 @@ static inline void px6_set(px_sixpence *s, float sr, uint8_t volume, uint8_t gai
 static inline float px6_clip(float x) {
     /* Near-hard rail limit: measured cleanup is highly linear. A narrow
      * C1 quadratic knee reduces the sharp corner without tanh coloration. */
-    const float a=x<0?-x:x, r=x<0?.2158484f:.1966302f;
+    const float a=x<0?-x:x, r=x<0?.53602f:.48828f;
     const float k=.004f*r, start=r-k, end=r+k;
     float y;
     if(a<=start) return x;

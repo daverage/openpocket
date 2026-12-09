@@ -1,83 +1,24 @@
-# OpenPocket — sounds and controls (v37)
+# OpenPocket sounds and controls
 
-![OpenPocket screens](ui-v23.png)
+OpenPocket is built for guitar pitch effects, synth voices and boosts, with scenes and footswitch gestures
+for live switching. [Live controls](#controls) · [Footswitch gestures](#footswitch-gestures) · [Global settings](#global-settings)
 
-## The chain (12 blocks, 79 models)
-Default order: `GT → CMP → PIT → SFX → SYN → DRV → AMP → CAB → EQ → MOD → DLY → REV`
+## Signal chain
 
-Since v29 every preset has its own block order: **double-click PUSH** on the chain to grab the selected block, turn
-the knob to move it, PUSH to drop it (HOME puts it back). Delay before the amp, wah after the drive, octaver after
-the fuzz... The order is saved with the preset. DRV and AMP share one oversampled section when AMP comes right after
-DRV; elsewhere each runs its own.
+The default chain is **Gate → Boost / Preamp → Dynamics → Pitch → Synth → Filter → Drive / Fuzz → Special FX → EQ → Modulation**.
+The separate Valve input stage sits ahead of it. Each patch stores its own block order. On PLAY,
+double-click PUSH to grab the selected block, turn PARA to move it, then press PUSH to drop it.
 
-Each block has a **type** (the model), an **ON/OFF** state and up to **5 settings (0–100)**. Where a bare number
-would mean nothing, the screen shows the real value: interval (`+5TH`), semitones (`-7`), time in ms (`510`),
-playback heads (`1+2`), EQ dB (`+6`), bits (`8`), `SLOW`/`FAST` for the rotary.
-
-The names refer to the famous units the sounds are inspired by. Amps, drives and the V30 cabinet are fitted to
-captures of the real units (v34); the effects follow published circuit analyses (ElectroSmash, Electric Druid,
-R.G. Keen, Boss/Roland/EHX manuals). They are digital models, not copies. The product names are trademarks of their
-owners, used only to describe the sound.
-
-### AMP — NAM: neural amp models (v37; MODEL, GAIN, BASS, MID, TREBLE)
-The ninth AMP type plays Neural Amp Modeler A2 networks: 12 factory models (TWIN, AC15, SUPER 59, SHIRL CL, JCM900,
-SHIRLEY, JCM2000, MARK IV, JVM OD2, PRO MOD, 5150, 6505 RED) and 16 user slots filled from the web editor with A2
-captures. MODEL picks the network, GAIN sets the level into it (±12 dB), BASS / MID / TREBLE are an EQ after it. The
-models have no cabinet: keep a CAB after the AMP. All the factory presets use NAM. Details: [NAM.md](NAM.md).
-
-### AMP — 8 amps, fitted to captures of the real ones (GAIN, BASS, MID, TREBLE, PRESENCE)
-Since v34 there are fewer amps, and each one is fitted by computer to a capture of the real amp (method and
-references: [FITTED-MODELS.md](FITTED-MODELS.md)). With the knobs at noon it sounds like the capture.
-
-| Type | Style | Reference |
-|---|---|---|
-| TWIN | American clean | Fender Twin Reverb |
-| AC15 TB | chime | Vox AC15 Top Boost |
-| JCM900 | British crunch | Marshall JCM900 |
-| JCM2000 | British lead | Marshall JCM2000 DSL |
-| MARK IV | American lead | Mesa Boogie Mark IV |
-| SHIRLEY | boutique crunch | Friedman Dirty Shirley |
-| PRO MOD | modern rock | Splawn Pro Mod |
-| 5150 | high gain | Peavey 5150 |
-
-Each amp = 1 to 4 preamp stages (gain, asymmetry, RC filters per stage) oversampled ×4, input filter (tightness),
-a "bright" cap that fades as the gain goes up, a tone stack, presence, resonance, power-stage saturation and supply
-sag (asymmetric triode curve, bias shift that follows your playing, sag that reaches the preamp too). All 8 amps are
-level-matched (±0.1 dB).
-
-### CAB — 7 cabinets (BODY, BRIGHT, MIC) and USER IR (v38: IR, LOW CUT, HIGH CUT)
-1x12 US OPEN (Jensen C12N) · 2x12 BLUE (Alnico Blue) · 4x12 GREEN (Greenback) · 4x12 T75 · 4x12 V30 (Vintage 30,
-fitted to measurements since v34) · 1x12 CREAM · DI (NO CAB) · USER IR.
-**USER IR** (v38) plays a cabinet impulse response loaded from the web editor (8 slots, a `.wav` file each): its first
-23 ms (1024 samples at 44.1 kHz), convolved exactly (partitioned FFT), at the same loudness as the other cabinets. IR
-picks the slot (its name shows on the PLAY page), LOW CUT 20..400 Hz, HIGH CUT 20 kHz..2 kHz.
-Speaker resonance, presence dips and peaks taken from the makers' curves (the V30 from 8 measured amp / amp + cab
-pairs). **MIC** moves the mic from the edge (dark) to the centre (bright).
-Each cabinet also has a detail layer: the cone's breakup resonances between 1.2 and 6 kHz, the comb filtering of an
-off-axis mic (MIC 0 = cone edge: dip around 6 kHz; MIC 100 = centre: out of the audio band) and the rear wave of
-the open-back cabinets (1x12 US, 2x12 BLUE), computed with resonators.
-
-### DRV — overdrive, distortion and fuzz
-| Type | Style | Reference |
-|---|---|---|
-| TS9 | overdrive (mid hump) | Ibanez TS9 |
-| KLON | transparent overdrive | Klon Centaur (clone) |
-| M77 OD | boost / hot overdrive | MXR M77 Custom Badass |
-| SWEDE HM-2 (LOW, HIGH) | Swedish distortion | Boss HM-2 |
-| FUZZ FACE (FUZZ, LEVEL) | two-stage germanium-style fuzz | Dunlop JDF2 |
-
-The TS9, KLON, M77 and HM-2 are fitted to pedal captures at noon. FUZZ FACE uses two biased clipping stages with
-input and output coupling filters, inspired by the germanium JDF2. FUZZ sets gain and LEVEL sets the output.
-The shared clipping model uses a fixed amount of work per sample in both blocks.
-[Dunlop JDF2 manual](https://www.jimdunlop.com/content/manuals/JDF2.pdf) · [Fuzz Face circuit measurements](https://www.gitec-forum-eng.de/wp-content/uploads/2019/02/poteg-10-08-05-5-fuzz-face.pdf) · [Embedded circuit-model research](https://doi.org/10.1007/978-1-4020-9823-9_7)
+Each block stores its effect model, on/off state and up to five parameters. The display shows values such as
+semitones, gain in dB, frequency or an effect-specific setting.
 
 ### SYN — waveform-following synths
-Played with a normal guitar: no special pickup, no MIDI. Nothing in this block works out which note you play. Every type builds its sound from the guitar's own waveform, so it follows picks, bends, slides and mutes as SFX SQUARE SYNTH and POLY OCTAVE HQ do (engine/px_banksyn.h). The tracker synths (ANALOG, ARCADE, ARCADE SPLIT, INSTRUMENT, ENSEMBLE, CHOIR) and SFX CROSS OSC were retired on 2026-11-27. On 2026-11-28 12-STRING, BELL PAD and the one-note bank leads (SAW, PULSE, SUB BASS, ANALOG LEAD) followed: the leads lagged on note changes, and the SQ voices do that job. Presets that use them load with the block off.
+Play these voices from a normal guitar. The bank synths shape the guitar’s harmonics to follow picks,
+bends, slides, mutes and chords. The square-wave voices suit single-note lines.
 
 | Family | Type | Settings | How it works |
 |---|---|---|---|
-| Chords (filter bank) | POLY OCT FUZZ | DOWN, UP, FUZZ, TONE, LEVEL | POLY OCTAVE HQ's octaves into a Fuzz Face |
-| | BANK ORGAN | REGISTER (JAZZ, FULL, GOSPEL, CHURCH), PERC, SUSTAIN, TONE, LEVEL | drawbars 16' 8' 4' 2 2/3' 2' from POLY OCTAVE HQ's 26 bands. PERC restarts on each pick. Add MOD ROTARY. |
+| Chords (filter bank) | BANK ORGAN | REGISTER (JAZZ, FULL, GOSPEL, CHURCH), PERC, SUSTAIN, TONE, LEVEL | drawbars 16' 8' 4' 2 2/3' 2' from POLY OCTAVE HQ's 26 bands. PERC restarts on each pick. Add MOD ROTARY. |
 | | HAMMOND | REGISTER (JIMMY, BLUES, ROCK, GOSPEL), PERC, DRIVE, LESLIE (0 off, 1-49 CHORALE slow, 50-100 TREMOLO fast), LEVEL | v98: BANK ORGAN's drawbars as a tonewheel organ, with percussion, a valve drive and its own Leslie whose rotors ramp between speeds |
 | | STRINGS | TONE, ATTACK, RELEASE, CHORUS, LEVEL | v98: every harmonic at about 1/k, like a bowed string's saw (it was drawbar octaves and sounded like an organ); held level, bowed attack and release, three-voice ensemble chorus |
 | | CHOIR PAD | VOWEL (sets OO-AH-AH, OH-AH-EH, OO-OH-AH, AH-EH-EE, OO-AH-EE), ATTACK, RELEASE, CHORUS, LEVEL | v98: three sections, each singing its own vowel: basses on the octave down, tenors on the note, sopranos on the upper harmonics. The formants are broad, so the sound no longer moves like a wah |
@@ -85,17 +26,12 @@ Played with a normal guitar: no special pickup, no MIDI. Nothing in this block w
 | | STRINGS OCTAVE, CHOIR OCTAVE | TONE or VOWEL, ATTACK, RELEASE, OCTAVE MIX, LEVEL | OCTAVE MIX sets the level of the existing octave-down and octave-up voices. At 0 they are muted, at 50 they match the original blend, and at 100 they double in level. Chorus is fixed at 50. |
 | | BRASS | TONE, BITE, RELEASE, WIDTH, LEVEL | drawbars with the 2 2/3', a filter that opens on the pick and settles |
 | | PIPE ORGAN | STOPS (FLUTES, DIAPASON, FULL, MIXTURE), SWELL, RELEASE, TONE, LEVEL | up to 16' .. 1' including the 1 3/5' |
-| One note (Square's crossings) | SQ BRASS, SQ BASS, SQ FLUTE | CUTOFF, RESONANCE, ENVELOPE, SUB, LEVEL | SFX SQUARE SYNTH's square and sub, then a brass filter, a bass filter or a rounded flute with breath |
+| One note | SQUARE SYNTH | SWEEP, RESONANCE, SUB, MIX | Square wave and sub from the guitar signal |
+| One note | SQ BRASS, SQ BASS, SQ FLUTE | CUTOFF, RESONANCE, ENVELOPE, SUB, LEVEL | SFX SQUARE SYNTH's square and sub, then a brass filter, a bass filter or a rounded flute with breath |
 
-Load on the BlackBox (992, one block on): chord pads about 45-50 % of a block (v98: STRINGS, CHOIR and their OCTAVE versions 63 %, on the finer 36-band bank; ARCADE 55 %), BANK ORGAN 30 %, Square family 5 % (tools/research/synth_load.mjs). The chord types process every harmonic of every string, so a chord sounds rich, not like a clean synth.
 
-### v99: the block layout (DELAY and REVERB removed)
-
-The ten blocks are NOISE GATE, BOOST / PREAMP, DYNAMICS, PITCH, SYNTH, FILTER, DRIVE / FUZZ, SPECIAL FX, EQUALIZER and MODULATION (the default order), plus VALVE INPUT
-outside the chain. DRIVE / FUZZ and FILTER took the places (and the MIDI numbers, and the DLY and REV buttons) of DELAY and REVERB. Seven effects moved and sound as they did:
-FUZZ FACE (from BOOST), POLY OCT FUZZ (from SYNTH) and ACOUSTIC DRIVE (from SPECIAL FX) are DRIVE / FUZZ; FIXED WAH (from BOOST), ENVELOPE WAH and AUTO WAH (from SPECIAL FX)
-are FILTER; SQUARE SYNTH (from SPECIAL FX) is a SYNTH type. A preset saved before v99 (on the pedal, or in an editor file) is converted once: its delay and reverb are dropped,
-the moved effects keep their settings and on/off, and the new block goes next to where its effect was in the order.
+AMP opens Synth, CAB opens Pitch, DLY opens Drive / Fuzz and REV opens Filter on the physical pedal.
+The [v99 notes](WHATS-NEW-v99.md) describe migration from the earlier block layout.
 
 ### BST — BOOST / PREAMP
 
@@ -103,7 +39,7 @@ RANGEMASTER, EP BOOST, MAXIMIZER, ACOUSTIC PRE (for a piezo pickup into a PA or 
 
 SIGNATURE combines broad tone shaping, JFET-inspired harmonic color, pick attack enhancement and clean output gain. Its controls are BODY, FOCUS, RICHNESS, PUNCH and LEVEL (−12 to +12 dB). v98: RICHNESS follows your playing level (up to −17 dB of second harmonic at 100 at any level; before, a DI guitar got −30 dB), and PUNCH lifts the pick by up to about 8 dB (it was 5). v99: both keep that strength on a quiet input, down to about -60 dBFS, FOCUS also pushes the mids (+4 dB at 650 Hz at 100, Rangemaster-style), and RICHNESS is the traced Xotic EP Booster V2's JFET stage (RICHNESS turns its GAIN). [SIGNATURE in the pedal guide](PEDALS.md#signature-bst)
 
-SIXPENCE is a buffered treble boost with independent VOLUME and GAIN controls. Both start at 50. GAIN drives the clipping stage, and VOLUME sets the output level. Either control at zero mutes the block once the control has settled.
+SIXPENCE is a buffered treble boost with independent VOLUME and GAIN controls. Both start at 50. GAIN drives the clipping stage, and VOLUME sets the output level. Either control at zero mutes the block once the control has settled. The v108 calibration raises the clipping headroom and preserves the clean gain and EQ.
 
 ### Effects
 
@@ -126,7 +62,7 @@ See [implementation and validation](research/NOISE-SUPPRESSOR.md).
 |---|---|
 | GT | NOISE GATE (THRESH, RELEASE), NOISE SUPPRESSOR (THRESH, RELEASE, HUM, HUSH) |
 | DYN | SQUASH (Dyna Comp), STUDIO (parallel, MIX), OPTO LA-2 (optical, slow release), SLOW SWELL (violin-style attack) |
-| PIT | OCTAVER (analog: SUB −1, SUB −2, UP +1), LOWEST OCTAVE HQ, POLY OCTAVE 2 (since v105 the polyphonic octave of type 4: it replaced POLY OCTAVE HQ, and saved presets keep their settings; POG's +1 and −1 voicing with no CHARACTER, the finer bank: DRY, OCT −1, OCT +1, RANGE, OCT −2), POG OCTAVE HQ (a POG-inspired octave on a finer 46-band bank: DRY, OCT −1, OCT +1, OCT +2, CHARACTER; CHARACTER 50 is the POG's measured colour, 100 more of it: a brighter, organ-like +1 that carries the pick, and a thicker −1 with more midrange; see docs/research/POG-OCTAVE.md), WHAMMY (SHIFT −12 to +12 semitones, MIX, GLIDE; since v106 on PITCH SHIFT's low-latency engine, so chords stay whole), HARMONIZER, DETUNE and PITCH SHIFT. PITCH SHIFT moves the whole signal, chords included, from −12 to +12 semitones with FINE ±50 cents and MIX, with about 14 ms of added delay. Since v106 it replaces POLY SHIFTER and DOWN TUNE: saved presets that hold either open as PITCH SHIFT with the same interval. |
+| PIT | OCTAVER (analog: SUB −1, SUB −2, UP +1), LOWEST OCTAVE HQ, POLY OCTAVE 2 (since v105 the polyphonic octave of type 4: it replaced POLY OCTAVE HQ, and saved presets keep their settings; POG's +1 and −1 voicing with no CHARACTER, the finer bank: DRY, OCT −1, OCT +1, RANGE, OCT −2), POG OCTAVE HQ (a POG-inspired octave on a finer 46-band bank: DRY, OCT −1, OCT +1, OCT +2, CHARACTER; CHARACTER 50 is the POG's measured colour, 100 more of it: a brighter, organ-like +1 that carries the pick, and a thicker −1 with more midrange; see docs/research/POG-OCTAVE.md), WHAMMY (SHIFT −12 to +12 semitones, MIX, GLIDE; since v106 on PITCH SHIFT's low-latency engine, so chords stay whole), HARMONIZER, DETUNE and PITCH SHIFT. PITCH SHIFT moves the whole signal, chords included, from −12 to +12 semitones with FINE ±50 cents and MIX, with about 14 ms of added delay. Presets saved with POLY SHIFTER or DOWN TUNE load as PITCH SHIFT with the same interval. |
 | SFX | RING MOD, BITCRUSHER, SLICER (8 rhythm patterns), LO-FI RADIO, ACOUSTIC SIM (v101: an electric guitar as a miked steel-string acoustic, polyphonic, no pitch tracking. BLEND goes from PIEZO (the bridge pickup's sound, no body) to MIC (the miked body, the default), level-matched; MODEL DREAD / ORCH / JUMBO picks the body; BODY sets how much the body's resonances and its short wooden ring-out sound (50 as voiced, 0 none, 100 twice); TOP sets the string attack and the air; LEVEL ±12 dB. Inside, a single-coil pickup's resonance is undone and four bands sharpen the pick attack and make the treble die away sooner, as an acoustic's body takes it. Use it with the Valve off and a full-range output. DREAD's body is fitted to measured piezo-to-microphone responses of a real Yamaha dreadnought; ORCH and JUMBO are scaled from it; see [ACOUSTIC_SIM.md](ACOUSTIC_SIM.md)) |
 | DRV | FUZZ FACE (the two-transistor circuit solved sample by sample, with FUZZ, VOLUME, PICKUP, BIAS and a germanium / silicon TRANSISTOR switch: it cleans up with the guitar's volume), POLY OCT FUZZ (octaves up and down on a filter bank into a Fuzz Face clipper: DOWN, UP, FUZZ, TONE, LEVEL), ACOUSTIC DRIVE (a drive for a piezo: it takes the lows and fizz off before a soft clipper and blends the dry guitar back; DRIVE, BLEND, PIEZO, TONE, LEVEL) |
 | FLT | FIXED WAH (the Vox V847 tone curve with the pedal parked; POSITION, PEAK, LEVEL), ENVELOPE WAH (Mu-Tron), AUTO WAH (LFO, or fixed wah with DEPTH 0) |
@@ -134,10 +70,10 @@ See [implementation and validation](research/NOISE-SUPPRESSOR.md).
 | MOD | CE CHORUS, DIMENSION (4 modes), FLANGER, PHASE 90, SMALL STONE, UNI-VIBE, OPTO TREMOLO, BIAS TREMOLO, HARMONIC TREM, ROTARY (Leslie, real SLOW↔FAST ramp), VIBRATO |
 ### Overload (v75)
 
-The pedal watches how much of each audio block's time the effects take. When it stays over 85 % for four blocks in a row it **switches off the heaviest block** (a short fade, nothing in the preset changes), then waits a moment and, if it is still over, the next heaviest, up to three. Only when that is not enough, or there is nothing left to switch off, does it do what it always did: pass the dry guitar through (BYPASS). The screen reads **SHED 71%** instead of DSP while a block is off for the load, and the web editor hatches its tile, says so, and offers **Bring back**. A block comes back by itself when you switch it or change its type, and every preset change starts clean. The gate is never switched off. The web editor also warns before you switch on a block or pick a type that its estimate says will not fit (the estimate is `docs/pxcost.js`, from host timings scaled to one pedal reading; the real shares are PING's, shown in the editor's load popover).
+The pedal watches how much of each audio block's time the effects take. When it stays over 85 % for four blocks in a row it **switches off the heaviest block** (a short fade, nothing in the preset changes), then waits a moment and, if it is still over, the next heaviest, up to three. Only when that is not enough, or there is nothing left to switch off, does it do what it always did: pass the dry guitar through (BYPASS). The screen reads **SHED 71%** instead of DSP while a block is off for the load, and the web editor hatches its tile and offers **Bring back**. From PLAY, press **FX + PUSH** together when SHED is shown. From Global → Diagnostics, press PUSH. Recovery retries the paused effects. The safeguard can shed them again if the patch is still too heavy. A block comes back by itself when you switch it or change its type, and every preset change starts clean. The gate is never switched off. The web editor also warns before you switch on a block or pick a type that its estimate says will not fit (the estimate is `docs/pxcost.js`, from host timings scaled to one pedal reading; the real shares are PING's, shown in the editor's load popover).
 
-## Factory presets (v75; v99: 26 factory, 26 yours): all at the same loudness
-A new bank (the old one was built round the NAM models and drives of v37, which v70 removed). Every preset plays as loud as the guitar alone at noon: its **Patch volume** (Patch settings,
+## Factory presets and your own sounds
+The factory presets are level-balanced to the dry guitar. Each preset’s **Patch volume** (Patch Settings,
 -15..+15 dB) is set so that the mean loudness over the five bundled guitar loops (ITU-R BS.1770) is within 0.15 dB of the dry guitar (`tools/research/preset_levels.py`; `tests/engine/factory_test.c` keeps it
 within 0.5 dB and the peaks under -3 dBFS). The estimated processor share of every preset is under 55 % (the editor's `docs/pxcost.js`).
 
@@ -287,9 +223,16 @@ The leveller evens out presets and scenes without taking away the level changes 
 - Silence and quiet gaps are not measured. While a knob keeps moving (an expression pedal, for example), it doesn't correct; it measures again once the knob has stayed put for about half a second of playing.
 - It corrects by up to ±18 dB. The limiter still comes after it.
 
-## Footswitch gestures (v75)
-Each footswitch has a **double tap** (STOMP mode: the two toggles cancel, then the action runs; SCENE mode, v100: the pedal returns to the scene before the first tap, then the action runs) and a **hold** (0.7 s: the press's own step is taken back, then the action runs; PATCH and SCENE mode too). In SCENE mode the scene still changes at the press, so a gesture plays the other scene briefly before it is taken back.
-Actions include toggling a block or Valve, BYPASS, the tuner, the next or previous preset, STOMP / PATCH mode, and unassigned. In the web editor, expand **Sound → Footswitches** to set them. Save the preset to keep them.
+## Footswitch gestures
+On PLAY, tap **HOME → FX → FX** to open **Footswitches**. Turn PARA to select a switch and gesture.
+Press PUSH to edit, turn to choose an action and press again to apply. HOME cancels the current edit or goes back.
+Hold PUSH to save the assignments with the patch. The same settings are under **Sound → Footswitches** in the web editor.
+
+- **Double tap** defaults to **Next Patch** on either footswitch in Stomp and Scene modes. Choose an action or **Off** for a patch that needs different behavior. In Patch mode each press moves one patch in its usual direction.
+- **Hold** defaults to Off. A configured hold takes back the initial press before its action runs. In Scene mode, a double tap returns to the scene that played before the first tap before running its action. Single presses still act immediately.
+- A footswitch assigned to **momentary Whammy** in Stomp mode uses press and release for the glide.
+
+Actions include toggling one of the blocks or Valve, bypass, tuner, next or previous patch, and cycling the footswitch mode.
 
 ## Stage view (v75)
 The web editor's **Stage** button: a big second display for the pedalboard (put a phone or laptop beside it). The preset, the blocks that are on (tap one to switch it), the two footswitches with their assignment and
@@ -299,7 +242,7 @@ a second to unlock), and three looks (Color, AMOLED, Mono). The screen stays on 
 ## Diagnostics
 
 Open **GLOBAL** by holding HOME for the tuner, releasing it, and holding it again. Select **Diagnostics** at the bottom
-of the list and press PARA. Turn PARA to switch diagnostic pages. Audio plays while they are open. Green indicates normal
+of the list and press PARA. Turn PARA to switch diagnostic pages. Audio plays while they are open. When the load safeguard has paused blocks, PUSH retries them and keeps Diagnostics open. Green indicates normal
 operation, amber indicates DSP load above 80%, and red indicates a late block or bypassed effects.
 
 - **Page 1, the DSP:** the load as a bar with the safety bypass's limit marked (`GUARD 93%` with both cores, 85 % on one)
@@ -337,3 +280,61 @@ Over USB the pedal shows up as a MIDI device named "OpenPocket" (and, with the U
 on GitHub Pages) recognises it, installs a new version or takes the pedal back to the official firmware. During an
 update the screen shows `UPDATE` and the current step; if it fails, `FAILED -N`, then the pedal restarts on the
 previous version (nothing is written before the pedal has checked the package).
+
+
+<details>
+<summary>Historical reference for the v37 amplifier and cabinet chain</summary>
+
+### AMP — NAM: neural amp models (v37; MODEL, GAIN, BASS, MID, TREBLE)
+The ninth AMP type plays Neural Amp Modeler A2 networks: 12 factory models (TWIN, AC15, SUPER 59, SHIRL CL, JCM900,
+SHIRLEY, JCM2000, MARK IV, JVM OD2, PRO MOD, 5150, 6505 RED) and 16 user slots filled from the web editor with A2
+captures. MODEL picks the network, GAIN sets the level into it (±12 dB), BASS / MID / TREBLE are an EQ after it. The
+models have no cabinet: keep a CAB after the AMP. All the factory presets use NAM. Details: [NAM.md](NAM.md).
+
+### AMP — 8 amps, fitted to captures of the real ones (GAIN, BASS, MID, TREBLE, PRESENCE)
+Since v34 there are fewer amps, and each one is fitted by computer to a capture of the real amp (method and
+references: [FITTED-MODELS.md](FITTED-MODELS.md)). With the knobs at noon it sounds like the capture.
+
+| Type | Style | Reference |
+|---|---|---|
+| TWIN | American clean | Fender Twin Reverb |
+| AC15 TB | chime | Vox AC15 Top Boost |
+| JCM900 | British crunch | Marshall JCM900 |
+| JCM2000 | British lead | Marshall JCM2000 DSL |
+| MARK IV | American lead | Mesa Boogie Mark IV |
+| SHIRLEY | boutique crunch | Friedman Dirty Shirley |
+| PRO MOD | modern rock | Splawn Pro Mod |
+| 5150 | high gain | Peavey 5150 |
+
+Each amp = 1 to 4 preamp stages (gain, asymmetry, RC filters per stage) oversampled ×4, input filter (tightness),
+a "bright" cap that fades as the gain goes up, a tone stack, presence, resonance, power-stage saturation and supply
+sag (asymmetric triode curve, bias shift that follows your playing, sag that reaches the preamp too). All 8 amps are
+level-matched (±0.1 dB).
+
+### CAB — 7 cabinets (BODY, BRIGHT, MIC) and USER IR (v38: IR, LOW CUT, HIGH CUT)
+1x12 US OPEN (Jensen C12N) · 2x12 BLUE (Alnico Blue) · 4x12 GREEN (Greenback) · 4x12 T75 · 4x12 V30 (Vintage 30,
+fitted to measurements since v34) · 1x12 CREAM · DI (NO CAB) · USER IR.
+**USER IR** (v38) plays a cabinet impulse response loaded from the web editor (8 slots, a `.wav` file each): its first
+23 ms (1024 samples at 44.1 kHz), convolved exactly (partitioned FFT), at the same loudness as the other cabinets. IR
+picks the slot (its name shows on the PLAY page), LOW CUT 20..400 Hz, HIGH CUT 20 kHz..2 kHz.
+Speaker resonance, presence dips and peaks taken from the makers' curves (the V30 from 8 measured amp / amp + cab
+pairs). **MIC** moves the mic from the edge (dark) to the centre (bright).
+Each cabinet also has a detail layer: the cone's breakup resonances between 1.2 and 6 kHz, the comb filtering of an
+off-axis mic (MIC 0 = cone edge: dip around 6 kHz; MIC 100 = centre: out of the audio band) and the rear wave of
+the open-back cabinets (1x12 US, 2x12 BLUE), computed with resonators.
+
+### DRV — overdrive, distortion and fuzz
+| Type | Style | Reference |
+|---|---|---|
+| TS9 | overdrive (mid hump) | Ibanez TS9 |
+| KLON | transparent overdrive | Klon Centaur (clone) |
+| M77 OD | boost / hot overdrive | MXR M77 Custom Badass |
+| SWEDE HM-2 (LOW, HIGH) | Swedish distortion | Boss HM-2 |
+| FUZZ FACE (FUZZ, LEVEL) | two-stage germanium-style fuzz | Dunlop JDF2 |
+
+The TS9, KLON, M77 and HM-2 are fitted to pedal captures at noon. FUZZ FACE uses two biased clipping stages with
+input and output coupling filters, inspired by the germanium JDF2. FUZZ sets gain and LEVEL sets the output.
+The shared clipping model uses a fixed amount of work per sample in both blocks.
+[Dunlop JDF2 manual](https://www.jimdunlop.com/content/manuals/JDF2.pdf) · [Fuzz Face circuit measurements](https://www.gitec-forum-eng.de/wp-content/uploads/2019/02/poteg-10-08-05-5-fuzz-face.pdf) · [Embedded circuit-model research](https://doi.org/10.1007/978-1-4020-9823-9_7)
+
+</details>

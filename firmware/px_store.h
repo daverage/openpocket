@@ -356,7 +356,7 @@ static uint8_t st_fs_of(uint32_t k)
 }
 typedef char st_fs_check[(sizeof(px_preset_t) + 1u < ST_SLOT) ? 1 : -1];   /* the mark, then this byte */
 
-/* v75: slot k's footswitch gestures: bytes 95..98 of the slot (left double tap, left hold, right double tap, right hold: an action code, 0xFF nothing), in
+/* v75: slot k's footswitch gestures: bytes 95..98 of the slot (left double tap, left hold, right double tap, right hold: an action code, 15 off, 0xFF default), in
  * the 15 bytes the slot kept free between the preset's mark and the footswitch byte */
 #define ST_GS_OFF (PX_PRESET_BASE_SIZE + 1u)
 typedef char st_gs_check[(ST_VALVE_OFF + 3u <= ST_SLOT - 1u) ? 1 : -1];

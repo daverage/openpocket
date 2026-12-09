@@ -373,7 +373,7 @@ static void fm1_fault(const fm1_crash_t *c)
 #define PH_DIR  (*(volatile uint32_t *)0x501C8u)
 #define ENC_MASK 0x3u      /* PC0=A, PC1=B */
 #ifndef OP_VERSION_NUM                  /* a test channel build (firmware/build.sh, OP_CHANNEL) sets its own number and tag */
-#define OP_VERSION_NUM "107"  /* the leveller, level review, bank synths and OCT FUZZ on both cores, core 2 restarts */
+#define OP_VERSION_NUM "108"  /* Sixpence, Lowest Octave HQ tracking, on-pedal gestures and overload recovery */
 #define OP_BUILD_NUM "1007"   /* v100: the build is 900 + the version; from v100 on it no longer reads "9" + the version */
 #endif
 #ifndef OP_TAG
@@ -626,6 +626,7 @@ static const int8_t QDEC[16] = {0,-1,1,0, 1,0,0,-1, -1,0,0,1, 0,1,-1,0};
 #else
 #include "px_cacheram.h"     /* v37: data-cache ways as RAM (melodee's routine): the tuner's buffers (app.ld .cram) */
 #include "px_audio.h"
+static void ui_restore_shed(void) { a_unshed = 1; }
 #endif
 
 #if !AUDIO_PROBE
@@ -652,7 +653,6 @@ static uint32_t ed_flags(void) { return (a_bypass ? 1u : 0u) | (a_c1 ? 2u : 0u) 
 static float ed_tuner_hz(void) { static tn_sm_t sm; return tn_smooth(&sm, tuner_estimate()); }   /* v75 TUNER: what the stage view shows */
 static uint32_t ed_shed_mask(void) { return a_shed; }
 static uint32_t ed_shed_count(void) { return a_sh.total; }
-static void ed_shed_clear(void) { a_unshed = 1; }
 /* v40.1: the stacks' deepest use since boot. fm1_cstart paints them; the bytes at the bottom never written since are free */
 #define OP_PAINT 0x5AA5C33Cu
 extern char _ustack_top[];

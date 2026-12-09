@@ -1,58 +1,44 @@
-# OpenPocket Synth2
+# OpenPocket
 
-OpenPocket Synth2 turns the **Donner Pocket X** and **M-VAVE BlackBox** into guitar synth, pitch and boost pedals.
-It is a fork of [OpenPocket by isod89](https://github.com/isod89/openpocket). The fork adds waveform-following
-synths, chord-friendly pitch shifting, a dedicated preamp and boost block, and patch scenes you can switch from
-the footswitches or web editor. Plug in a regular guitar and play without a special pickup.
+OpenPocket is guitar firmware for the **Donner Pocket X** and **M-VAVE BlackBox**. It is built around
+pitch effects, guitar synths and boosts, with scenes and footswitch controls for playing live.
+Plug in a regular guitar and play.
 
-[Web installer](https://daverage.github.io/openpocket/) · [Preset editor](https://daverage.github.io/openpocket/editor.html) · [Pedal controls](docs/SOUNDS-AND-CONTROLS.md) · [v107 release notes](docs/WHATS-NEW-v107.md)
+[Install firmware](https://daverage.github.io/openpocket/) · [Open the preset editor](https://daverage.github.io/openpocket/editor.html) · [Sounds and controls](docs/SOUNDS-AND-CONTROLS.md) · [v108 release notes](docs/WHATS-NEW-v108.md)
 
-![OpenPocket Synth2 editor showing the String Pad preset, active scene and ten-block signal chain](docs/screenshots/editor-scenes.png)
+![OpenPocket preset editor showing a synth patch, its active scene and ten-block signal chain](docs/screenshots/editor-scenes.png)
 
-*The v97 editor connected to a simulated pedal, with scene settings open.*
+## Sounds
 
-## What Synth2 adds
+- **Pitch.** Poly Octave 2 adds one octave up and one or two down. Lowest Octave HQ reinforces the
+  lowest note of a chord with an octave-down voice, with RANGE to limit where that voice plays.
+  Pitch Shift transposes the whole guitar up or down an octave in semitone steps. Whammy adds a
+  footswitch-controlled glide, and Octaver, Harmonizer and Detune cover single-note and harmony sounds.
+- **Guitar synths.** Play organs, strings, choir, brass and square-wave voices from the guitar signal.
+  They follow picks, bends, slides and mutes. Strings Octave and Choir Octave have a separate octave mix.
+- **Boosts and tone.** Sixpence is a buffered treble boost with independent Gain and Volume. Range Master,
+  EP Boost, Maximizer, Enhance, Acoustic Pre and Signature give you different boost and preamp voicings.
+  Shape the chain with a separate Valve input stage, compression, wah, fuzz, EQ and modulation.
 
-- **Guitar synths that follow your playing.** Bank Organ, Pipe Organ, Strings, Choir Pad and Brass build their sound
-  from the guitar signal and follow picks, bends, slides and mutes. Strings Octave and Choir Octave add an **Octave Mix**
-  control. SQ Brass, SQ Bass and SQ Flute give you three square-wave voices. Square Synth (moved from SPECIAL FX in v99)
-  plays a square and sub from the guitar.
-- **Pitch effects for chords and bass reinforcement.** Poly Octave HQ adds voices one octave up and one or two
-  down. Lowest Octave HQ favours the lowest note in a chord, with tighter separation between low notes.
-  RANGE sets a cutoff for the octave-down voice. Use FULL to follow bass lines across the neck.
-  Poly Shifter transposes the whole signal by up to an octave either way, with fine tuning, mix and attack controls. At exact octaves it uses the
-  Poly Octave HQ voices. Octaver, Whammy, Harmonizer and Detune round out the pitch block.
-- **BOOST / PREAMP, DRIVE / FUZZ, FILTER and Valve stages.** BOOST / PREAMP includes Rangemaster, EP Boost, Maximizer,
-  Enhance, Acoustic Pre, Signature and Sixpence. Sixpence is a treble boost with independent Volume and Gain.
-  DRIVE / FUZZ has Fuzz Face, Poly Oct Fuzz and Acoustic Drive. FILTER has Fixed Wah,
-  Envelope Wah and Auto Wah. Use the separate 12AX7 Valve input stage alongside compression,
-  with independent Drive and Level. The Noise Suppressor combines a gate, mains hum reduction and high-frequency
-  hiss reduction.
-- **Ten reorderable blocks and 52 factory patches.** The default chain is
-  GATE → BOOST / PREAMP → DYNAMICS → PITCH → SYNTH → FILTER → DRIVE / FUZZ → SPECIAL FX → EQ → MOD (v99: no delay or reverb).
-  The factory bank covers pitch and synth sounds, boosts, acoustic patches and conventional effects.
-  The fork replaces DRIVE, AMP and CAB, including NAM amp models and user cabinet IRs, with a chain built around
-  the synth, pitch and preamp effects.
+There are ten reorderable effect blocks, 26 factory sounds and 26 slots for your own patches.
+[Effect catalogue](docs/SOUNDS-AND-CONTROLS.md) · [Pedal models](docs/PEDALS.md)
 
-See the [effects catalogue](docs/SOUNDS-AND-CONTROLS.md), [Poly Shifter guide](docs/POLY-SHIFTER.md)
-and [pedal models](docs/PEDALS.md).
+## Live controls
 
-## Play and edit with scenes
+- **Two or three scenes per patch.** Set up rhythm, lead and other variations with their own effect settings,
+  bypass states, Valve and patch level. The scenes share models and routing.
+- **Patch, Stomp and Scene footswitch modes.** Hold **CAB** to cycle modes. Choose hold and double-tap actions
+  on the pedal at **HOME → FX → FX**, or in the editor. In Stomp and Scene modes, either switch defaults to
+  **Next Patch** on a double tap. A switch assigned to momentary Whammy follows press and release.
+- **Soundcheck and output.** The global Leveller measures after a patch or scene change, then holds the correction
+  while you play. Intentional boost and solo levels stay yours. Global five-band EQ, input high-pass and a limiter
+  apply across patches. If the display shows **SHED**, press **FX + PUSH** to retry the blocks paused by the load safeguard.
 
-Save **two or three scenes per patch** to switch between setups such as rhythm, lead and ambient. Each scene
-recalls block on/off states, effect settings, Valve and patch volume. Scenes share the same models and routing.
-With **Tails** enabled, delay and reverb can keep ringing when you bypass them or switch away from them.
+The USB web editor edits the chain live, recalls scenes, backs up presets as JSON and learns controls from
+a MIDI controller. Its Stage view gives you a larger live display and tuner. The pedal also supports USB MIDI
+and stereo 16-bit, 44.1 kHz USB audio.
 
-On the pedal, tap **AMP** for Synth or **CAB** for Octave. From PLAY, open scene settings with **HOME → FX → PUSH**.
-Hold **CAB** to cycle Patch, Stomp and Scene footswitch modes when scenes are enabled. Patch changes presets,
-Stomp toggles assigned effects, and Scene recalls the previous or next scene in the current patch.
-
-In the USB web editor, **Sound** edits the chain, recalls scenes, assigns footswitch actions and compares the
-current sound with the saved patch. The preset list can back up and restore patches as JSON. Use **MIDI**
-to learn controls from a connected controller and **Stage** for a larger live view with the tuner. The pedal
-also supports USB MIDI and stereo 16-bit, 44.1 kHz USB audio.
-
-[Scene and pedal controls](docs/SOUNDS-AND-CONTROLS.md) · [MIDI](docs/MIDI.md) · [USB audio](docs/USB-AUDIO.md)
+[Pedal controls](docs/SOUNDS-AND-CONTROLS.md#controls) · [MIDI](docs/MIDI.md) · [USB audio](docs/USB-AUDIO.md)
 
 ## Try it without a pedal
 
@@ -67,14 +53,15 @@ your computer’s input. [Simulator guide](docs/SIMULATOR.md)
 1. Back up your presets and keep a copy of the official firmware for your pedal.
 2. Open the [web installer](https://daverage.github.io/openpocket/) in desktop Chrome or Edge. Connect the
    powered pedal with a USB data cable, click **Connect**, and allow MIDI access.
-3. Confirm your model and **v107 · build 1007** under **Available firmware**, then click **Install**. Leave the pedal
+3. Confirm your model and **v108 · build 1008** under **Available firmware**, then click **Install**. Leave the pedal
    powered and connected until the installer verifies it after restart.
 
-The published packages are `PocketX_1007.fwsc` and `BlackBox_1007.fwsc`. v107 adds the LEVELLER global setting (presets and scenes at one chosen loudness, your level controls kept), corrects the bank synths' levels (3 to 7.5 dB too loud) and runs the bank synths and OCT FUZZ on both cores. v106 makes PITCH SHIFT (the whole signal, -12 to +12 semitones, about 14 ms of delay) and WHAMMY on the same low-latency engine the default, retires POLY SHIFTER and DOWN TUNE (their presets open as PITCH SHIFT), adds the calibrated Range Master and makes the bank synths up to 29 % cheaper. v105 replaces POLY OCTAVE HQ with POLY OCTAVE 2 (same type, same controls, about 22 points more load) and models the Phase 90. v104 added POLY OCTAVE 2 (a polyphonic octave with OCT -1, OCT +1, OCT -2 and a RANGE that keeps the notes below its cutoff whole), rebuilds POLY SHIFTER on the delay-line voice with a WINDOW control, and adds a Reamp switch to the editor.
+Use `PocketX_1008.fwsc` for Donner Pocket X or `BlackBox_1008.fwsc` for M-VAVE BlackBox.
+v108 brings the calibrated Sixpence, improved Lowest Octave HQ tracking, on-pedal gesture editing and
+a shortcut for recovering load-shed effects. [Full release notes](docs/WHATS-NEW-v108.md)
 
-When migrating from the original multi-effects preset format, Synth2 retains global settings and starts
-with its factory bank. Retired synth types and Drop Tune load bypassed. Firmware older than v75 cannot read
-the current preset-store format.
+Existing OpenPocket Synth2 patches carry over. See the build guide and earlier release notes for migration
+from the original OpenPocket multi-effects bank.
 
 [Installation and local builds](docs/BUILDING.md#installing-from-the-browser) · [Restore stock firmware or recover a pedal](docs/RESCUE.md)
 
@@ -86,7 +73,7 @@ See the [build guide](docs/BUILDING.md) for the JieLi toolchain, native builds a
 
 ## Research builds (off in the release)
 
-The published firmware (v107) is built without the research work that lives in the tree. It is switched on only by
+The published firmware (v108) is built without the research work that lives in the tree. It is switched on only by
 build flags and is covered by the same host tests. The WP10 low-latency pitch engine (`engine/wp10/px_tdshift.h`) was
 research until v105 and is the default from v106: [WP10 results](docs/research/WP10-RESULTS.md),
 [sign-off](docs/research/WP10-SIGNOFF.md).
@@ -95,7 +82,7 @@ research until v105 and is the default from v106: [WP10 results](docs/research/W
   `docs/research/`. The 372 MHz clock selection (`OP_CLKSEL`) is off and not qualified on the current firmware; the
   release runs at the stock 360 MHz.
 
-The earlier work-package branches are archived as `archive/*` tags; `main` is the only branch.
+Earlier work-package branches are archived as `archive/*` tags.
 
 ## Test (no pedal needed)
 
@@ -118,6 +105,8 @@ controls and simulator audio when Playwright is installed. To also verify rebuil
 | `flash/` | SD-card recovery with fm1buddy |
 
 ## Licence
+
+OpenPocket builds on [isod89’s OpenPocket firmware](https://github.com/isod89/openpocket).
 
 GPL-3.0-only. Board support and loader are MPL-2.0 (felucca-bsp), JieLi SDK files are Apache-2.0, and Inter is
 OFL 1.1. See [NOTICE.md](NOTICE.md) for Felucca and other third-party components. OpenPocket is independent of

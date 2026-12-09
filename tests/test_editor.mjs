@@ -193,6 +193,7 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
 {
   const f0 = await ed.footswitch();
   ok(ed.hasFootswitch && f0.left === 15 && f0.right === 15 && !f0.stomp && !f0.bypass, "FOOTSWITCH: nothing assigned, PATCH mode");
+  ok(f0.gestures.join() === "17,15,17,15", "fresh slots report Next Patch on both double taps");
   const f1 = await ed.footswitch({ left: 4, right: 12, stomp: true });
   ok(f1.left === 4 && f1.right === 12 && f1.stomp && (await ed.state()).dirty, "FOOTSWITCH set: left SFX, right BYPASS, STOMP mode; the preset is edited");
   const f2 = await ed.footswitch({ left: 99, stomp: false });
@@ -203,10 +204,11 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   ok(gz.gestures && gz.gestures.join() === "17,16,5,19" && (await ed.state()).dirty, "gestures: left double tap = next preset, left hold = the tuner, right double tap = block 5, right hold = STOMP/PATCH; the preset is edited");
   const gz2 = await ed.footswitch({ gestures: [undefined, 99, undefined, 15] });
   ok(gz2.gestures.join() === "17,15,5,15", "gestures: one left alone, an unknown action is nothing, 15 clears one");
-  await ed.footswitch({ gestures: [15, 15, 15, 15] });
-  await ed.footswitch({ left: 15 });
-  const f3 = await ed.footswitch({ right: 15 });
-  ok(f3.right === 15 && !(await ed.state()).dirty, "nothing assigned again: the preset is as saved");
+  const disabled = await ed.footswitch({ gestures: [15, 15, 15, 15] });
+  ok(disabled.gestures.join() === "15,15,15,15", "explicit Off overrides the default");
+  await ed.select((await ed.state()).slot);
+  const f3 = await ed.footswitch();
+  ok(f3.right === 15 && f3.gestures.join() === "17,15,17,15" && !(await ed.state()).dirty, "reloading an unmodified slot returns to the factory gestures");
 }
 // v100: each saved preset keeps its own footswitch mode; a preset saved before v100 keeps the mode the pedal is in
 {

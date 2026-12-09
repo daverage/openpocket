@@ -30,7 +30,7 @@
 #pragma once
 #include "px_scene.h"
 
-enum { M_CHAIN, M_BLOCK, M_EDIT, M_TUNER, M_SAVE, M_MOVE, M_MIDI, M_LIST, M_DIAG, M_VALVE, M_GLOBAL, M_PATCH, M_SCENES };
+enum { M_CHAIN, M_BLOCK, M_EDIT, M_TUNER, M_SAVE, M_MOVE, M_MIDI, M_LIST, M_DIAG, M_VALVE, M_GLOBAL, M_PATCH, M_SCENES, M_FOOTSWITCH };
 static uint32_t st_gen;                 /* bumped on each save: the "EDITED" reference reloads */
 static void st_get(uint32_t k, px_preset_t *p);
 static int st_save(uint32_t k, const px_preset_t *p);
@@ -44,6 +44,7 @@ static uint8_t st_fs_of(uint32_t k);
 static void st_gs_of(uint32_t k, uint8_t *out);
 static int st_reset(uint32_t k);
 static int st_saved(uint32_t k);
+static void ui_restore_shed(void);
 static void save_draw(void);
 static void midi_draw(void);
 static void list_draw(void);
@@ -273,7 +274,7 @@ static int ui_dirty(void)              /* the preset differs from what its slot 
            ui_fs != st_fs_of(cur_preset) || ui_gs_diff();
 }
 /* v75: the footswitches' gestures, beside ui_fs: [0] left double tap, [1] left hold, [2] right double tap, [3] right hold; each an action: 0..9 a block on / off, 12 BYPASS,
- * 16 the tuner, 17 the next preset, 18 the previous preset, 19 STOMP / PATCH mode; anything else (0xFF) nothing. Kept per preset (px_store.h). */
+ * 16 the tuner, 17 the next preset, 18 the previous preset, 19 footswitch mode. 15 is explicitly off; 0xFF uses the default. */
 static uint8_t ui_gs[4] = {0xFF, 0xFF, 0xFF, 0xFF};
 static uint8_t ui_fs_mode(void);
 static int ui_save_patch(uint32_t k)
@@ -285,8 +286,13 @@ static int ui_save_patch(uint32_t k)
 }
 
 static int ui_gs_diff(void) { uint8_t s[4]; st_gs_of(cur_preset, s); return memcmp(s, ui_gs, 4) != 0; }
-enum { UI_GA_TUNER = 16, UI_GA_NEXT = 17, UI_GA_PREV = 18, UI_GA_MODE = 19 };
+enum { UI_GA_NONE = 15, UI_GA_TUNER = 16, UI_GA_NEXT = 17, UI_GA_PREV = 18, UI_GA_MODE = 19, UI_GA_DEFAULT = 0xFF };
 static int ui_ga_valid(uint32_t a) { return a < PX_NBLK || a == PX_VALVE_ACTION || a == 12u || (a >= UI_GA_TUNER && a <= UI_GA_MODE); }
+static uint8_t ui_ga_resolve(unsigned gesture, uint8_t action)
+{
+    if (action == UI_GA_DEFAULT) return gesture & 1u ? UI_GA_NONE : UI_GA_NEXT;
+    return ui_ga_valid(action) ? action : UI_GA_NONE;
+}
 /* v48: STOMP mode (the footswitches' assignment: below, at ui_fs_toggle) */
 #define UI_FS_BYP    12u
 #define UI_FS_WHAMMY 13u
@@ -357,7 +363,7 @@ static int ui_load_kind(uint32_t l, int safe, int bypass, int late, int loading)
 }
 static void ui_status(const char *s, int kind)
 {
-    if (ui_mode == M_TUNER || ui_mode == M_SAVE || ui_mode == M_MIDI || ui_mode == M_LIST || ui_mode == M_DIAG || ui_mode == M_GLOBAL || ui_mode == M_SCENES) return;
+    if (ui_mode == M_TUNER || ui_mode == M_SAVE || ui_mode == M_MIDI || ui_mode == M_LIST || ui_mode == M_DIAG || ui_mode == M_GLOBAL || ui_mode == M_SCENES || ui_mode == M_FOOTSWITCH) return;
     int same = uc.status_kind == kind;
     for (int i = 0; i < 12; i++) { if (uc.status[i] != s[i]) same = 0; if (!s[i]) break; }
     if (same && !uc.full) return;
@@ -376,7 +382,9 @@ static void draw_hint(int force)
     int scene = !alert && h == M_CHAIN && ui_scene_start;
     int stomp = !alert && h == M_CHAIN && ui_stomp;      /* v48: STOMP mode on PLAY: the footswitches' assignment */
     int save = !alert && !stomp && h == M_CHAIN && uc.dirty;   /* EDITED shows on PLAY: the footer names SAVE */
+    int shed = !alert && h == M_CHAIN && ui_shed;
     int key = h | alert << 4 | save << 5 | stomp << 6 | (stomp && ui_byp) << 7 | (stomp ? (int)ui_fs << 8 : 0);
+    if (shed) key |= 1 << 22;
     if (scene) key |= (1 + ui_scene + (ui_scene_mode ? 4 : 0)) << 16 | uc.dirty << 20 | (ui_scene_count == 2u) << 21;
     if (!force && uc.hint == key) return;
     uc.hint = key;
@@ -386,6 +394,10 @@ static void draw_hint(int force)
         if (!uc.screen) b_str(t, uc.status);
         if (uc.screen) lcd_rect(0, F_Y, 240, 3, C_ALERT);
         ft_box(0, F_Y + 3u, 240, t, &FT_SM, WHT, uc.screen ? C_ALERT : UI_PANEL, 1);
+        return;
+    }
+    if (shed) {
+        ft_box(0, F_Y + 3u, 240, "FX+PUSH: RESTORE BLOCKS", &FT_SM, UI_ACC, UI_PANEL, 1);
         return;
     }
     if (scene && ui_scene_mode) {
@@ -644,7 +656,7 @@ static void ui_patch_draw(void)
         lcd_rect(0, 0, 240, 240, UI_BG);
         ft_box(0, 4, 240, "PATCH SETTINGS", &FT_MD, BLK, UI_ACC, 1);
         ft_box(0, 85, 240, "PATCH VOLUME", &FT_MD, UI_TXT, UI_BG, 1);
-        ft_box(0, F_Y + 3u, 240, "PUSH: SCENES   FX: NEXT", &FT_SM, UI_DIM, UI_PANEL, 1);
+        ft_box(0, F_Y + 3u, 240, "PUSH: SCENES  FX: SWITCHES", &FT_SM, UI_DIM, UI_PANEL, 1);
     }
     if (shown != PRESET.patch_volume) {
         shown = PRESET.patch_volume;
@@ -794,6 +806,80 @@ static void ui_scenes_push(void)
     sc.editing = 0;
 }
 
+static struct { uint8_t row, editing, action; } uf;
+static const uint8_t UI_GA_OPTIONS[] = {
+    UI_GA_NEXT, UI_GA_PREV, UI_GA_TUNER, UI_GA_MODE, UI_GA_NONE, 12u, PX_VALVE_ACTION,
+    PX_B_GATE, PX_B_BST, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_FILTER, PX_B_DRIVE, PX_B_SFX, PX_B_EQ, PX_B_MOD,
+    UI_GA_DEFAULT
+};
+
+static const char *ui_ga_name(uint8_t action, unsigned row)
+{
+    if (action < PX_NBLK) return px_block_label(action);
+    switch (action) {
+    case PX_VALVE_ACTION: return "VALVE";
+    case 12u: return "BYPASS";
+    case UI_GA_NEXT: return "NEXT PATCH";
+    case UI_GA_PREV: return "PREV PATCH";
+    case UI_GA_TUNER: return "TUNER";
+    case UI_GA_MODE: return "SWITCH MODE";
+    case UI_GA_DEFAULT: return row & 1u ? "OFF" : "NEXT (DEFAULT)";
+    default: return "OFF";
+    }
+}
+
+static void ui_foot_open(void)
+{
+    memset(&uf, 0, sizeof uf);
+    ui_mode = M_FOOTSWITCH;
+}
+
+static void ui_foot_draw(void)
+{
+    static uint32_t shown;
+    static unsigned shown_edit;
+    uint32_t gestures = (uint32_t)ui_gs[0] | (uint32_t)ui_gs[1] << 8 |
+                        (uint32_t)ui_gs[2] << 16 | (uint32_t)ui_gs[3] << 24;
+    unsigned edit = uf.row | uf.editing << 2 | uf.action << 3;
+    if (uc.screen != 5 || uc.full) {
+        uc.screen = 5;
+        uc.full = 0;
+        shown_edit = ~0u;
+        lcd_rect(0, 0, 240, 240, UI_BG);
+        ft_box(0, 4, 240, "FOOTSWITCHES", &FT_MD, BLK, UI_ACC, 1);
+        ft_box(0, 184, 240, "DOUBLE TAP: STOMP / SCENE", &FT_SM, UI_DIM, UI_BG, 1);
+        lcd_rect(0, F_Y, 240, 240u - F_Y, UI_PANEL);
+    }
+    if (shown == gestures && shown_edit == edit) return;
+    shown = gestures;
+    shown_edit = edit;
+    static const char *const labels[] = {"LEFT DOUBLE", "LEFT HOLD", "RIGHT DOUBLE", "RIGHT HOLD"};
+    for (unsigned row = 0; row < 4; row++) {
+        int editing = row == uf.row && uf.editing;
+        uint16_t bg = editing ? UI_ACC : row == uf.row ? C_CARD : UI_BG;
+        uint16_t fg = editing ? BLK : UI_TXT;
+        unsigned y = 40u + row * 32u;
+        lcd_rect(0, y, 240, 30, bg);
+        ft_box(8, y + 9u, 108, labels[row], &FT_SM, fg, bg, 0);
+        ft_box(116, y + 9u, 116, ui_ga_name(editing ? uf.action : ui_gs[row], row), &FT_SM, fg, bg, 2);
+    }
+    ft_box(0, F_Y + 3u, 240, uf.editing ? "PUSH: APPLY  HOME: CANCEL" : "PUSH: EDIT  HOLD: SAVE", &FT_SM, UI_DIM, UI_PANEL, 1);
+}
+
+static void ui_foot_turn(int delta)
+{
+    if (!uf.editing) {
+        uf.row = (uint8_t)((uf.row + (delta > 0 ? 1u : 3u)) % 4u);
+        return;
+    }
+    /* A hold has no factory action. Show one OFF choice for it. */
+    unsigned count = sizeof UI_GA_OPTIONS - (uf.row & 1u);
+    unsigned i = 0;
+    while (i < count && UI_GA_OPTIONS[i] != uf.action) i++;
+    if (i == count) i = 0;
+    uf.action = UI_GA_OPTIONS[(i + (delta > 0 ? 1u : count - 1u)) % count];
+}
+
 static void ui_render(void)
 {
     if (ui_mode == M_TUNER || ui_mode == M_DIAG) return;   /* (the main loop draws them every 100 ms: tuner_draw, diag_draw) */
@@ -801,6 +887,7 @@ static void ui_render(void)
     if (ui_mode == M_MIDI) { midi_draw(); return; }
     if (ui_mode == M_LIST) { list_draw(); return; }
     if (ui_mode == M_PATCH) { ui_patch_draw(); return; }
+    if (ui_mode == M_FOOTSWITCH) { ui_foot_draw(); return; }
     if (ui_mode == M_SCENES) {
         if (!ui_scene_start && sc.row != SC_ENABLE) sc.row = sc.editing = 0;
         ui_scenes_draw();
@@ -1056,7 +1143,7 @@ static void midi_push(void) { if (++mi_row >= MI_ROWS) midi_close(); }
  * gives it back (still EDITED). An edit elsewhere takes its place; it is dropped if its slot was saved over meanwhile. */
 static px_preset_t ui_kept;
 static px_scene_record ui_kept_scenes;
-static uint8_t ui_kept_active;
+static uint8_t ui_kept_active, ui_kept_fs, ui_kept_gs[4];
 static uint32_t ui_kept_slot = ~0u, ui_kept_sum;     /* (the sum of what the slot held when the edit was kept) */
 static uint32_t ui_sum(const px_preset_t *p)
 {
@@ -1070,6 +1157,8 @@ static void ui_goto(uint32_t n)
     if (ui_dirty()) {
         ui_scene_pack(&ui_kept, &ui_kept_scenes);
         ui_kept_active = ui_scene;
+        ui_kept_fs = ui_fs;
+        memcpy(ui_kept_gs, ui_gs, sizeof ui_gs);
         ui_kept_slot = cur_preset;
         ui_kept_sum = ui_sum(&ui_ref);
     }
@@ -1080,6 +1169,8 @@ static void ui_goto(uint32_t n)
             PRESET = ui_kept;
             ui_scene_load(&ui_kept_scenes);
             ui_scene_select(ui_kept_active);
+            ui_fs = ui_kept_fs;
+            memcpy(ui_gs, ui_kept_gs, sizeof ui_gs);
         }
         ui_kept_slot = ~0u;
     }
@@ -1399,6 +1490,7 @@ static void diag_power(void)           /* page 2: the input levels, the output's
         ft_box(DG_X, 190, DG_W, b, &FT_SM, UI_DIM, UI_BG, 0);
     }
 }
+static int dg_footer;
 static void diag_frame(void)           /* the page's fixed parts */
 {
     lcd_rect(0, 0, 240, 240, UI_BG);
@@ -1418,8 +1510,8 @@ static void diag_frame(void)           /* the page's fixed parts */
         ft_box(DG_X, 138, DG_W, "BATTERY", &FT_SM, UI_DIM, UI_BG, 0);
     }
     lcd_rect(0, F_Y, 240, 240u - F_Y, UI_PANEL);
-    ft_box(0, F_Y + 3u, 240, dg_page ? "KNOB: PAGE 1   PHOTO BOTH PAGES" : "KNOB: PAGE 2   PHOTO BOTH PAGES", &FT_SM, UI_DIM, UI_PANEL, 1);
     for (int k = 0; k < 4; k++) dg_hash[k] = ~0u;
+    dg_footer = -1;
 }
 static void diag_open(void)
 {
@@ -1431,7 +1523,16 @@ static void diag_open(void)
 }
 static void diag_turn(void) { dg_page ^= 1u; diag_frame(); }
 static void diag_close(void) { ui_mode = M_CHAIN; ui_item = 0; lcd_rect(0, 0, 240, 240, UI_BG); uc.screen = -1; ui_invalidate(); }
-static void diag_draw(void) { if (dg_page) diag_power(); else diag_dsp(); }
+static void diag_draw(void)
+{
+    if (dg_page) diag_power(); else diag_dsp();
+    int can_restore = ui_shed != 0;
+    if (dg_footer != can_restore) {
+        dg_footer = can_restore;
+        ft_box(0, F_Y + 3u, 240, can_restore ? "PUSH: RESTORE   HOME: BACK" : "KNOB: PAGE   HOME: BACK",
+               &FT_SM, can_restore ? UI_ACC : UI_DIM, UI_PANEL, 1);
+    }
+}
 
 /* ===================================================== controls ======== */
 /* What each control does on each page, in one place: the main loop (openpocket.c) and the simulator (tests/edsim.c) give
@@ -1452,6 +1553,7 @@ static struct {
     uint8_t fs_set;                    /* v48: a button assigned the held footswitch (its toggle taken back once) */
     int8_t fs_b;                       /* v48: that footswitch */
     uint32_t gt[2];                    /* v75: the last plain press of each footswitch (the double tap's first), 0: none */
+    uint8_t gt_slot[2], gt_mode[2];    /* a double tap belongs to one patch and mode */
     uint8_t gs[4];                     /* v75: the gestures of the preset that was playing at the press (a PATCH-mode press changes the preset) */
     uint8_t sc_tap, sc_press;          /* v100: SCENE mode: the scene before a double tap's first press, and before this press */
 } ug = {.fs = -1, .fs_b = -1};
@@ -1510,8 +1612,27 @@ static void ui_action(int a)
         } else if (a == UB_FX && sc.editing && sc.row == SC_NAME) ui_scenes_name_done();
         else if (a == UA_SAVE && !sc.editing) save_open();
         return;
+    case M_FOOTSWITCH:
+        if (a == UB_PUSH) {
+            if (uf.editing) ui_gs[uf.row] = uf.action;
+            else {
+                uf.action = ui_gs[uf.row];
+                if (!ui_ga_valid(uf.action) && !(uf.action == UI_GA_DEFAULT && !(uf.row & 1u))) uf.action = UI_GA_NONE;
+            }
+            uf.editing ^= 1u;
+        } else if (a == UB_HOME) {
+            if (uf.editing) uf.editing = 0;
+            else ui_mode = M_PATCH;
+        } else if (a == UB_FX && !uf.editing) {
+            ui_mode = M_PATCH;
+            ui_fx_cycle();
+        } else if (a == UA_SAVE && !uf.editing) save_open();
+        return;
     case M_GLOBAL: if (a == UB_PUSH) global_push(); else if (a == UB_HOME) global_back(); return;
-    case M_DIAG: if (a != UA_TUNER) diag_close(); return;
+    case M_DIAG:
+        if (a == UB_PUSH && ui_shed) ui_restore_shed();
+        else if (a != UA_TUNER) diag_close();
+        return;
     case M_MOVE: if (a == UB_PUSH) ui_move_drop(); else if (a == UB_HOME) ui_move_cancel(); return;
     }
     switch (a) {
@@ -1520,7 +1641,11 @@ static void ui_action(int a)
     case UA_STOMP: ui_stomp_toggle(); break;
     case UB_PUSH: if (ui_mode == M_LIST) list_load(); else ui_push(); break;
     case UB_HOME: if (ui_mode == M_CHAIN) list_open(); else if (ui_mode == M_LIST) list_close(); else ui_home(); break;
-    case UB_FX: if (ui_mode == M_LIST) { list_load(); ui_mode = M_PATCH; ui_item = 0; } else ui_fx_cycle(); break;
+    case UB_FX:
+        if (ui_mode == M_LIST) { list_load(); ui_mode = M_PATCH; ui_item = 0; }
+        else if (ui_mode == M_PATCH) ui_foot_open();
+        else ui_fx_cycle();
+        break;
     case UA_SAVE: save_open(); break;
     case UA_MOVE: if (ui_mode == M_CHAIN) ui_move_start(); break;
     case UA_TUNER: case UA_FEET: tuner_open(); break;
@@ -1550,6 +1675,7 @@ static void ui_turn(int dd, int fast)  /* the PARA knob, one detent (fast: turne
     else if (ui_mode == M_TUNER) tuner_ref_turn(dd);              /* v75: the reference A */
     else if (ui_mode == M_GLOBAL) global_turn(dd, fast);
     else if (ui_mode == M_SCENES) ui_scenes_turn(dd, fast);
+    else if (ui_mode == M_FOOTSWITCH) ui_foot_turn(dd);
     else if (ui_mode == M_PATCH) {
         int v = (int)PRESET.patch_volume + dd * (fast ? 5 : 1);
         PRESET.patch_volume = (uint8_t)(v < 0 ? 0 : v > 100 ? 100 : v);
@@ -1564,14 +1690,15 @@ static void ui_turn(int dd, int fast)  /* the PARA knob, one detent (fast: turne
 }
 static void ui_press(int b, uint32_t now)   /* a button's plain press: at its press, PUSH HOME FX at a short release */
 {
-    if (ui_mode == M_GLOBAL || ui_mode == M_SCENES) { ui_action(b); return; }
+    if (ui_mode == M_GLOBAL || ui_mode == M_SCENES || ui_mode == M_FOOTSWITCH) { ui_action(b); return; }
     if (b == UB_FSUP || b == UB_FSDN) {        /* v42: both footswitches = the tuner. The first acts at once, as always; the
                                                 * other one soon after, while the first is still down, takes its step back
                                                 * and opens the tuner */
         ug.clk = 0;
         if (ui_scene_mode) {                   /* v100: the scene changes at once; a hold or a double tap takes it back (ui_buttons) */
             const int i = ui_fs_idx(b);
-            if (!(ug.fs == b && ug.gt[i] && now - ug.gt[i] < UI_DTAP)) ug.sc_tap = (uint8_t)ui_scene;
+            if (!(ug.fs == b && ug.gt[i] && now - ug.gt[i] < UI_DTAP &&
+                  ug.gt_slot[i] == cur_preset && ug.gt_mode[i] == ui_fs_mode())) ug.sc_tap = (uint8_t)ui_scene;
             ug.sc_press = (uint8_t)ui_scene;
             ug.fs = ug.fs_b = (int8_t)b; ug.fs_t = now; ug.fs_set = 0; ug.fs_dir = 0;
             ui_action(b);
@@ -1617,6 +1744,14 @@ static void ui_buttons(uint32_t now, uint32_t held)   /* every pass: which butto
     uint32_t dn = held & ~ug.held, up = ug.held & ~held;
     ug.held = held;
     if (ug.clk && now - ug.clk_t >= UI_CLICK2) ug.clk = 0;
+    const uint32_t restore = (1u << UB_FX) | (1u << UB_PUSH);
+    if (ui_mode == M_CHAIN && ui_shed && (held & restore) == restore && (dn & restore) &&
+        ((dn & (1u << UB_FX)) || !ug.fired[UB_FX]) && ((dn & (1u << UB_PUSH)) || !ug.fired[UB_PUSH])) {
+        ui_restore_shed();
+        ug.fired[UB_FX] = ug.fired[UB_PUSH] = 1;
+        ug.clk = 0;
+        dn &= ~restore;
+    }
     for (int b = 0; b < UB_N; b++) {
         int timed = b == UB_PUSH || b == UB_HOME || b == UB_FX || b == UB_CAB;   /* (these have a hold: they act at the release) */
         uint32_t hold = b == UB_PUSH ? UI_HOLD_PUSH : b == UB_HOME ? UI_HOLD_HOME : b == UB_CAB ? UI_HOLD_CAB : UI_HOLD_FX;
@@ -1624,26 +1759,34 @@ static void ui_buttons(uint32_t now, uint32_t held)   /* every pass: which butto
         const int momentary = fsw && ui_stomp && ui_fs_get(ui_fs_idx(b)) == UI_FS_WHAMMY;
         if (fsw && (up >> b & 1u)) ui_whammy_down &= (uint8_t)~(1u << ui_fs_idx(b));
         if (dn >> b & 1u) {
+            const uint8_t tap_slot = (uint8_t)cur_preset, tap_mode = ui_fs_mode();
             if (momentary) ug.gt[ui_fs_idx(b)] = 0;
             ug.t[b] = now; ug.fired[b] = (uint8_t)momentary;
             if (fsw) memcpy(ug.gs, ui_gs, 4);
             if (!timed) ui_press(b, now);
-            if (fsw && !momentary && ui_mode != M_TUNER && ui_mode != M_DIAG && ui_mode != M_GLOBAL && ui_mode != M_SCENES) { /* v75: a double tap in STOMP mode */
+            if (fsw && !momentary && ui_mode != M_TUNER && ui_mode != M_DIAG && ui_mode != M_GLOBAL && ui_mode != M_SCENES && ui_mode != M_FOOTSWITCH) {
                 const int i = ui_fs_idx(b);
                 if (ug.fs != b) { ug.gt[0] = ug.gt[1] = 0; }             /* (both footswitches: the tuner; no tap of either counts) */
-                else if (ug.gt[i] && now - ug.gt[i] < UI_DTAP && (ui_stomp || ui_scene_mode) && ui_ga_valid(ug.gs[2 * i])) {
+                else if (tap_mode && ug.gt_mode[i] == tap_mode && ug.gt_slot[i] == tap_slot &&
+                         ug.gt[i] && now - ug.gt[i] < UI_DTAP && ui_ga_valid(ui_ga_resolve(2u * i, ug.gs[2 * i]))) {
                     ug.gt[i] = 0;
+                    ug.fired[b] = 1;
+                    ug.fs = -1;
                     if (ui_scene_mode) ui_scene_select(ug.sc_tap);   /* v100: back to the scene before the first tap */
-                    ui_gesture(ug.gs[2 * i]);
+                    ui_gesture(ui_ga_resolve(2u * i, ug.gs[2 * i]));
                 }
-                else ug.gt[i] = now;
+                else {
+                    ug.gt[i] = tap_mode ? now : 0;
+                    ug.gt_slot[i] = tap_slot;
+                    ug.gt_mode[i] = tap_mode;
+                }
             }
         }
         else if (timed && (held >> b & 1u) && !ug.fired[b] && now - ug.t[b] >= hold) {
             ug.fired[b] = 1; ug.clk = 0;
             ui_action(b == UB_PUSH ? UA_SAVE : b == UB_HOME ? UA_TUNER : b == UB_CAB ? UA_STOMP : UA_MIDI);
         }
-        else if (fsw && !momentary && (held >> b & 1u) && !ug.fired[b] && ug.fs == b && !ug.fs_set && ui_mode != M_TUNER && ui_mode != M_DIAG && ui_mode != M_GLOBAL && ui_mode != M_SCENES &&
+        else if (fsw && !momentary && (held >> b & 1u) && !ug.fired[b] && ug.fs == b && !ug.fs_set && ui_mode != M_TUNER && ui_mode != M_DIAG && ui_mode != M_GLOBAL && ui_mode != M_SCENES && ui_mode != M_FOOTSWITCH &&
                  ui_ga_valid(ug.gs[2 * ui_fs_idx(b) + 1]) && now - ug.t[b] >= UI_HOLD_FS) {   /* v75: a hold: the press's own step is taken back, then the action */
             const int i = ui_fs_idx(b);
             ug.fired[b] = 1; ug.gt[i] = 0;

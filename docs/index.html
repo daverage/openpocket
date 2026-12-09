@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>OpenPocket Installer</title>
-<meta name="description" content="Install OpenPocket on a Donner Pocket X or M-VAVE BlackBox from the browser, over USB.">
+<meta name="description" content="OpenPocket guitar pitch, synth and boost firmware for Donner Pocket X and M-VAVE BlackBox. Install over USB from the browser.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;600&display=swap">
 <style>
@@ -107,15 +107,14 @@ footer a,.note a{color:inherit}
     </details>
   </section>
 
-  <section class="card" id="build1007">
-    <h2>What’s new in build 1007</h2>
+  <section class="card" id="build1008">
+    <h2>What’s new in build 1008</h2>
     <ul>
-      <li>LEVELLER (Global): presets and scenes land at one loudness you choose (0 to +12 dB over your guitar). It measures for a few seconds after each change and then holds; your LEVEL and VOLUME knobs, boosts, Valve Level and patch volume stay yours.</li>
-      <li>Every effect's level reviewed: the bank synths were 3 to 7.5 dB too loud and now match your guitar; ACOUSTIC SIM and LO-FI RADIO corrected.</li>
-      <li>The bank synths and OCT FUZZ share the work across both cores, and FUZZ FACE runs faster. The second core restarts by itself after an overload once the load drops.</li>
-      <li>Also includes build 1006: PITCH SHIFT, WHAMMY on the low-latency engine (SHIFT -12 to +12), the calibrated Range Master and cheaper bank synths.</li>
+      <li>Edit hold and double-tap footswitch assignments on the pedal. Either switch defaults to Next Patch on a double tap in Stomp and Scene modes.</li>
+      <li>Press FX + PUSH from PLAY when SHED appears to restore paused effect blocks.</li>
+      <li>Sixpence treble boost with independent Gain and Volume and hardware-calibrated headroom. Lowest Octave HQ gains improved low-note tracking.</li>
     </ul>
-    <div class="row links"><a href="WHATS-NEW-v107.md">Build 1007 release notes</a><a href="SOUNDS-AND-CONTROLS.md">Pedal controls guide</a></div>
+    <div class="row links"><a href="WHATS-NEW-v108.md">Build 1008 release notes</a><a href="SOUNDS-AND-CONTROLS.md">Pedal controls guide</a></div>
   </section>
 
   <section class="card">
@@ -162,7 +161,7 @@ import { BLACKBOX_V21, verifyFactorySounds } from "./pxfactory.js";
 
 const T = {
   en: {
-    tag: "Install OpenPocket, the open-source guitar firmware, on a Donner Pocket X or an M-VAVE BlackBox — from the browser, over the USB cable.",
+    tag: "Pitch effects, guitar synths and boosts for the Donner Pocket X and M-VAVE BlackBox. Install OpenPocket from the browser over USB.",
     nomidi: "This browser has no Web MIDI. Use Chrome or Edge on a computer (Windows, macOS, Linux, ChromeOS).",
     s1: "Connect the pedal", s1note: "Turn the pedal on, plug it in over USB (a data cable) and close any other app using it. The browser asks for MIDI access: allow it.",
     connect: "Connect", idle: "waiting", searching: "searching…", found: "pedal found", none: "no pedal", busy: "working…",
@@ -222,7 +221,7 @@ let sawV21 = false;
 
 if (!navigator.requestMIDIAccess) { $("nomidi").hidden = false; $("connect").disabled = true; }
 $("testchan").hidden = !CHANNEL;
-$("build1007").hidden = !!CHANNEL;
+$("build1008").hidden = !!CHANNEL;
 
 async function loadManifest() {
   try {
@@ -232,7 +231,7 @@ async function loadManifest() {
     if (!Number.isInteger(m.version) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version} · build ${900 + m.version}` + (CHANNEL ? ` (${CHANNEL})` : "");
-    if (m.version < 107) $("build1007").hidden = true;
+    if (m.version < 108) $("build1008").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;
