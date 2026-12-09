@@ -53,7 +53,19 @@ MIDI device again and the editor and installer reach it as before. Tested so far
 iOS, iPadOS, Linux and macOS 13 to 15 are not tested yet; the descriptors follow what felucca-bsp found those systems
 to need (see below).
 
-## Reamp mode (v102 prototype)
+## Reamp mode (v110)
+
+Reamp is on the pedal's **MIDI page** (hold FX 0.8 s) and in the web editor's USB audio row, with two levels so the playback and the recording can be balanced:
+
+| Row | Range | Does |
+| --- | --- | --- |
+| REAMP | ON, OFF | The computer's playback becomes the input. Live, never saved; needs USB AUDIO on. While on, PLAY's status shows `RMP` instead of `DSP`, and the guitar is silent. |
+| REAMP IN | -24 to +12 dB, 1 dB steps | The playback's level into the input. 0 dB: a full-scale file is the input's full scale (the v102 behaviour). |
+| REAMP OUT | -24 to +12 dB, 1 dB steps | The effects sound (the **left** channel) in the recording. The dry channel on the right is not scaled: it is the reference, and follows REAMP IN. |
+
+Both levels are saved with the pedal's other settings and read 0 dB on a store that never set them. They apply only in reamp mode; ordinary USB audio is unchanged. The left channel clips at full scale, so use REAMP OUT to stop a hot patch clipping in the recording, and REAMP IN to match the level your guitar would give. Checked on the host (`tests/test_usb_audio.c`, the editor and store tests); not yet measured on a pedal. Editor protocol 18 carries the levels ([EDITOR-PROTOCOL.md](EDITOR-PROTOCOL.md)).
+
+### How it was prototyped (v102)
 
 **For testing, reamp directly on the unit: no audio interface or cables.** `node tools/research/usb_reamp.mjs DI.wav PREFIX`, then
 `python3 tools/research/reamp/compare_render.py PREFIX` to check the wet channel against the host engine. USB AUDIO must be on

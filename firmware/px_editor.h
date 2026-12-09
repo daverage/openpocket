@@ -19,7 +19,7 @@
 #define ED_H0 0x7Du
 #define ED_H1 0x4Fu
 #define ED_H2 0x50u
-#define ED_PROTO 17u                             /* 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
+#define ED_PROTO 18u                             /* 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
 #define ED_NAME_MAX 13u
 #define ED_P_SIZE PX_PRESET_BASE_SIZE          /* the name, then per block on, type, 5 settings and its place in the order: v75: 10 blocks, 94 bytes; v70: 9, 86 */
 #if OP_UADEV
@@ -362,9 +362,15 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
             st_usb = (uint8_t)((st_usb & ~1u) | px_ua_on);
             rc = st_commit() ? 2 : 0;
         }
+        if (n >= 3u && a[1] <= PX_RA_MAX && a[2] <= PX_RA_MAX && (a[1] != px_ra_in || a[2] != px_ra_out)) {   /* v110: the reamp levels (stored) */
+            px_ra_in = (uint8_t)a[1]; px_ra_out = (uint8_t)a[2];
+            st_cfg.ra_in = px_ra_in; st_cfg.ra_out = px_ra_out;
+            if (st_commit()) rc = 2;
+        }
         ed_b(px_ua_on); ed_b((uint32_t)rc); ed_b(ed_ua_stat(0));
         ed_b(ED_UA_STATS);
         for (k = 1; k <= ED_UA_STATS; k++) { i = ed_ua_stat(k); ed_b(i); ed_b(i >> 7); ed_b(i >> 14); ed_b(i >> 21); }
+        ed_b(px_ra_in); ed_b(px_ra_out);               /* v110 (protocol 18): REAMP IN and OUT, after the counts */
 #else
         ed_b(0); ed_b(1); ed_b(0); ed_b(0);            /* (this image has no USB audio) */
 #endif

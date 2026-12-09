@@ -167,6 +167,28 @@ async function uaReampToggle() {
   finally { reampBusy = false; }
 }
 
+// v110 (protocol 18): REAMP IN and REAMP OUT, 1 dB steps from -24 to +12 dB. They are stored on the pedal (the pedal's MIDI page
+// has the same rows); reamp itself is not.
+const raDb = (v) => { const d = v - 24; return d === 0 ? "0 dB" : `${d > 0 ? "+" : "\u2212"}${Math.abs(d)} dB`; };
+let raTimer = 0;
+function uaLevelRow(label, key, hint) {
+  const out = h("output", { class: "dim", text: raDb(ua[key]) });
+  const input = h("input", { type: "range", min: 0, max: 36, step: 1, value: ua[key], "aria-label": label, title: hint,
+    oninput: () => {
+      ua = { ...ua, [key]: Number(input.value) };
+      out.textContent = raDb(ua[key]);
+      clearTimeout(raTimer);
+      raTimer = setTimeout(async () => {
+        if (!app.ed) return;
+        try {
+          const r = await app.ed.usbAudio(true, { reamp: ua.reamp, reampIn: ua.reampIn, reampOut: ua.reampOut });
+          if (r.rc) say("The pedal could not save the reamp level.", "err");
+        } catch (e) { say(`Reamp level not changed: ${e.message}`, "err"); }
+      }, 250);
+    } });
+  return h("div", { class: "reamp-level" }, h("label", { text: label }), input, out);
+}
+
 // ---- the connection ----
 function renderConn() {
   const el = $("midiconn");
@@ -185,7 +207,11 @@ function renderConn() {
         h("button", { type: "button", class: "btn small", id: "uabtn", text: ua.on ? "Turn off" : "Turn on", onclick: uaToggle })),
       ua && ua.on && h("dt", { text: "Reamp" }),
       ua && ua.on && h("dd", { id: "reamprow" }, h("span", { id: "reampstate", text: ua.reamp ? "On: the computer's playback is the pedal's input" : "Off" }), " ",
-        h("button", { type: "button", class: "btn small", id: "reampbtn", text: ua.reamp ? "Turn off" : "Turn on", onclick: uaReampToggle }))),
+        h("button", { type: "button", class: "btn small", id: "reampbtn", text: ua.reamp ? "Turn off" : "Turn on", onclick: uaReampToggle })),
+      ua && ua.on && app.info.proto >= 18 && h("dt", { text: "Reamp levels" }),
+      ua && ua.on && app.info.proto >= 18 && h("dd", { id: "reamplevels" },
+        uaLevelRow("In", "reampIn", "How loud the computer's playback reaches the pedal's input. 0 dB: a full-scale file is the input's full scale."),
+        uaLevelRow("Out", "reampOut", "The level of the effects sound (left channel) in the recording. The dry channel (right) is not changed; it is the reference."))),
     ua && h("p", { class: "dim", id: "uanote", text: "With USB audio on, the pedal is also a USB sound card, with no driver to install (stereo, 16 bit, 44.1 kHz). The computer records the pedal's sound, and what the computer plays comes out of the pedal's output." }),
     h("p", { class: "dim" }, "The pedal's own MIDI settings are on the pedal: ", h("b", { text: "hold FX for 0.8 s" }),
       " for CHANNEL (OMNI or 1 to 16), SEND and CLOCK > DELAY. The editor cannot read or change them. ",

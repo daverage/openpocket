@@ -46,6 +46,7 @@ enum { M_CHAIN, M_BLOCK, M_EDIT, M_TUNER, M_SAVE, M_MOVE, M_MIDI };
 static px_preset_t PRESET;
 static uint32_t cur_preset, master_vol = 80, ui_mode = M_CHAIN, ui_item;
 static uint8_t st_midi, st_usb, st_ok = 1;
+static struct { uint8_t ra_in, ra_out; } st_cfg;   /* v110: the store's reamp levels */
 static int commits;
 static int ui_nitems(void) { return 2 + px_nparams(PX_B_SYN, PRESET.type[PX_B_SYN]); }
 static void load_preset(uint32_t i) { px_preset_factory(&PRESET, (int)i); }
@@ -179,6 +180,10 @@ int main(void)
         px_ua_on = 0;
         midi_persist();
         ok(st_usb == 0x80, "USB AUDIO off again: bit 0 cleared");
+        px_ra_in = 30; px_ra_out = 12;
+        midi_persist();
+        ok(st_cfg.ra_in == 30 && st_cfg.ra_out == 12, "leaving the MIDI page writes the reamp levels to the store");
+        px_ra_in = px_ra_out = PX_RA_ZERO;
         st_usb = 0;
     }
     reset();

@@ -390,6 +390,9 @@ input[type="range"]:focus-visible::-moz-range-thumb { outline: 2px solid var(--a
 .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 0.875rem; }
 .facts dt { color: var(--dim); }
 .facts dd { margin: 0; font-weight: 600; display: flex; flex-wrap: wrap; gap: 6px; }
+.reamp-level { display: grid; grid-template-columns: 2.5rem minmax(120px, 220px) 4.5rem; align-items: center; gap: 8px; font-weight: 400; }
+.reamp-level label { color: var(--dim); }
+.reamp-level output { font-variant-numeric: tabular-nums; text-align: right; }
 
 .mgrid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
 .mcol { display: grid; gap: var(--gap); }

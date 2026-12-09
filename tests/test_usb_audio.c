@@ -171,6 +171,7 @@ static volatile uint8_t a_mute, a_ua, ua_reamp;
 static float a_in[A_FR];
 static uint32_t a_uat, a_swaps;
 static uint8_t px_ua_on;
+#include "px_reamp.h"
 #include "px_uaudio.h"
 
 static int fails;
@@ -490,6 +491,39 @@ static void test_reamp(void)                      /* v102 prototype: the playbac
             if (abs(s[2u * k + 1u] - 20000) <= 2) dry++;
         }
         CHECK(wet == (int)A_FR && dry == (int)A_FR, "reamp: the record stream has the wet signal left and the dry input right (the file's level)");
+    }
+    {   /* v110: REAMP IN scales the playback into the input, REAMP OUT only the wet channel; the dry one stays the reference */
+        px_ra_in = 28; px_ra_out = 12;            /* +4 dB in, -12 dB out */
+        for (i = 0; i < 4; i++) {
+            for (k = 0; k < 6; k++) {
+                if (!(m_ep[4][4] & 0x01u)) { for (uint32_t j = 0; j < 45u; j++) ep4rx[j] = 20000u | 20000u << 16; m_ep[4][4] |= 0x01u; m_ep[4][6] = 180u; m_ep[4][7] = 0; }
+                usb_poll();
+            }
+            for (k = 0; k < A_FR; k++) a_in[k] = 0.0f;
+            px_ua_reamp_in(a_in);
+            for (k = 0; k < A_FR; k++) a_out[k] = 0.25f;
+            uac.flowing = 1; ua_r = ua_w - 64u;   /* (the computer reads the ring: the block is not dropped) */
+            px_ua_block(d, A_FR);
+        }
+        {
+            const float g_in = 1.5848932f, want_in = 20000.0f * 256.0f * 0.5f / 8388608.0f * g_in;
+            const int16_t *s = (const int16_t *)&ua_ring[(ua_w - A_FR) & (UA_N - 1u)];
+            int in_ok = 0, wet = 0, dry = 0;
+            for (k = 0; k < A_FR; k++) {
+                if (fabsf(a_in[k] - want_in) < 1e-3f) in_ok++;
+                if (abs(s[2u * k] - (int)(0.25f * 0.2511886f * 32767.0f)) <= 2) wet++;
+                if (abs(s[2u * k + 1u] - (int)(20000.0f * g_in)) <= 3) dry++;
+            }
+            CHECK(in_ok == (int)A_FR, "reamp in +4 dB: the playback reaches the input 4 dB higher");
+            CHECK(wet == (int)A_FR, "reamp out -12 dB: the wet channel is 12 dB lower");
+            CHECK(dry == (int)A_FR, "reamp: the dry channel follows the input level, not REAMP OUT (it is the reference)");
+        }
+        px_ra_out = PX_RA_MAX; for (k = 0; k < A_FR; k++) a_out[k] = 0.9f; uac.flowing = 1; ua_r = ua_w - 64u; px_ua_block(d, A_FR);
+        {
+            const int16_t *s = (const int16_t *)&ua_ring[(ua_w - A_FR) & (UA_N - 1u)];
+            CHECK(s[0] >= 32000, "reamp out +12 dB: the wet channel clips at full scale, it does not wrap");
+        }
+        px_ra_in = px_ra_out = PX_RA_ZERO;
     }
     CHECK(ed_ua_stat(0) & 16u, "reamp: the editor's state says reamp is on");
     ua_reamp = 0;

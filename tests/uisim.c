@@ -22,6 +22,7 @@ static void fm1_delay_ms(int ms) { (void)ms; }
 static px_preset_t PRESET;
 static uint32_t cur_preset = 0;
 static uint32_t master_vol = 80;
+static volatile uint8_t ua_reamp;                 /* v110: reamp (px_audio.h) */
 static px_preset_t saved[52];
 static int saved_ok[52];
 #include "../firmware/px_scene.h"
@@ -520,9 +521,30 @@ int main(int argc, char **argv)
     /* v42: the fourth row, USB AUDIO: the setting follows the row only when the page is left */
     midi_push(); midi_knob(1); midi_draw(); shot(d, "midi_usb_audio_on");
     if (px_ua_on) { printf("midi: USB AUDIO must not change while the page is open\n"); return 1; }
+    /* v110: three more rows, REAMP, REAMP IN and REAMP OUT. REAMP is live and needs USB audio on (still off: the row cannot be switched) */
+    midi_push(); midi_knob(1);
+    if (ua_reamp) { printf("midi: REAMP must not switch on while USB AUDIO is off\n"); return 1; }
+    midi_draw(); shot(d, "midi_reamp_needs_usb");
+    midi_push(); midi_knob(1); midi_knob(1); midi_knob(1);
+    if (px_ra_in != PX_RA_ZERO + 3u) { printf("midi: REAMP IN +3 dB\n"); return 1; }
+    midi_draw(); shot(d, "midi_reamp_in_plus3");
+    midi_push(); for (int i = 0; i < 30; i++) midi_knob(-1);
+    if (px_ra_out != 0u) { printf("midi: REAMP OUT stops at -24 dB\n"); return 1; }
+    midi_draw(); shot(d, "midi_reamp_out_minus24");
+    for (int i = 0; i < 40; i++) { midi_knob(1); } 
+    if (px_ra_out != PX_RA_MAX) { printf("midi: REAMP OUT stops at +12 dB\n"); return 1; }
+    for (int i = 0; i < 12; i++) midi_knob(-1);
     midi_push(); poison(); uc.screen = -1; ui_invalidate(); ui_render(); status();
     if (midi_saved != 1 || ui_mode != M_CHAIN) { printf("midi: leaving the page after a change must save once and return to the chain\n"); return 1; }
     if (!px_ua_on) { printf("midi: leaving the page must set USB AUDIO as the row showed\n"); return 1; }
+    if (px_ra_in != PX_RA_ZERO + 3u || px_ra_out != PX_RA_ZERO) { printf("midi: the reamp levels set on the page\n"); return 1; }
+    {   /* REAMP switches live with USB audio on, is never stored, and leaving with USB audio off clears it */
+        midi_open(); midi_push(); midi_push(); midi_push(); midi_knob(1);
+        if (!ua_reamp) { printf("midi: REAMP must switch on with USB AUDIO on\n"); return 1; }
+        midi_draw(); shot(d, "midi_reamp_on"); midi_close();
+        if (!ua_reamp) { printf("midi: leaving the page keeps reamp on\n"); return 1; }
+        ua_reamp = 0;
+    }
     midi_open(); midi_close();
     if (midi_saved != 1) { printf("midi: leaving without a change must not save\n"); return 1; }
     midi_open(); midi_push(); midi_push(); midi_knob(-1); midi_close();

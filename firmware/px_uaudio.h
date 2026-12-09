@@ -130,6 +130,7 @@ static void px_ua_reamp_in(float *x)
 {
     uint32_t i, r, fill, k = 0;
     float pos, step, e, ra_kp, ra_ki;
+    const float ra_g = px_ra_gain[px_ra_in > PX_RA_MAX ? PX_RA_ZERO : px_ra_in] * (0.5f / 32768.0f);   /* v110: REAMP IN */
     if (!ua_reamp || !a_ua) return;
     for (i = 0; i < HALF_FRAMES; i++) x[i] = 0.0f;       /* (never the live guitar: nothing plays, nothing is heard) */
     if (!uo.alt || !usb.config) { uo.go = 0; return; }
@@ -164,7 +165,7 @@ static void px_ua_reamp_in(float *x)
         const float s0 = (float)(int16_t)uo_ring[(r + k - 1u) & (UO_N - 1u)], s1 = (float)(int16_t)uo_ring[(r + k) & (UO_N - 1u)];
         const float s2 = (float)(int16_t)uo_ring[(r + k + 1u) & (UO_N - 1u)], s3 = (float)(int16_t)uo_ring[(r + k + 2u) & (UO_N - 1u)];
         x[i] = (s0 * (-t0 * fm2 * (1.0f / 6.0f)) + s1 * (fp1 * fm1 * fm2 * 0.5f) + s2 * (-fp1 * f * fm2 * 0.5f) +
-                s3 * (fp1 * t0 * (1.0f / 6.0f))) * (0.5f / 32768.0f);
+                s3 * (fp1 * t0 * (1.0f / 6.0f))) * ra_g;
         pos += step;
         { const uint32_t whole = (uint32_t)pos; k += whole; pos -= (float)whole; }
     }
@@ -198,8 +199,10 @@ static void px_ua_block(int32_t *d, uint32_t n)
                     v = v < 0.0f ? -m : m;
                 }
                 ua_ring[(w + i) & (UA_N - 1u)] = (uint32_t)(uint16_t)(int16_t)(v * 32767.0f) * 0x10001u;
-                if (ua_reamp) {                 /* wet left, dry (a_in, back to the file's level) right */
+                if (ua_reamp) {                 /* wet left (v110: REAMP OUT), dry (a_in, back to the file's level) right */
                     float d = a_in[i] * 2.0f;
+                    v *= px_ra_gain[px_ra_out > PX_RA_MAX ? PX_RA_ZERO : px_ra_out];
+                    v = v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v;
                     d = d > 1.0f ? 1.0f : d < -1.0f ? -1.0f : d;
                     ua_ring[(w + i) & (UA_N - 1u)] = (uint32_t)(uint16_t)(int16_t)(v * 32767.0f) |
                                                      (uint32_t)(uint16_t)(int16_t)(d * 32767.0f) << 16;

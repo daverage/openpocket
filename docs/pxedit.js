@@ -299,13 +299,19 @@ export class Editor {
   get hasUsbAudio() { return !!(this.info && this.info.proto >= 4); }
   // v102 prototype: usbAudio(true, { reamp: true }) also makes the computer's playback the pedal's input (not stored; the
   // record stream then has the effects' sound left and the dry input right). Reamp needs USB audio on.
+  // v110 (protocol 18): usbAudio(on, { reamp, reampIn, reampOut }) also sets the reamp levels, 0..36 (1 dB steps from -24 dB, 24 = 0 dB;
+  // stored). The reply has reampIn and reampOut (24 each on older firmware).
   async usbAudio(on, opt) {
-    const r = await this.request(C.USB_AUDIO, on === undefined ? [] : [(on ? 1 : 0) | (opt && opt.reamp ? 0x20 : 0)], 3000);
+    const args = on === undefined ? [] : [(on ? 1 : 0) | (opt && opt.reamp ? 0x20 : 0)];
+    if (args.length && opt && opt.reampIn !== undefined && opt.reampOut !== undefined && this.info && this.info.proto >= 18)
+      args.push(Math.max(0, Math.min(36, opt.reampIn | 0)), Math.max(0, Math.min(36, opt.reampOut | 0)));
+    const r = await this.request(C.USB_AUDIO, args, 3000);
     const n = r[3] || 0, v = [];
     for (let i = 0; i < n && 4 + 4 * i + 3 < r.length; i++) { const k = 4 + 4 * i; v.push(r[k] | r[k + 1] << 7 | r[k + 2] << 14 | r[k + 3] << 21); }
     const names = ["recStarts", "recPackets", "recFrames", "recEmpty", "recFull", "recNoPacket", "recStalls", "recLonger", "recShorter",
       "recFillLow", "recFillHigh", "playStarts", "playPackets", "playFrames", "playEmpty", "playFull", "blockTicks", "recSkipped", "playSkipped", "blockSwaps"];
-    return { on: !!r[0], rc: r[1], recording: !!(r[2] & 1), flowing: !!(r[2] & 2), playing: !!(r[2] & 4), sounding: !!(r[2] & 8), reamp: !!(r[2] & 16),
+    const li = 4 + 4 * n;
+    return { on: !!r[0], rc: r[1], reampIn: r[li] <= 36 ? r[li] : 24, reampOut: r[li + 1] <= 36 ? r[li + 1] : 24, recording: !!(r[2] & 1), flowing: !!(r[2] & 2), playing: !!(r[2] & 4), sounding: !!(r[2] & 8), reamp: !!(r[2] & 16),
       counts: Object.fromEntries(names.map((k, i) => [k, v[i] ?? 0])) };
   }
   // v48 (protocol 5): the current preset's footswitches in STOMP mode, and the mode. footswitch() reads; footswitch({ left,

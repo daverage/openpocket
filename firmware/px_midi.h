@@ -38,6 +38,7 @@ static void px_midi_cfg_unpack(px_midi_cfg_t *c, uint8_t b)
 #define OP_UAUDIO 1
 #endif
 static uint8_t px_ua_on;
+#include "px_reamp.h"                    /* v110: the reamp levels (px_ra_in, px_ra_out) */
 /* the pedal's MIDI state, shared by the screen (ui.h) and the glue (px_midi_io.h) */
 static px_midi_cfg_t mid_cfg;           /* all-zero until the store is read: omni, send on */
 static uint8_t mid_usb_up;              /* a USB host is connected */

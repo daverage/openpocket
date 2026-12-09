@@ -102,6 +102,9 @@ CHANNEL and SEND stay on the pedal's MIDI page: the editor protocol has no comma
 | CHANNEL | OMNI, 1 to 16 | OMNI |
 | SEND | ON, OFF | ON |
 | USB AUDIO | ON, OFF | OFF |
+| REAMP (v110) | ON, OFF; needs USB AUDIO on; never saved | OFF |
+| REAMP IN (v110) | -24 to +12 dB in 1 dB steps | 0 dB |
+| REAMP OUT (v110) | -24 to +12 dB in 1 dB steps | 0 dB |
 
 The knob changes the row, PUSH goes to the next one (after the last it leaves), HOME leaves. The page also shows whether a
 host is connected and the last Program or Control Change received ("LAST: CC 25 = 127"), which is what to look at first when
@@ -110,6 +113,8 @@ nothing happens. Leaving saves the settings only if you changed something (one f
 **USB AUDIO** (v42) is not a MIDI setting; it lives on this page because it changes what the pedal is on USB. ON makes
 the pedal a USB sound card as well as a MIDI device: see [USB-AUDIO.md](USB-AUDIO.md). The change is made when you leave
 the page, and the pedal then leaves USB for a second. MIDI works the same with it on or off.
+
+**REAMP, REAMP IN and REAMP OUT** (v110) are for testing effects on the pedal itself: [USB-AUDIO.md](USB-AUDIO.md#reamp-mode-v110). REAMP switches at once (not when you leave the page), only works with USB audio already on, and is never saved: a power cycle always starts a normal pedal. While it is on, PLAY's status reads `RMP` instead of `DSP`. The two levels are saved with the other settings.
 
 The settings are one byte in the header of the preset store (`firmware/px_store.h`). Older copies have 0 there, which means the
 defaults. A power cut while saving leaves the old or the new settings, never a broken store (tested).

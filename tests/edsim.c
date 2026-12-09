@@ -125,6 +125,7 @@ static int a_level_db(int ch) { return ch ? -84 : -62; }
 static uint8_t a_pf[PX_NBLK + 1] = {0};   /* v38: CPU per block (the tuner's footer) */
 static volatile uint8_t a_tmute;
 static float tuner_hz;
+static volatile uint8_t ua_reamp;                                /* v102 prototype: reamp (px_uaudio.h) */
 #include "../firmware/px_midi.h"          /* (ui.h's MIDI page, #10) */
 static void midi_persist(void) { }
 static void b_num(char *d, uint32_t v) { char t[12]; int n = 0; while (*d) d++; do { t[n++] = (char)('0' + v % 10u); v /= 10u; } while (v); while (n) *d++ = t[--n]; *d = 0; }
@@ -145,7 +146,6 @@ static float ed_tuner_hz(void) { return tuner_hz; }
 static uint32_t ed_shed_count(void) { return dsp_nshed; }
 static void ui_restore_shed(void) { dsp_shed = 0; }
 static uint32_t ed_stat(uint32_t k) { return k < 2u ? dsp_load : k < 4u ? 0u : 4096u; }
-static volatile uint8_t ua_reamp;                                /* v102 prototype: reamp (px_uaudio.h) */
 static uint32_t ed_ua_stat(uint32_t k) { return k == 0u && ua_reamp ? 16u : 0u; }   /* v42: USB audio's figures: no computer records here */
 
 /* ---- SysEx in/out ---- */

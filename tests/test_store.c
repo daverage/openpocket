@@ -230,6 +230,14 @@ int main(void)
         CHECK(st_cfg.g.hpf == 0 && st_cfg.tn == 0 && st_saved(2), "global settings: a damaged block reads the defaults, the presets are kept");
         st_cfg.g.hpf = 25; CHECK(st_save(2, &gp) == 0, "(saved again)"); reboot();
         CHECK(st_cfg.g.hpf == 25, "global settings: a save writes a good block again");
+        /* v110: the reamp levels ride in the block's spare bytes: 0 dB when never set, kept across a reboot, a stray value reads 0 dB */
+        CHECK(px_ra_in == PX_RA_ZERO && px_ra_out == PX_RA_ZERO, "reamp levels: 0 dB in a store that never set them");
+        st_cfg.ra_in = 30; st_cfg.ra_out = 5; CHECK(st_save(2, &gp) == 0, "(saved with reamp levels)"); reboot();
+        CHECK(px_ra_in == 30 && px_ra_out == 5 && st_cfg.g.hpf == 25, "reamp levels: +6 dB in and -19 dB out kept after a reboot, the other settings beside them");
+        nor[st_cur + ST_CFG_OFF + 13] = 0x80u; { uint8_t c = 0xA5u; for (uint32_t i = 0; i < 15u; i++) c ^= nor[st_cur + ST_CFG_OFF + i]; nor[st_cur + ST_CFG_OFF + 15] = c; }
+        reboot();
+        CHECK(px_ra_in == PX_RA_ZERO && px_ra_out == 5, "reamp levels: a value beyond +12 dB reads 0 dB");
+        st_cfg.ra_in = st_cfg.ra_out = PX_RA_ZERO;
         st_cfg.g.hpf = 0; st_cfg.tn = 0; st_cfg.g.eq[2] = 24; st_cfg.g.eq[4] = 24; st_cfg.g.lim = 0; st_save(2, &gp); st_reset(2);
         reboot();
     }

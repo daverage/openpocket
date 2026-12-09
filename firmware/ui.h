@@ -353,7 +353,7 @@ static void ui_load_text(char *c, uint32_t l, int safe, int bypass, int late)
 {
     if (l > 999u) l = 999u;
     c[0] = 0;
-    b_str(c, safe ? "SAFE " : bypass ? "PEAK " : ui_shed ? "SHED " : "DSP ");
+    b_str(c, safe ? "SAFE " : bypass ? "PEAK " : ui_shed ? "SHED " : ua_reamp ? "RMP " : "DSP ");   /* (v110: RMP = reamp is on: the computer's playback is the input) */
     b_num(c, l); b_str(c, "%");
     if (!safe && !bypass && late) b_str(c, "!");
 }
@@ -1065,16 +1065,19 @@ static void save_confirm(void)
  * v42: a fourth row, USB AUDIO (docs/USB-AUDIO.md): the row shows mi_ua, and the setting (px_ua_on) follows only on
  * leaving, because a change takes the pedal off USB for a second. */
 #if OP_UAUDIO
-enum { MI_CHAN, MI_SEND, MI_UAUDIO, MI_ROWS };   /* (v99: CLOCK > DELAY removed) */
+enum { MI_CHAN, MI_SEND, MI_UAUDIO, MI_REAMP, MI_RIN, MI_ROUT, MI_ROWS };   /* (v99: CLOCK > DELAY removed; v110: the reamp rows) */
 #else
 enum { MI_CHAN, MI_SEND, MI_ROWS };
 #endif
 static uint32_t mi_row, mi_shown_hash = ~0u;
-static uint8_t mi_orig, mi_ua;
+static uint8_t mi_orig, mi_ua, mi_ra_in, mi_ra_out;
 static void midi_persist(void);                 /* openpocket.c: writes the settings to the store */
 static void midi_open(void)
 {
     ui_mode = M_MIDI; mi_row = 0; mi_shown_hash = ~0u; mi_orig = px_midi_cfg_pack(&mid_cfg); mi_ua = px_ua_on;
+#if OP_UAUDIO
+    mi_ra_in = px_ra_in; mi_ra_out = px_ra_out;
+#endif
     lcd_rect(0, 0, 240, 240, UI_BG);
     lcd_rect(0, 0, 240, 4, UI_ACC); lcd_rect(0, 27, 240, 3, UI_ACC); lcd_rect(0, 4, 8, 23, UI_ACC);
     ft_box(8, 4, 232, "MIDI", &FT_MD, BLK, UI_ACC, 0);
@@ -1086,10 +1089,13 @@ static void midi_draw(void)
     uint32_t h = mi_row | (uint32_t)px_midi_cfg_pack(&mid_cfg) << 4 | (uint32_t)mid_usb_up << 12 |
                  (uint32_t)mid_last[0] << 13 | (uint32_t)mid_last[1] << 16 | (uint32_t)mid_last[2] << 23 | (uint32_t)mi_ua << 31;
     h ^= (uint32_t)mid_c1_off * 0x27D4EB2Fu;
+#if OP_UAUDIO
+    h ^= ((uint32_t)px_ra_in | (uint32_t)px_ra_out << 6 | (uint32_t)ua_reamp << 12 | (uint32_t)px_ua_on << 13) * 0x9E3779B1u;
+#endif
     if (h == mi_shown_hash) return;
     mi_shown_hash = h;
 #if OP_UAUDIO
-    static const char *const NAME[MI_ROWS] = {"CHANNEL", "SEND", "USB AUDIO"};
+    static const char *const NAME[MI_ROWS] = {"CHANNEL", "SEND", "USB AUDIO", "REAMP", "REAMP IN", "REAMP OUT"};
 #else
     static const char *const NAME[MI_ROWS] = {"CHANNEL", "SEND"};
 #endif
@@ -1101,32 +1107,52 @@ static void midi_draw(void)
 #if OP_UAUDIO
     v[MI_UAUDIO][0] = 0;
     b_str(v[MI_UAUDIO], mi_ua ? "ON" : "OFF");
-#endif
-    for (uint32_t r = 0; r < MI_ROWS; r++) {       /* (v42: four rows of 30 px; three of 36 before) */
-        uint32_t y = 36u + r * 30u;
-        uint16_t bg = r == mi_row ? C_CARD : UI_BG;
-        lcd_rect(0, y, 240, 24, bg);
-        ft_box(8, y + 6u, 130, NAME[r], &FT_SM, r == mi_row ? UI_TXT : UI_DIM, bg, 0);
-        ft_box(140, y + 2u, 92, v[r], &FT_MD, r == mi_row ? UI_ACC : UI_TXT, bg, 2);
+    v[MI_REAMP][0] = 0;
+    b_str(v[MI_REAMP], ua_reamp ? "ON" : px_ua_on ? "OFF" : "NO USB");   /* (v110: reamp is live and never stored; it needs USB audio on) */
+    for (uint32_t q = 0; q < 2u; q++) {
+        const int db = (int)(q ? px_ra_out : px_ra_in) - (int)PX_RA_ZERO;   /* 1 dB steps, 0 dB at PX_RA_ZERO */
+        char *s = v[MI_RIN + q];
+        s[0] = 0;
+        if (db) { s[0] = db < 0 ? '-' : '+'; s[1] = 0; b_num(s, (uint32_t)(db < 0 ? -db : db)); }
+        else b_num(s, 0u);
+        b_str(s, " DB");
     }
-    ft_box(0, 162, 240, mid_usb_up ? "USB: HOST CONNECTED" : "USB: NO HOST", &FT_SM, mid_usb_up ? GRN : UI_DIM, UI_BG, 1);
+#endif
+    const uint32_t pitch = MI_ROWS > 3u ? 22u : 30u;   /* (v110: six rows of 22 px; four of 30 before) */
+    for (uint32_t r = 0; r < MI_ROWS; r++) {
+        uint32_t y = (MI_ROWS > 3u ? 33u : 36u) + r * pitch;
+        uint16_t bg = r == mi_row ? C_CARD : UI_BG;
+        lcd_rect(0, y, 240, MI_ROWS > 3u ? 22u : 24u, bg);
+        ft_box(8, y + (MI_ROWS > 3u ? 4u : 6u), 130, NAME[r], &FT_SM, r == mi_row ? UI_TXT : UI_DIM, bg, 0);
+        ft_box(140, y + (MI_ROWS > 3u ? 1u : 2u), 92, v[r], &FT_MD, r == mi_row ? UI_ACC : UI_TXT, bg, 2);
+    }
+    const uint32_t yb = MI_ROWS > 3u ? 166u : 162u;
+    ft_box(0, yb, 240, mid_usb_up ? "USB: HOST CONNECTED" : "USB: NO HOST", &FT_SM, mid_usb_up ? GRN : UI_DIM, UI_BG, 1);
     char l[24]; l[0] = 0;
     if (mid_last[0] == PXM_PC) { b_str(l, "LAST: PC "); b_num(l, mid_last[1] + 1u); }
     else if (mid_last[0] == PXM_CC) { b_str(l, "LAST: CC "); b_num(l, mid_last[1]); b_str(l, " = "); b_num(l, mid_last[2]); }
     else b_str(l, "LAST: NONE");
-    ft_box(0, 186, 240, l, &FT_SM, UI_TXT, UI_BG, 1);
+    ft_box(0, yb + (MI_ROWS > 3u ? 18u : 24u), 240, l, &FT_SM, UI_TXT, UI_BG, 1);
     /* v41: the second core retired (one core left until a power cycle: presets that need both go to BYP), and why */
     char c[32]; c[0] = 0;
     if (mid_c1_off) {
         static const char *const WHY[] = {"", "MISREAD", "LATE", "UNTIL POWER-OFF", "FAULT", "SILENT"};
         b_str(c, "CORE 2 OFF: "); b_str(c, mid_c1_off <= 5u ? WHY[mid_c1_off] : "?");
     }
-    ft_box(0, 204, 240, c, &FT_SM, RED, UI_BG, 1);
+    ft_box(0, yb + (MI_ROWS > 3u ? 37u : 42u), 240, c, &FT_SM, RED, UI_BG, 1);
 }
 static void midi_close(void)
 {
     ui_mode = M_CHAIN; ui_item = 0;
-    if (px_midi_cfg_pack(&mid_cfg) != mi_orig || mi_ua != px_ua_on) { px_ua_on = mi_ua; midi_persist(); }
+    #if OP_UAUDIO
+    const int ra_changed = mi_ra_in != px_ra_in || mi_ra_out != px_ra_out;
+#else
+    const int ra_changed = 0;
+#endif
+    if (px_midi_cfg_pack(&mid_cfg) != mi_orig || mi_ua != px_ua_on || ra_changed) { px_ua_on = mi_ua; midi_persist(); }
+#if OP_UAUDIO
+    if (!px_ua_on) ua_reamp = 0;                  /* (reamp needs USB audio) */
+#endif
     lcd_rect(0, 0, 240, 240, UI_BG);
     uc.screen = -1;
     ui_invalidate();
@@ -1135,6 +1161,13 @@ static void midi_knob(int dd)
 {
     if (mi_row == MI_CHAN) mid_cfg.chan = (uint8_t)((mid_cfg.chan + 17u + (uint32_t)(dd > 0 ? 1 : 16)) % 17u);
     else if (mi_row == MI_SEND) mid_cfg.send ^= 1u;
+#if OP_UAUDIO
+    else if (mi_row == MI_REAMP) { if (px_ua_on) ua_reamp ^= 1u; }          /* v110: live, never stored; only with USB audio on */
+    else if (mi_row == MI_RIN || mi_row == MI_ROUT) {
+        uint8_t *q = mi_row == MI_RIN ? &px_ra_in : &px_ra_out;
+        if (dd > 0 && *q < PX_RA_MAX) (*q)++; else if (dd < 0 && *q > 0u) (*q)--;
+    }
+#endif
     else mi_ua ^= 1u;
 }
 static void midi_push(void) { if (++mi_row >= MI_ROWS) midi_close(); }

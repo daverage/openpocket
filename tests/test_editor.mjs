@@ -55,7 +55,7 @@ let s = sim(["--dump", flash1]);
 await s.ready;
 let ed = new Editor(s.access);
 const info = await ed.connect();
-ok(info && info.proto === 17 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
+ok(info && info.proto === 18 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
 ok(info && info.nblk === 10 && info.npar === 5 && info.nslot === 52 && info.nameMax === 13, "INFO: 10 blocks, 5 parameters, 52 slots, names of 13");
 const t0 = Date.now();
 const cat = await ed.catalog();
@@ -424,6 +424,16 @@ list = await ed.list();
   ok(u.on && u.rc === 0 && u.reamp && (await ed.usbAudio()).reamp, "USB audio: reamp on (bit 5), USB audio stays on, no flash write");
   u = await ed.usbAudio(true);
   ok(u.on && !u.reamp, "USB audio: reamp off again, USB audio still on");
+  // v110 (protocol 18): the reamp levels, 1 dB steps from -24 dB, 24 = 0 dB, stored
+  ok(u.reampIn === 24 && u.reampOut === 24, "USB audio: the reamp levels start at 0 dB");
+  u = await ed.usbAudio(true, { reampIn: 30, reampOut: 12 });
+  ok(u.on && u.rc === 0 && u.reampIn === 30 && u.reampOut === 12, "USB audio: REAMP IN +6 dB and REAMP OUT -12 dB set");
+  u = await ed.usbAudio();
+  ok(u.reampIn === 30 && u.reampOut === 12 && !u.reamp, "USB audio: the levels read back, reamp itself not changed");
+  u = await ed.usbAudio(true, { reamp: true, reampIn: 99, reampOut: -5 });
+  ok(u.reamp && u.reampIn === 36 && u.reampOut === 0, "USB audio: the editor clamps the levels to -24..+12 dB");
+  u = await ed.usbAudio(true, { reampIn: 24, reampOut: 24 });
+  ok(u.reampIn === 24 && u.reampOut === 24 && !u.reamp, "USB audio: back to 0 dB");
   u = await ed.usbAudio(false);
   ok(!u.on && u.rc === 0 && !(await ed.usbAudio()).on, "USB audio: switched off again");
 }
