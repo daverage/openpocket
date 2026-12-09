@@ -29,10 +29,10 @@ YAFX is designed to complement your existing amplifier, modeller or pedalboard. 
 
 ## Install
 
-| Supported hardware | v111 / build 1011 firmware |
+| Supported hardware | v112 / build 1012 firmware |
 | --- | --- |
-| M-VAVE BlackBox | `BlackBox_1011.fwsc` |
-| Donner Pocket X | `PocketX_1011.fwsc` |
+| M-VAVE BlackBox | `BlackBox_1012.fwsc` |
+| Donner Pocket X | `PocketX_1012.fwsc` |
 
 1. Back up your presets and retain a copy of the official firmware.
 2. Open the [USB browser installer](https://daverage.github.io/openpocket/install.html) in desktop Chrome or Edge. Connect the powered pedal using a USB data cable and allow MIDI access.
@@ -40,9 +40,9 @@ YAFX is designed to complement your existing amplifier, modeller or pedalboard. 
 
 See [releases](https://github.com/daverage/openpocket/releases/latest), [installation and local builds](docs/BUILDING.md) and [recovery / restoring stock firmware](docs/RESCUE.md).
 
-**Coming from original OpenPocket?** v111 reads preset store formats 10 and 11 only. Older stores are left unread and untouched; presets are not converted. Direct migration from original OpenPocket has not been tested on a pedal. Back up first, and do not assume presets are compatible in either direction.
+**Coming from original OpenPocket?** v112 reads preset store formats 10 and 11 only. Older stores are left unread and untouched; presets are not converted. Direct migration from original OpenPocket has not been tested on a pedal. Back up first, and do not assume presets are compatible in either direction.
 
-The rebrand retains v111/build 1011 and existing firmware identifiers. v111 is a cleanup release with audio unchanged from v110, which introduced on-pedal reamp controls.
+The rebrand retains existing version numbering and firmware identifiers. v112 corrects LO-FI RADIO at MIX 0; v111 was a cleanup release with audio unchanged from v110, which introduced on-pedal reamp controls.
 
 ## Documentation
 

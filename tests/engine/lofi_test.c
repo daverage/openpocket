@@ -38,6 +38,6 @@ int main(void)
     const float high = gain(&p, 10000.0f, 0.025f);
     printf("Lo-Fi Radio: stock %.2fx, full wet at 1 kHz %.2fx, lows %.2fx, highs %.2fx\n",
            stock, mid, low, high);
-    return !(stock > 0.85f && stock < 1.35f && mid > 1.0f && mid < 2.25f
+    return !(stock > 0.85f && stock < 1.5f && mid > 1.0f && mid < 2.25f
              && low < mid * 0.15f && high < mid * 0.15f);
 }

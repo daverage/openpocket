@@ -5,7 +5,7 @@ contributors for the chip research, the installer, the update path and the first
 gone in different directions. This page says exactly where, so you can choose which firmware you want.
 
 **What was compared:** `isod89/openpocket` `main` at commit `995c84b` (v42, the latest at the time of writing) against this
-repository at v111 (build 1011). This repository shares the original project history up to that point.
+repository at v112 (build 1012). This repository shares the original project history up to that point.
 Counts below come from the two source trees; where something is only read from source and not tested on a pedal, it
 says so.
 
@@ -18,7 +18,7 @@ control. If you want amps, cabs, delay and reverb on the pedal, use the original
 
 ## At a glance
 
-| | Original (v42) | YAFX (v111) |
+| | Original (v42) | YAFX (v112) |
 |---|---|---|
 | Focus | Amps, cabinets, drives, delay, reverb, modulation, pitch | Pitch, synths, boosts, filters, modulation |
 | Effect blocks | 12: gate, comp, pitch, special FX, synth, drive, amp, cab, EQ, mod, delay, reverb | 10 reorderable: gate, boost / preamp, dynamics, pitch, synth, filter, drive / fuzz, special FX, EQ, modulation. A separate Valve input stage sits ahead of them |
@@ -73,7 +73,7 @@ rescue routes, USB MIDI and USB audio, the host-side tests and the build in a pi
 ## Before you switch from the original
 
 - **Your saved presets will not carry over.** From reading `firmware/px_store.h`: upstream v42 stores presets in
-  format 5. YAFX v111 reads current store formats 10 and 11 only, and leaves anything older untouched and
+  format 5. YAFX v112 reads current store formats 10 and 11 only, and leaves anything older untouched and
   unread (`st_ok = 0`, "preserve unknown stores, never overwrite them"). In practice a pedal coming straight from
   upstream plays factory sounds and does not save until the store is dealt with. **This path has not been tested on
   a pedal.** Back up your presets from the original's editor first, and expect to rebuild sounds that used amps,

@@ -4,6 +4,17 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## OpenPocket v112 · build 1012
+
+- **LO-FI RADIO is exactly dry at MIX 0.** Since v107 its level trim (+1.8 dB) stayed on at MIX 0, so the effect at zero was about 2 dB louder than bypass. The trim now fades in below MIX 25 and is the same as before from the stock MIX 25 upward.
+- No other sound changed. The host tests for WHAMMY now match its range of -12 to +12 semitones and the feathering to dry near unison.
+- Known: WHAMMY with GLIDE at 0 (an instant jump) ticks once as it crosses unison. From GLIDE 5 up it stays clean.
+
+| Pedal | Firmware file |
+|---|---|
+| Donner Pocket X | `PocketX_1012.fwsc` |
+| M-VAVE BlackBox | `BlackBox_1012.fwsc` |
+
 ## OpenPocket v111 · build 1011
 
 - **A clean-up release. The sound is unchanged from v110** (the engine is bit-identical, checked on 1064 runs).
