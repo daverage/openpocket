@@ -1,125 +1,89 @@
-# OpenPocket
+<p align="center"><img src="docs/yafx-banner.svg" alt="Yet Another FX – Small pedal. Bigger possibilities." width="100%"></p>
 
-OpenPocket is guitar firmware for the **Donner Pocket X** and **M-VAVE BlackBox**. It is built around
-pitch effects, guitar synths and boosts, with scenes and footswitch controls for playing live.
-Plug in a regular guitar and play.
+# Yet Another FX (YAFX)
 
-[Install firmware](https://daverage.github.io/openpocket/) · [Open the preset editor](https://daverage.github.io/openpocket/editor.html) · [Sounds and controls](docs/SOUNDS-AND-CONTROLS.md) · [Release notes](docs/CHANGELOG.md) · [Differences from the original](docs/DIFFERENCES-FROM-UPSTREAM.md)
+**Open-source creative guitar effects firmware for the M-VAVE BlackBox and Donner Pocket X.**
 
-![OpenPocket preset editor showing a synth patch, its active scene and ten-block signal chain](docs/screenshots/editor-scenes.png)
+YAFX is an independent fork and evolution of [isod89's OpenPocket](https://github.com/isod89/openpocket), built on the original contributors' hardware research, firmware architecture, update path and development tools. OpenPocket focuses on amp modelling and comprehensive multi-effects; YAFX takes the same hardware in a different musical direction, concentrating on specialist pitch effects, guitar synthesis, circuit-inspired tone, creative effects and live performance. Neither project is intended to replace the other.
 
-## How this differs from the original OpenPocket
+[Website](https://daverage.github.io/openpocket/) · [Install firmware](https://daverage.github.io/openpocket/install.html) · [Preset editor](https://daverage.github.io/openpocket/editor.html) · [Sounds](https://daverage.github.io/openpocket/sounds.html) · [Compare firmware](https://daverage.github.io/openpocket/compare.html) · [Documentation](https://daverage.github.io/openpocket/guide.html)
 
-This is a fork of [isod89/openpocket](https://github.com/isod89/openpocket) (v42), now 269 commits and 67 versions
-further on, compared here against the original's latest `main`. The original is an amp-and-effects multi-effects.
-This fork is pitch, synth and boost firmware, so it gives up amps, cabinets, neural amp models, delay and reverb.
+[![GPL-3.0-only](https://img.shields.io/badge/licence-GPL--3.0--only-blue)](LICENSE) [![Latest release](https://img.shields.io/github/v/release/daverage/openpocket)](https://github.com/daverage/openpocket/releases/latest)
 
-| | Original (v42) | This fork (v111) |
-| --- | --- | --- |
-| Blocks | 12, including amp, cab, delay, reverb | 10 reorderable, plus a Valve input stage |
-| Amps, cabs, NAM models | 8 amps, 7 cabs, user IRs, 12 + 16 NAM slots, TONE3000 | Removed |
-| Pitch and synths | Octaver, poly octave, Whammy; pitch-tracking synths | Poly Octave 2, Pitch Shift, Whammy, Lowest Octave HQ; synths that follow the waveform |
-| Boosts | none | Boost / Preamp block with seven boost and preamp types |
-| Live use | Patch mode | Patch, Stomp and Scene modes; two or three scenes per patch; gestures editable on the pedal |
-| Output | Per-patch level | Leveller, global EQ, input high-pass and limiter |
-| Presets | 24 factory, 28 user | 26 factory, 26 user; the older preset format is not converted |
+![Preset editor showing the active scene and reorderable signal chain](docs/screenshots/editor-scenes.png)
 
-[Full comparison, what was removed and what carries over](docs/DIFFERENCES-FROM-UPSTREAM.md)
+## A different kind of multi-effects
 
-## Sounds
+| Capability | What YAFX offers |
+| --- | --- |
+| Pitch & octaves | Poly Octave 2, POG Octave HQ, Lowest Octave HQ, polyphonic pitch shift, momentary Whammy, harmonizer and detune |
+| Guitar synthesis | Waveform-following organs, strings, choir, brass and arcade sounds; dedicated single-note voices |
+| Tone & boosts | Seven boost/preamp models, independent Valve stage, Fuzz Face and Poly Oct Fuzz |
+| Creative effects | Acoustic simulation, modulation, filters, compression, EQ and noise suppression |
+| Live performance | Patch, Stomp and Scene modes; configurable gestures; Leveller, global EQ, input high-pass and limiter |
+| Editing & recording | Browser editor, Stage view, tuner, MIDI learn, JSON preset backup, USB audio and reamping |
 
-- **Pitch.** Poly Octave 2 adds one octave up and one or two down. Lowest Octave HQ reinforces the
-  lowest note of a chord with an octave-down voice, with RANGE to limit where that voice plays.
-  Pitch Shift transposes the whole guitar up or down an octave in semitone steps. Whammy adds a
-  footswitch-controlled glide, and Octaver, Harmonizer and Detune cover single-note and harmony sounds.
-- **Guitar synths.** Play organs, strings, choir, brass and square-wave voices from the guitar signal.
-  They follow picks, bends, slides and mutes. Strings Octave and Choir Octave have a separate octave mix.
-- **Boosts and tone.** Sixpence is a buffered treble boost with independent Gain and Volume. Range Master,
-  EP Boost, Maximizer, Enhance, Acoustic Pre and Signature give you different boost and preamp voicings.
-  Shape the chain with a separate Valve input stage, compression, wah, fuzz, EQ and modulation.
+Ten reorderable effect blocks, 26 factory sounds, 26 user slots and up to three scenes per patch. No specialist guitar pickup needed.
 
-There are ten reorderable effect blocks, 26 factory sounds and 26 slots for your own patches.
-[Effect catalogue](docs/SOUNDS-AND-CONTROLS.md) · [Pedal models](docs/PEDALS.md)
-
-## Live controls
-
-- **Two or three scenes per patch.** Set up rhythm, lead and other variations with their own effect settings,
-  bypass states, Valve and patch level. The scenes share models and routing.
-- **Patch, Stomp and Scene footswitch modes.** Hold **CAB** to cycle modes. Choose hold and double-tap actions
-  on the pedal at **HOME → FX → FX**, or in the editor. In Stomp and Scene modes, either switch defaults to
-  **Next Patch** on a double tap. A switch assigned to momentary Whammy follows press and release.
-- **Soundcheck and output.** The global Leveller measures after a patch or scene change, then holds the correction
-  while you play. Intentional boost and solo levels stay yours. Global five-band EQ, input high-pass and a limiter
-  apply across patches. If the display shows **SHED**, press **FX + PUSH** to retry the blocks paused by the load safeguard.
-
-The USB web editor edits the chain live, recalls scenes, backs up presets as JSON and learns controls from
-a MIDI controller. Its Stage view gives you a larger live display and tuner. The pedal also supports USB MIDI
-and stereo 16-bit, 44.1 kHz USB audio.
-
-[Pedal controls](docs/SOUNDS-AND-CONTROLS.md#controls) · [MIDI](docs/MIDI.md) · [USB audio](docs/USB-AUDIO.md)
-
-## Try it without a pedal
-
-Run `make sim` and open the local address it prints, usually `http://127.0.0.1:8766/`. The simulator runs the
-pedal UI and audio engine, with a clickable pedal, the web editor and audio from a bundled guitar loop, a file or
-your computer’s input. [Simulator guide](docs/SIMULATOR.md)
-
-![BlackBox simulator showing the active scene on the pedal display alongside audio input and playback controls](docs/screenshots/pedal-simulator.png)
+YAFX is designed to complement your existing amplifier, modeller or pedalboard. It deliberately does not include amp modelling, cabinet simulation, NAM, delay or reverb. See the [formatted comparison](https://daverage.github.io/openpocket/compare.html) or [technical comparison](docs/DIFFERENCES-FROM-UPSTREAM.md) before choosing.
 
 ## Install
 
-1. Back up your presets and keep a copy of the official firmware for your pedal.
-2. Open the [web installer](https://daverage.github.io/openpocket/) in desktop Chrome or Edge. Connect the
-   powered pedal with a USB data cable, click **Connect**, and allow MIDI access.
-3. Confirm your model and **v111 · build 1011** under **Available firmware**, then click **Install**. Leave the pedal
-   powered and connected until the installer verifies it after restart.
+| Supported hardware | v111 / build 1011 firmware |
+| --- | --- |
+| M-VAVE BlackBox | `BlackBox_1011.fwsc` |
+| Donner Pocket X | `PocketX_1011.fwsc` |
 
-Use `PocketX_1011.fwsc` for Donner Pocket X or `BlackBox_1011.fwsc` for M-VAVE BlackBox.
-The current release adds reamp to the pedal's MIDI page, with REAMP IN and REAMP OUT levels to balance the
-playback and the recording, on top of v108–v109's calibrated Sixpence, on-pedal gesture editing and the SHED
-shortcut. [Full release notes](docs/CHANGELOG.md)
+1. Back up your presets and retain a copy of the official firmware.
+2. Open the [USB browser installer](https://daverage.github.io/openpocket/install.html) in desktop Chrome or Edge. Connect the powered pedal using a USB data cable and allow MIDI access.
+3. Confirm the detected model and available version, click **Install**, and keep the pedal powered and connected until the installer verifies it after restart.
 
-**Coming from the original OpenPocket (isod89, v42 or earlier)?** Read [how this fork differs](docs/DIFFERENCES-FROM-UPSTREAM.md)
-first. Presets saved by the original are not converted. This firmware leaves that older preset store untouched
-and does not save to it. This is read from the source and has not been tested on a pedal. Back up your presets
-before switching.
+See [releases](https://github.com/daverage/openpocket/releases/latest), [installation and local builds](docs/BUILDING.md) and [recovery / restoring stock firmware](docs/RESCUE.md).
 
-[Installation and local builds](docs/BUILDING.md#installing-from-the-browser) · [Restore stock firmware or recover a pedal](docs/RESCUE.md)
+**Coming from original OpenPocket?** v111 reads preset store formats 10 and 11 only. Older stores are left unread and untouched; presets are not converted. Direct migration from original OpenPocket has not been tested on a pedal. Back up first, and do not assume presets are compatible in either direction.
 
-## Build
+The rebrand retains v111/build 1011 and existing firmware identifiers. v111 is a cleanup release with audio unchanged from v110, which introduced on-pedal reamp controls.
 
-Use Docker and Node 18+ on macOS, Linux or Windows. Run `make doctor` to check prerequisites and `make package`
-to build both firmware packages. Use `make serve` to open the locally built installer.
-See the [build guide](docs/BUILDING.md) for the JieLi toolchain and native builds.
+## Documentation
 
-## Research history
+| User guides | Technical reference |
+| --- | --- |
+| [Sounds and controls](docs/SOUNDS-AND-CONTROLS.md) | [Pedal models](docs/PEDALS.md) |
+| [MIDI](docs/MIDI.md) | [Hardware handbook](docs/HARDWARE-HANDBOOK.md) |
+| [USB audio and reamping](docs/USB-AUDIO.md) | [Editor protocol](docs/EDITOR-PROTOCOL.md) |
+| [Simulator](docs/SIMULATOR.md) | [Audio SDK](docs/AUDIO-SDK.md) |
+| [Changelog](docs/CHANGELOG.md) | [Research archive](https://github.com/daverage/openpocket/tree/archive/pre-gold) |
 
-The lab notes, measurements and prototypes behind the firmware (work packages WP1 to WP10, the test-channel builds and
-the research tools) are not in this tree. They are kept at the tag `archive/pre-gold` (`git checkout archive/pre-gold`).
+On GitHub these Markdown files render natively; on the website use the [formatted documentation](https://daverage.github.io/openpocket/guide.html).
 
-## Test (no pedal needed)
+## Try it without hardware
 
-Run `make test` without a pedal to check DSP stability and preset loudness, preset storage under simulated
-power loss, MIDI, USB audio, the installer and the editor. Browser tests cover the installer, editor, pedal
-controls and simulator audio when Playwright is installed. To also verify rebuilding the official Pocket X
-016 app area byte for byte, pass the original package to `tests/run_tests.sh PocketX_016.fwsc`.
+Run `make sim` and open the local address it prints, normally `http://127.0.0.1:8766/`. The simulator runs the pedal interface and audio engine with the editor, bundled guitar loop, file or computer input. [Simulator guide](docs/SIMULATOR.md).
 
-## Layout
+![Simulated BlackBox with active scene and playback controls](docs/screenshots/pedal-simulator.png)
+
+## Research and validation
+
+The fork develops waveform-following synthesis, filter-bank octaves, low-latency pitch processing, circuit modelling and hardware-specific DSP optimisation. Physical reference measurements, deterministic regression testing and on-device tests inform development. See the [technology page](https://daverage.github.io/openpocket/technology.html) and [changelog](docs/CHANGELOG.md) for the measured conditions and limitations.
+
+## Build and test
+
+Use Docker and Node 18+ on macOS, Linux or Windows. Run `make doctor` to check prerequisites, `make package` to build both firmware packages, `make serve` for the local installer, and `make test` for host DSP, storage, MIDI, USB audio, installer and editor tests. Browser tests require Playwright. See [BUILDING.md](docs/BUILDING.md).
 
 | Path | Contents |
 | --- | --- |
 | `engine/` | Portable C audio engine |
 | `firmware/` | Pedal UI, preset store, audio, USB and board support |
-| `loader/` | RAM-resident firmware update loader |
-| `docs/` | Installer, editor, user guides and release notes |
-| `tools/` and `tools/sim/` | Build, packaging and recovery tools, simulator and WebAssembly audio engine |
-| `tests/` | Host DSP checks, pedal fixtures and browser tests |
+| `loader/` | RAM-resident update loader |
+| `docs/` | Product site, installer, editor and canonical Markdown guides |
+| `tools/`, `tools/sim/` | Build, packaging, recovery and simulator |
+| `tests/` | Host DSP checks, fixtures and browser tests |
 | `flash/` | SD-card recovery with fm1buddy |
 
-## Licence
+Research notes and prototypes removed in the v111 cleanup are preserved at `archive/pre-gold`. See the [project history](https://daverage.github.io/openpocket/history.html).
 
-OpenPocket builds on [isod89’s OpenPocket firmware](https://github.com/isod89/openpocket).
+## Heritage and licence
 
-GPL-3.0-only. Board support and loader are MPL-2.0 (felucca-bsp), JieLi SDK files are Apache-2.0, and Inter is
-OFL 1.1. See [NOTICE.md](NOTICE.md) for Felucca and other third-party components. OpenPocket is independent of
-Donner and M-VAVE.
+YAFX builds on [isod89's original OpenPocket](https://github.com/isod89/openpocket). The new identity preserves the project history, versioning, existing identifiers, copyright notices and credits.
+
+GPL-3.0-only. Board support and loader are MPL-2.0 (felucca-bsp), JieLi SDK files are Apache-2.0, Inter is OFL 1.1, and the documentation renderer (Showdown) is MIT. See [NOTICE.md](NOTICE.md). Independent of Donner and M-VAVE.

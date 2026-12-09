@@ -1,24 +1,24 @@
-# How this fork differs from the original OpenPocket
+# OpenPocket and Yet Another FX: a shared foundation, different intentions
 
-This project started from [isod89/openpocket](https://github.com/isod89/openpocket), and thanks go to its author and
+Yet Another FX (YAFX) is an independent fork and evolution of [isod89/openpocket](https://github.com/isod89/openpocket), and thanks go to its author and
 contributors for the chip research, the installer, the update path and the first editor. The two projects have since
 gone in different directions. This page says exactly where, so you can choose which firmware you want.
 
 **What was compared:** `isod89/openpocket` `main` at commit `995c84b` (v42, the latest at the time of writing) against this
-repository at v109 (build 1009). This repository is 269 commits past that point and shares the same history up to it.
+repository at v111 (build 1011). This repository shares the original project history up to that point.
 Counts below come from the two source trees; where something is only read from source and not tested on a pedal, it
 says so.
 
 ## In one paragraph
 
 The original is a **guitar amp-and-effects multi-effects** (amps, cabinets, neural amp models, drives, delay, reverb).
-This fork is **guitar pitch, synth and boost firmware**: it dropped the amp, cabinet, drive, delay and reverb blocks and
+YAFX is **specialist creative guitar effects firmware**: it dropped the amp, cabinet, drive, delay and reverb blocks and
 spent the processing time on pitch shifting, octaves, waveform-following synths, boosts, scenes and live footswitch
-control. If you want amps, cabs, delay and reverb on the pedal, use the original. If you want what is below, use this one.
+control. If you want amps, cabs, delay and reverb on the pedal, use the original. If your existing rig already handles those functions, YAFX provides another choice. Neither is intended to replace the other.
 
 ## At a glance
 
-| | Original (v42) | This fork (v109) |
+| | Original (v42) | YAFX (v111) |
 |---|---|---|
 | Focus | Amps, cabinets, drives, delay, reverb, modulation, pitch | Pitch, synths, boosts, filters, modulation |
 | Effect blocks | 12: gate, comp, pitch, special FX, synth, drive, amp, cab, EQ, mod, delay, reverb | 10 reorderable: gate, boost / preamp, dynamics, pitch, synth, filter, drive / fuzz, special FX, EQ, modulation. A separate Valve input stage sits ahead of them |
@@ -73,7 +73,7 @@ rescue routes, USB MIDI and USB audio, the host-side tests and the build in a pi
 ## Before you switch from the original
 
 - **Your saved presets will not carry over.** From reading `firmware/px_store.h`: upstream v42 stores presets in
-  format 5. This firmware converts formats 7 to 9 and reads its own, and leaves anything older untouched and
+  format 5. YAFX v111 reads current store formats 10 and 11 only, and leaves anything older untouched and
   unread (`st_ok = 0`, "preserve unknown stores, never overwrite them"). In practice a pedal coming straight from
   upstream plays factory sounds and does not save until the store is dealt with. **This path has not been tested on
   a pedal.** Back up your presets from the original's editor first, and expect to rebuild sounds that used amps,
@@ -85,5 +85,5 @@ rescue routes, USB MIDI and USB audio, the host-side tests and the build in a pi
 
 ## Keeping up with the original
 
-The original has had no changes since v42 on the `main` branch checked here. Changes made there are not merged
+The comparison uses upstream v42 as its documented baseline, not a claim about the latest upstream release. Changes made there are not merged
 automatically; this fork has diverged too far for that, so anything wanted from upstream is ported by hand.

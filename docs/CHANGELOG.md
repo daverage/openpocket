@@ -1,4 +1,6 @@
-# OpenPocket changelog
+# Yet Another FX changelog (OpenPocket fork)
+
+Historical releases retain their original names and version numbers. YAFX is the new identity of the existing fork.
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
@@ -73,7 +75,7 @@ The [v107 Leveller, global EQ and limiter](SOUNDS-AND-CONTROLS.md#global-setting
 - **Load**: the bank synths and OCT FUZZ share their octave bank across both cores (bit for bit the same sound), and FUZZ FACE runs over the whole block.
 - **Second core**: after an overload, it restarts by itself once the load has stayed under 70 % for 2 seconds (at most 20 times per power-on). A crash caused by a too-small stack on the second core is fixed.
 
-v107 includes everything in [v106](WHATS-NEW-v106.md), which was not published on its own: PITCH SHIFT, WHAMMY on the low-latency engine (SHIFT −12 to +12: older WHAMMY presets play half their old interval), the calibrated Range Master and cheaper bank synths.
+v107 includes everything in [v106](#openpocket-v106), which was not published on its own: PITCH SHIFT, WHAMMY on the low-latency engine (SHIFT −12 to +12: older WHAMMY presets play half their old interval), the calibrated Range Master and cheaper bank synths.
 
 ## OpenPocket v106
 
