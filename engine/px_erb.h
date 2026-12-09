@@ -43,6 +43,13 @@ static px_erb_band erb_pband[ERB_P_BANDS];
 static float erb_pfc[ERB_P_BANDS], erb_p_floor2[ERB_P_BANDS];
 static float erb_p_w1[ERB_P_BANDS], erb_p_w2[ERB_P_BANDS];   /* v98 round 3: the +1's and +2's per-band weights (the top bands lifted) */
 static int erb_p_up2_n, erb_p_up3_n;
+/* WP9: LOWEST OCTAVE HQ uses finer spacing near the bottom of the bank to separate low notes such as E2 and B2. */
+#define ERB_L_S0    30.0f
+#define ERB_L_SC    0.06f
+#define ERB_L_WIDTH 1.3f
+static px_erb_band erb_lband[ERB_O_BANDS];
+static float erb_lfc[ERB_O_BANDS], erb_l_floor2[ERB_O_BANDS];
+static int erb_l_up2_n, erb_l_up3_n;
 #define ERB_FULL  ((float)ERB_O_BANDS)
 #ifndef PX_UP_STAB
 #define PX_UP_STAB 1                                   /* v98: 0 = POLY / LOWEST OCTAVE HQ's +1 as before v98 */
@@ -65,7 +72,7 @@ static int erb_p_up2_n, erb_p_up3_n;
 #define POG_W2_F0 400.0f
 #endif
 #ifndef LOW_SEL_MIN
-#define LOW_SEL_MIN 0.1f
+#define LOW_SEL_MIN 0.2f
 #endif
 #ifndef LOW_MAKEUP
 #define LOW_MAKEUP 2.8f                                /* v73: +9 dB at RANGE 1 */
@@ -128,6 +135,14 @@ static void erb_prepare(px_engine *e)
         const float a1 = (erb_pfc[i] - POG_W1_F0) * (1.0f / (2100.0f - POG_W1_F0)), a2 = (erb_pfc[i] - POG_W2_F0) * (1.0f / (ERB_UP2_TOP - POG_W2_F0));
         erb_p_w1[i] = 1.0f + POG_W1_K * (a1 < 0.0f ? 0.0f : a1 > 1.0f ? 1.0f : a1);
         erb_p_w2[i] = 1.0f + POG_W2_K * (a2 < 0.0f ? 0.0f : a2 > 1.0f ? 1.0f : a2);
+    }
+    erb_layout(erb_lband, erb_lfc, NULL, ERB_O_BANDS, ERB_L_S0, ERB_L_SC, ERB_L_WIDTH, rate);
+    erb_l_up2_n = erb_l_up3_n = 0;
+    for (int i = 0; i < ERB_O_BANDS; ++i) {
+        if (erb_lfc[i] < ERB_UP2_TOP) erb_l_up2_n = i + 1;
+        if (erb_lfc[i] < 1800.0f) erb_l_up3_n = i + 1;
+        const float floor2 = (0.25f * erb_lfc[i] - 30.0f) * 0.1f;
+        erb_l_floor2[i] = floor2 > 0.0f ? (floor2 < 1.0f ? floor2 : 1.0f) : 0.0f;
     }
     for (int i = 0; i < 8; ++i) {
         const float offset = (float)(2 * i + 1);
@@ -222,15 +237,18 @@ static inline float erb_inverse_root(float power)
 #endif
 PX_AINL static inline float erb_bank_t(px_erb_octave *state, float x, float up, float down, float up2, float range, const int FULL,
                                       const int STAB, float *upo, const int SPLIT)
-{   /* v98: SPLIT (POG OCTAVE HQ) runs over its own finer layout; the rest over POLY OCTAVE HQ's (constants: the same code as before) */
+{
     /* v104 POLY OCTAVE 2 RANGE gate: while the lowest sounding band is below the cut, the bands above the cut are restored
      * (so a kept note keeps its harmonics); a chord takes its cut notes' bands back with it. Uses low_env (unused on this path). */
     const int gate = SPLIT && range < (float)ERB_P_BANDS;
     int low_next = -1; float top_next = 0.0f;
     const float gate_on = gate ? state->gate_on : 0.0f, gate_top = state->gate_top;
-    const px_erb_band *const bands = SPLIT ? erb_pband : erb_oband;
-    const float *const floor2s = SPLIT ? erb_p_floor2 : erb_o_floor2;
-    const int nb = SPLIT ? ERB_P_BANDS : ERB_O_BANDS, up2n = SPLIT ? erb_p_up2_n : erb_o_up2_n, up3n = SPLIT ? erb_p_up3_n : erb_o_up3_n;
+    const int lowest = !SPLIT && state->low_sel > 0.0f;
+    const px_erb_band *const bands = SPLIT ? erb_pband : lowest ? erb_lband : erb_oband;
+    const float *const floor2s = SPLIT ? erb_p_floor2 : lowest ? erb_l_floor2 : erb_o_floor2;
+    const int nb = SPLIT ? ERB_P_BANDS : ERB_O_BANDS;
+    const int up2n = SPLIT ? erb_p_up2_n : lowest ? erb_l_up2_n : erb_o_up2_n;
+    const int up3n = SPLIT ? erb_p_up3_n : lowest ? erb_l_up3_n : erb_o_up3_n;
     float raised = 0.0f, lowered = 0.0f, raised2 = 0.0f;
     float lowered2 = 0.0f, raised3 = 0.0f, mid8 = 0.0f;
     float below = 0.0f, neighbour = 0.0f;              /* v73: the level of the bands under this one (bar the next) */
@@ -251,16 +269,17 @@ PX_AINL static inline float erb_bank_t(px_erb_octave *state, float x, float up, 
         const float rr = real * real, ii = imag * imag, power = rr + ii + 1e-24f;
         const float inv = erb_inverse_root(power);
         float g = 1.0f;
-        if (use_sel) {                              /* v73: the lowest sounding band (Roland EP3929910B1's rule): a
-                                                          band with much more level under it (bar its neighbour) is muted */
+        if (use_sel) {                              /* Compare with the lower-band levels (see EP3929910B1).
+                                                       WP9 weights the immediately lower band at one quarter. */
             float *env = &state->low_env[i];
             const float lvl = power * inv;             /* |z| */
             *env += (lvl - *env) * (lvl > *env ? LOW_ATTACK : LOW_RELEASE);
             const float den = *env + 1e-12f, se = sel * den;
-            if (below < 0.5f * se) g = 1.0f;          /* v98: clear of the ramp (by a factor of 2 either side: the same */
-            else if (below > 4.0f * se) g = 0.0f;     /* answer as the division's), no division */
+            const float lower = below + 0.25f * neighbour;
+            if (lower < 0.5f * se) g = 1.0f;          /* Skip the division well outside the ramp. */
+            else if (lower > 4.0f * se) g = 0.0f;
             else {
-                const float r = below / den;
+                const float r = lower / den;
                 g = r < sel ? 1.0f : (r > 2.0f * sel ? 0.0f : 2.0f - r / sel);
             }
             below += neighbour; neighbour = *env;

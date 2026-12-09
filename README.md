@@ -18,8 +18,9 @@ the footswitches or web editor. Plug in a regular guitar and play without a spec
   control. SQ Brass, SQ Bass and SQ Flute give you three square-wave voices. Square Synth (moved from SPECIAL FX in v99)
   plays a square and sub from the guitar.
 - **Pitch effects for chords and bass reinforcement.** Poly Octave HQ adds voices one octave up and one or two
-  down. Lowest Octave HQ reinforces the lowest note in a chord. Poly Shifter transposes the whole signal
-  by up to an octave either way, with fine tuning, mix and attack controls. At exact octaves it uses the
+  down. Lowest Octave HQ favours the lowest note in a chord, with tighter separation between low notes.
+  RANGE sets a cutoff for the octave-down voice. Use FULL to follow bass lines across the neck.
+  Poly Shifter transposes the whole signal by up to an octave either way, with fine tuning, mix and attack controls. At exact octaves it uses the
   Poly Octave HQ voices. Octaver, Whammy, Harmonizer and Detune round out the pitch block.
 - **BOOST / PREAMP, DRIVE / FUZZ, FILTER and Valve stages.** BOOST / PREAMP includes Rangemaster, EP Boost, Maximizer,
   Enhance, Acoustic Pre and Signature; DRIVE / FUZZ has Fuzz Face, Poly Oct Fuzz and Acoustic Drive; FILTER has Fixed Wah,

@@ -588,13 +588,18 @@ static float erb_range_cut_hz(int value)
     const float midi = 35.0f + (float)(value - 1) * 25.0f / 49.0f;
     return 440.0f * powf(2.0f, (midi - 69.0f) / 12.0f);
 }
-static float erb_range_band(int value)
+static float erb_range_band(int value, float spacing, float growth)
 {
     if (value == 0) return ERB_FULL;
     const float hz = 440.0f * powf(2.0f, ((float)erb_range_note(value) + 0.5f - 69.0f) / 12.0f);
     /* v49: the band position of hz in the bank (fractional, between its centres) */
     float c = ERB_LOW, i = 0.0f;
-    while (i < ERB_FULL - 1.0f) { const float next = c + ERB_O_S0 + ERB_O_SC * c; if (hz < next) return i + (hz - c) / (next - c); c = next; i += 1.0f; }
+    while (i < ERB_FULL - 1.0f) {
+        const float next = c + spacing + growth * c;
+        if (hz < next) return i + (hz - c) / (next - c);
+        c = next;
+        i += 1.0f;
+    }
     return i;
 }
 
@@ -962,16 +967,14 @@ static void rc_pitch(px_engine *e)
         e->ps_W[1] = 1000.0f; e->ps_inc[1] = -1.0f / 1000.0f; e->ps_lvl[1] = octave_up_level(f01(q[2]), hq);
         e->up_stab = pog ? PX_UP_STAB : PX_UP_STAB_POLY;   /* v98: the +1 steadied (erb_bank); the -1 as it was. A/B build: POLY OCTAVE HQ without */
         e->erb_pitch.down2 = t == PX_PIT_POLYOCT_HQ && raw == t ? octave_down_level(f01(q[4]), 1) * PX_SUB2_LEVEL : 0.0f;
-        /* v73: RANGE (and LOWEST OCTAVE HQ) no longer cut the bank at a fixed note, which left a chord over that
-         * note silent: the octave-down follows the lowest sounding band (erb_bank), RANGE 1 the lowest note
-         * alone, up to 100 nearly every note; the make-up gain keeps the level (tools/research/low_bench.py) */
+        /* RANGE sets a note cutoff for the octave-down voice. LOWEST OCTAVE HQ also favours the lowest sounding bands. */
         e->erb_pitch.low_sel = 0.0f;
         e->erb_pitch_range = ERB_FULL;
-        if (t == PX_PIT_POLYOCT_HQ) e->erb_pitch_range = neu ? erb_range_pos_p(e->pog.cut_hz) : erb_range_band(raw != t || q[3] > 100 ? (raw != t ? 0 : 100) : q[3]);   /* RANGE: the OC-3's note cut */
+        if (t == PX_PIT_POLYOCT_HQ) e->erb_pitch_range = neu ? erb_range_pos_p(e->pog.cut_hz) : erb_range_band(raw != t || q[3] > 100 ? (raw != t ? 0 : 100) : q[3], ERB_O_S0, ERB_O_SC);
         else if (hq) {
-            e->erb_pitch_range = erb_range_band(q[3] > 100 ? 100 : q[3]);                 /* LOWEST OCTAVE HQ has it too (FULL = 0): the octave-down follows the lowest sounding band (v73, erb_bank), with make-up gain */
+            e->erb_pitch_range = erb_range_band(q[3] > 100 ? 100 : q[3], ERB_L_S0, ERB_L_SC);
             e->erb_pitch.low_sel = LOW_SEL_MIN;
-            /* the more RANGE cuts, the more make-up: x1 at FULL (0) and 100, up to x1.7 (+4.6 dB) at 1 (the lowest note alone, which RANGE then thins out) */
+            /* Offset the narrower cutoff with up to x1.7 gain at RANGE 1, tapering to x1 at RANGE 100. */
             const int v = q[3] > 100 ? 100 : q[3];
             const float rboost = v == 0 ? 1.0f : 1.0f + LOW_RANGE_BOOST * (1.0f - (float)(v - 1) / 99.0f);
             e->ps_lvl[0] *= LOW_MAKEUP * PX_LOWEST_HQ_GAIN * rboost; e->erb_pitch.down2 *= LOW_MAKEUP;
