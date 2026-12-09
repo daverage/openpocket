@@ -22,17 +22,18 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("source", help="the DI (any rate; mono, or the first channel is used)")
     ap.add_argument("out", help="output prefix")
-    ap.add_argument("--device", default="OpenPocket")
+    ap.add_argument("--device", default=None, help="part of the USB audio name (default: YAFX, or OpenPocket on firmware before v113)")
     ap.add_argument("--gain-db", type=float, default=0.0, help="gain on the DI (0 dBFS = the pedal's ADC full scale)")
     ap.add_argument("--tail", type=float, default=1.5, help="seconds recorded after the DI ends")
     ap.add_argument("--check", action="store_true", help="only look for the device")
     args = ap.parse_args()
 
-    devs = [(i, d) for i, d in enumerate(sd.query_devices()) if args.device.lower() in d["name"].lower()]
+    names = [args.device] if args.device else ["YAFX", "OpenPocket"]
+    devs = [(i, d) for i, d in enumerate(sd.query_devices()) if any(n.lower() in d["name"].lower() for n in names)]
     din = next((i for i, d in devs if d["max_input_channels"] >= 2), None)     # macOS lists the pedal's two directions apart
     dout = next((i for i, d in devs if d["max_output_channels"] >= 2), None)
     if din is None or dout is None:
-        ap.exit(1, f"No device named {args.device!r} with two inputs and two outputs (USB AUDIO on?).\n")
+        ap.exit(1, f"No device named {' or '.join(names)!r} with two inputs and two outputs (USB AUDIO on?).\n")
     sd.check_input_settings(device=din, channels=2, dtype="float32", samplerate=RATE)
     sd.check_output_settings(device=dout, channels=2, dtype="float32", samplerate=RATE)
     if args.check:

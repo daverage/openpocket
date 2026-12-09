@@ -15,8 +15,8 @@
 #define FELUCCA_OTA 1
 #define FELUCCA_OTA_DRYRUN 0
 #define FELUCCA_USB_PID 0x0002
-#define FELUCCA_USB_PRODUCT "OpenPocket Update"
-#define FELUCCA_USB_MANUFACTURER "OpenPocket"
+#define FELUCCA_USB_PRODUCT "YAFX Update"      /* v113: was "OpenPocket Update" */
+#define FELUCCA_USB_MANUFACTURER "Yet Another FX"
 #define FELUCCA_ID "ota-OpenPocket_900"   /* hosts look for "ota-" */
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 #include "fm1_time.h"

@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Updater, IS_OPENPOCKET } from "../docs/pxota.js";
+import { Updater, IS_OPENPOCKET, OUR_LOADER, PORT_RE } from "../docs/pxota.js";
 import { productOf, logicalImage, checkOfficial } from "../docs/pxpkg.js";
 import { simAccess } from "./simpedal.mjs";
 
@@ -203,6 +203,12 @@ if (off && existsSync(off)) {
 } else {
   console.log("(no official package given: way-back test skipped)");
 }
+
+// YAFX rebrand (v113): ports and loaders of both the YAFX firmware and the fork's earlier OpenPocket firmware are recognised
+for (const n of ["YAFX", "YAFX Update", "OpenPocket", "OpenPocket Update", "Yet Another FX", "USB-Midi", "Pocket X"]) ok(PORT_RE.test(n), `port name "${n}" is probed`);
+for (const t of ["ota-OpenPocket_900", "ota-YAFX_900"]) ok(OUR_LOADER({ text: t }), `loader ${t} is ours (finish / recover an install)`);
+ok(!OUR_LOADER({ text: "ota-PocketX_016" }), "the official loader is not ours");
+ok(IS_OPENPOCKET({ model: "PocketX", version: 1013 }) && IS_OPENPOCKET({ model: "BlackBox", version: 1013 }), "PocketX_1013 / BlackBox_1013 identities are ours");
 
 console.log(failed ? `\n${failed} FAILED` : "\nall installer tests passed");
 process.exit(failed ? 1 : 0);

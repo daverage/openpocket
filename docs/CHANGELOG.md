@@ -4,6 +4,16 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX v113 · build 1013
+
+The firmware takes the Yet Another FX name. **Names and screens only: no DSP, preset format, SysEx header, USB VID/PID, flash layout or package marker changed.**
+
+- **Pedal screens** say YAFX at start-up and in safe mode.
+- **USB**: manufacturer "Yet Another FX"; the MIDI and audio device is "YAFX" (it was "OpenPocket"); the update loader is "YAFX Update" (was "OpenPocket Update"). Your DAW or system may list the pedal as a new device once; re-select it. The USB audio device name changes the same way, so a reamp tool should look for "YAFX" (`tools/reamp/usb_reamp.py` accepts both names).
+- **Upgrading from earlier fork builds needs no stock firmware.** The installer and editor of this release recognise both the YAFX and the earlier OpenPocket device and loader names, so a pedal on v112 or older updates straight to v113, and an interrupted install left by an older loader can be finished.
+- **Kept on purpose:** the package identities PocketX_1013 / BlackBox_1013, the loader identity `ota-OpenPocket_900` (the update mechanism matches it; the hosts also accept `ota-YAFX_900`), SysEx headers, the `openpocket-presets` file format and the editor's storage keys. Presets and backups from this fork stay valid; presets from the original upstream OpenPocket remain incompatible.
+- The command-line flasher and the simulator use the YAFX names.
+
 ## OpenPocket v112 · build 1012
 
 - **LO-FI RADIO is exactly dry at MIX 0.** Since v107 its level trim (+1.8 dB) stayed on at MIX 0, so the effect at zero was about 2 dB louder than bypass. The trim now fades in below MIX 25 and is the same as before from the stock MIX 25 upward.

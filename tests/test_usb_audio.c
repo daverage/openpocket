@@ -104,8 +104,8 @@ static void fm1_delay_ms(uint32_t ms) { (void)ms; }
 #define RING_PUBLISH() ((void)0)
 #define FELUCCA_OTA 1
 #define FELUCCA_CDC 0
-#define FELUCCA_USB_PRODUCT "OpenPocket"
-#define FELUCCA_USB_MANUFACTURER "OpenPocket"
+#define FELUCCA_USB_PRODUCT "YAFX"
+#define FELUCCA_USB_MANUFACTURER "Yet Another FX"
 #ifdef T_REF
 #define FELUCCA_UAC 0
 #else

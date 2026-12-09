@@ -22,8 +22,8 @@
 #if OP_UAUDIO
 #include "px_uaconf.h"                          /* the streams and their rings (also tests/test_usb_audio.c's) */
 #endif
-#define FELUCCA_USB_PRODUCT "OpenPocket"
-#define FELUCCA_USB_MANUFACTURER "OpenPocket"
+#define FELUCCA_USB_PRODUCT "YAFX"          /* v113: was "OpenPocket"; hosts match both (docs/pxota.js PORT_RE) */
+#define FELUCCA_USB_MANUFACTURER "Yet Another FX"
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 /* the app may only write the OTA staging area (its loader + update record), the preset store (px_store.h) and,
  * v37, the NAM user models (px_models.h) */

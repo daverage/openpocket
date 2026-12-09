@@ -36,7 +36,7 @@ const png = async (path = "/api/screen.png") => Buffer.from(await (await fetch(s
 
 // ---- 1. the pedal: a port, a state, the real catalogue ----
 let info = await get("/api/info");
-ok(info.kind === "pedal" && info.port === "OpenPocket" && info.controls.includes("fs_up"), `info: ${info.kind} on port "${info.port}"`);
+ok(info.kind === "pedal" && info.port === "YAFX" && info.controls.includes("fs_up"), `info: ${info.kind} on port "${info.port}"`);
 let s = await state();
 ok(s.slot === 0 && s.name === "CLEAN COMP" && s.mode === "chain" && s.saved === 0 && s.dirty === 0, `state: slot 1 "${s.name}", chain page, factory sound`);
 ok(s.preset.p.length === 10 && s.preset.order.length === 10 && s.dsp.load === 42 && s.writes_ok === 1, "state: 10 blocks, the DSP load, flash writes allowed");
@@ -307,7 +307,7 @@ async function openShim(url) {
 }
 let shim = await openShim(sim.url);
 let access = await shim.navigator.requestMIDIAccess({ sysex: true });
-ok(access.inputs.size === 1 && access.outputs.size === 1 && [...access.inputs.values()][0].name === "OpenPocket", "shim: requestMIDIAccess gives one input and one output, \"OpenPocket\"");
+ok(access.inputs.size === 1 && access.outputs.size === 1 && [...access.inputs.values()][0].name === "YAFX", "shim: requestMIDIAccess gives one input and one output, \"YAFX\"");
 const ed = new Editor(access);
 const inf = await ed.connect();
 ok(inf && inf.version === `v${VER}` && inf.identity === `PocketX_9${VER}`, "editor (pxedit.js) over the shim: INFO");
@@ -373,7 +373,7 @@ execFileSync("python3", [join(ROOT, "tests", "fixtures.py"), TMP], { stdio: "ign
 await sim.close();
 sim = await startSim({ port: 0, update: join(TMP, "flash_old.bin") });
 info = await get("/api/info");
-ok(info.kind === "update" && info.port === "OpenPocket" && info.log.some((l) => /PocketX_923/.test(l)), "--update: devsim runs the update code on the flash image (OpenPocket 923)");
+ok(info.kind === "update" && info.port === "YAFX" && info.log.some((l) => /PocketX_923/.test(l)), "--update: devsim runs the update code on the flash image (OpenPocket 923)");
 ok((await fetch(sim.url + "/api/state")).status === 409, "--update: no screen or controls");
 shim = await openShim(sim.url);
 access = await shim.navigator.requestMIDIAccess({ sysex: true });

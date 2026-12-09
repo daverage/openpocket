@@ -22,7 +22,7 @@ if (positionals.length !== 2) { console.log("Usage: node tools/reamp/usb_reamp.m
 const midi = await import("@julusian/midi").then((m) => m.default || m, () => { throw new Error("Install the MIDI dependency with npm ci --prefix tools."); });
 const editor = new Editor(nodeMidiAccess(midi));
 const info = await editor.connect();
-if (!info) throw new Error("No OpenPocket pedal answered over MIDI.");
+if (!info) throw new Error("No YAFX pedal answered over MIDI.");
 let st = await editor.usbAudio();
 if (!st.on) throw new Error("USB AUDIO is off on the pedal: turn it on first (the pedal then re-connects).");
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));

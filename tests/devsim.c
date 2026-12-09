@@ -163,19 +163,20 @@ static const char *flash_app_id(void)
 
 int main(int argc, char **argv)
 {
-    const char *stock = 0, *dump = 0;
+    const char *stock = 0, *dump = 0, *app_port = "YAFX";
     FILE *f;
     int i, mode = 0;                                    /* 0 app, 1 loader */
-    if (argc < 2) { fprintf(stderr, "devsim FLASH.bin [--stock ID] [--dump OUT]\n"); return 2; }
+    if (argc < 2) { fprintf(stderr, "devsim FLASH.bin [--stock ID] [--legacy] [--dump OUT]\n"); return 2; }
     for (i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--stock") && i + 1 < argc) stock = argv[++i];
         else if (!strcmp(argv[i], "--dump") && i + 1 < argc) dump = argv[++i];
+        else if (!strcmp(argv[i], "--legacy")) app_port = "OpenPocket";     /* a pre-v113 fork firmware: its USB name */
     }
     f = fopen(argv[1], "rb");
     if (!f || fread(nor, 1, sizeof nor, f) != sizeof nor) { fprintf(stderr, "devsim: %s: need 1 MiB\n", argv[1]); return 2; }
     fclose(f);
     cur_id = stock ? stock : flash_app_id();
-    printf("#port %s\n#log app %s\n", stock ? "USB-Midi" : "OpenPocket", cur_id);
+    printf("#port %s\n#log app %s\n", stock ? "USB-Midi" : app_port, cur_id);
     fflush(stdout);
     while (!closed) {
         poll_in(20);
@@ -203,7 +204,7 @@ int main(int argc, char **argv)
                 ota_deadline = 0;                       /* the loader is a fresh program: step 1's 2-minute limit is not its own */
                 stock = 0;
                 cur_id = "ota-OpenPocket_900";
-                printf("#port OpenPocket Update\n");
+                printf("#port YAFX Update\n");
             }
         } else {
             int rc = ldr_session();
@@ -212,7 +213,7 @@ int main(int argc, char **argv)
                 memset(nor + 0xE0000, 0xFF, 0x5000);    /* (the new app's ota_boot_cleanup) */
                 mode = 0;
                 cur_id = flash_app_id();
-                printf("#port OpenPocket\n#log app %s\n", cur_id);
+                printf("#port YAFX\n#log app %s\n", cur_id);
             }
         }
         fflush(stdout);

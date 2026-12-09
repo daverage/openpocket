@@ -81,7 +81,7 @@ async function scan(access, timing) {
 
 async function detect(access, timing) {
   const { found, seen } = await scan(access, timing);
-  if (!found.length) throw refuse(`no OpenPocket-compatible pedal found${seen}. Plug the pedal in over USB, close the browser installer and any MIDI program, and try again.`);
+  if (!found.length) throw refuse(`no YAFX-compatible (or OpenPocket-fork) pedal found${seen}. Plug the pedal in over USB, close the browser installer and any MIDI program, and try again.`);
   if (found.length > 1) throw refuse(`${found.length} pedals answered (${found.map((d) => `${d.id.text} on "${d.name}"`).join(", ")}). Connect only one.`);
   return found[0];
 }
@@ -118,7 +118,7 @@ async function rescue(args, given, access, t, say) {
         const want = pkgs[dev.id.model];
         if (IS_OTA(dev.id)) {
           if (!given) throw refuse(`the pedal is in update mode (${dev.id.text}), which does not tell its model: add --package FILE to finish the update. Nothing was sent.`);
-          if (!OUR_LOADER(dev.id)) throw refuse(`the pedal is in the update mode of another firmware (${dev.id.text}); a rescue only finishes an OpenPocket update. Nothing was sent.`);
+          if (!OUR_LOADER(dev.id)) throw refuse(`the pedal is in the update mode of another firmware (${dev.id.text}); a rescue only finishes a YAFX / OpenPocket-fork update. Nothing was sent.`);
           say(`it is in update mode (${dev.id.text}); a real rescue would finish the update with ${given.product}.`);
         } else if (!want) throw refuse(`wrong model: the pedal is a ${dev.id.text}, no package given for it. Nothing was sent.`);
         say(`dry run ok: a rescue would install ${want ? want.product : given.product} on ${dev.id.text}. Nothing was written.`);

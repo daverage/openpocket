@@ -9,7 +9,7 @@
   let input = null, output = null, queue = Promise.resolve();
   const post = (bytes) => { queue = queue.then(() => fetch(`${base}/api/midi`, { method: "POST", body: Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("") }).catch(() => { })); };
   const mkPort = (type, name) => ({
-    id: `op-sim-${type}`, name, manufacturer: "OpenPocket simulator", version: "1", type, state: "connected", connection: "closed",
+    id: `op-sim-${type}`, name, manufacturer: "YAFX simulator", version: "1", type, state: "connected", connection: "closed",
     onstatechange: null, onmidimessage: null,
     open() { this.connection = "open"; return Promise.resolve(this); },
     close() { this.connection = "closed"; return Promise.resolve(this); },

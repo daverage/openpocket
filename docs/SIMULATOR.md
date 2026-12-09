@@ -80,7 +80,7 @@ pitch and the state.
 
 The installer and the editor pages work against the simulated pedal without a change and without a driver:
 `/site/install.html` and `/site/editor.html` serve `docs/` with the virtual Web MIDI (`/sim/webmidi-shim.js`) injected.
-The shim replaces `navigator.requestMIDIAccess` with one input and one output port, "OpenPocket", and works in any
+The shim replaces `navigator.requestMIDIAccess` with one input and one output port, "YAFX", and works in any
 browser (also those without Web MIDI). For another copy of the pages, run once in the page's console:
 
 ```js
@@ -217,7 +217,7 @@ start it again: the preset is there. `POST reset` or `--reset` starts again from
 The installer needs the update code, which is a different program, so `--update FLASH.bin` starts it instead of the
 pedal: `tests/devsim.c` answers the handshake and runs the update of `ota.c` and `ldr_core.c` on a copy of the image in
 memory (the file is never written; the result goes to `build/sim/update-dump.bin` when the simulator stops). The
-port renames itself as the real pedal's does ("OpenPocket" -> "OpenPocket Update" -> "OpenPocket"); the shim reports each
+port renames itself as the real pedal's does ("YAFX" -> "YAFX Update" -> "YAFX"; `devsim --legacy` starts as "OpenPocket", the name before v113); the shim reports each
 change as a Web MIDI `statechange`. Open `/site/index.html`. `GET info` shows the program's `log` (the steps it took).
 Controls, screen and state answer 409 in this mode. `tests/fixtures.py DIR` builds a flash image (`flash_old.bin`) and
 fake packages for a try.

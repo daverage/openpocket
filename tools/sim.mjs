@@ -312,7 +312,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (o.update && !existsSync(o.update)) { console.error(`${o.update} not found`); process.exit(2); }
   try {
     const sim = await startSim(o);
-    console.log(`OpenPocket simulator (${sim.kind}) listening on ${sim.url}/`);
+    console.log(`YAFX simulator (${sim.kind}) listening on ${sim.url}/`);
     console.log(`  the pedal: ${sim.url}/    plain controls: ${sim.url}/plain    installer: ${sim.url}/site/install.html    editor: ${sim.url}/site/editor.html`);
     if (sim.kind === "pedal") console.log(`  flash: ${sim.flash}`);
     const quit = async () => { await sim.close(); process.exit(0); };

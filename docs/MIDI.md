@@ -123,7 +123,7 @@ and ignored, so a DAW cannot change the preset under a save in progress.
 ## How it is wired, and what stays separate
 
 The USB device is felucca-bsp's `chip/usb.c` as before, **unchanged**: a class-compliant USB-MIDI interface (no driver on macOS,
-Windows 10 and later, Linux, iOS or Android; the port is named "OpenPocket"). It is polled at 2 kHz from a timer interrupt. This
+Windows 10 and later, Linux, iOS or Android; the port is named "YAFX", "OpenPocket" before v113). It is polled at 2 kHz from a timer interrupt. This
 work does not touch the descriptors, `ota.c`, the loader or the boot, update-entry and recovery paths.
 
 There are two kinds of traffic on the one cable, and they never meet:

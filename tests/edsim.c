@@ -424,7 +424,7 @@ int main(int argc, char **argv)
     px_store_boot();                                    /* the slots, the last one saved, the settings (as the pedal boots) */
     uc.screen = -1;
     ui_invalidate();
-    printf("#port OpenPocket\n");
+    printf("#port YAFX\n");
     fflush(stdout);
     while (!closed) {
         poll_in(5);

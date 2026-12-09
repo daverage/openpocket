@@ -14,12 +14,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export const MODELS = ["PocketX", "BlackBox"];
 export const IS_OTA = (id) => /^ota-/i.test(id.model);
-export const OUR_LOADER = (id) => /^ota-OpenPocket_9\d\d$/i.test(id.text);
+export const OUR_LOADER = (id) => /^ota-(OpenPocket|YAFX)_9\d\d$/i.test(id.text);
 export const IS_OPENPOCKET = (id) => MODELS.includes(id.model) && id.version >= 900;
 export const IS_OFFICIAL = (id) => MODELS.includes(id.model) && id.version < 900;
 // the MIDI ports the page may probe: OpenPocket and its loader, and the names the official firmware's USB device gets
 // (its descriptors say "USB Composite Device" / "USB-Midi" / "Jieli Technology"; the system may add its own words)
-export const PORT_RE = /openpocket|pocket|blackbox|black.?box|ota|usb.?midi|composite|jieli|sinco|m-?vave|donner/i;
+export const PORT_RE = /yafx|yet another fx|openpocket|pocket|blackbox|black.?box|ota|usb.?midi|composite|jieli|sinco|m-?vave|donner/i;
 
 // errors carry a code the page translates: notfound, model, stopped, noloader, lost, noreturn, mismatch, badreq,
 // foreign (detail: the loader's identity)
