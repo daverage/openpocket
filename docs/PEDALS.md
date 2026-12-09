@@ -1,6 +1,6 @@
 # Analogue pedal emulations (BST: PRE / BOOST, and ENHANCE in SFX)
 
-The boost-style pedals live in their own block, **BST (PRE / BOOST)**, so they can run together with an SFX type (a boost into a wah) and be placed anywhere in the chain (by default right after the gate). RANGEMASTER, EP BOOST and MAXIMIZER were SFX types 10..12 in test builds 929..931; those ids are tombstones now and a stored preset that holds one is moved to BST when it is read (store format 7, the editor, a preset file). ENHANCE (Better Box) moved there too (SFX type 9). The rest of this page says "SFX" where the pedal is a BST type now. The whole effect set is reviewed in [EFFECTS-REVIEW.md](EFFECTS-REVIEW.md).
+The boost-style pedals live in their own block, **BST (PRE / BOOST)**, so they can run together with an SFX type (a boost into a wah) and be placed anywhere in the chain (by default right after the gate). RANGEMASTER, EP BOOST and MAXIMIZER were SFX types 10..12 in test builds 929..931; those ids are tombstones now and a stored preset that holds one is moved to BST when it is read (store format 7, the editor, a preset file). ENHANCE (Better Box) moved there too (SFX type 9). The rest of this page says "SFX" where the pedal is a BST type now. The whole effect set is reviewed in [EFFECTS-REVIEW.md](https://github.com/daverage/openpocket/blob/archive/pre-gold/docs/EFFECTS-REVIEW.md).
 
 Four types model analogue pedals as **circuits and structures**, not as fitted waveforms. They sit after ENHANCE in the SFX list (ids unchanged, each excludes the other SFX types):
 
@@ -47,7 +47,7 @@ RANGE thins the octave-down out (the bank follows fewer notes): on a single low 
 
 ## POG OCTAVE HQ (PIT, v98): a POG-inspired polyphonic octave
 
-POLY OCTAVE HQ's phase-scaled octaves on a finer bank, voiced after the Electro-Harmonix POG (the Aalto thesis's measurements; the full research, every figure and the failed experiments are in [research/POG-OCTAVE.md](research/POG-OCTAVE.md)). Controls: DRY, OCT -1, OCT +1, OCT +2, CHARACTER.
+POLY OCTAVE HQ's phase-scaled octaves on a finer bank, voiced after the Electro-Harmonix POG (the Aalto thesis's measurements; the full research, every figure and the failed experiments are in [research/POG-OCTAVE.md](https://github.com/daverage/openpocket/blob/archive/pre-gold/docs/research/POG-OCTAVE.md)). Controls: DRY, OCT -1, OCT +1, OCT +2, CHARACTER.
 
 - **46 bands** (20 Hz up, 3 % apart) instead of POLY's 26, so two notes of a chord rarely share a band: chord intermodulation on the +1 falls from about -1 to -3 dB to about -15 to -17 dB (the warble). Notes reach half level in about 30 ms instead of 13; the pick comes through at once.
 - **The +1 and +2 at the band's smoothed level** (4.5 ms up, 50 ms down), capped at 1.5x the band's real level so a dying band cannot crackle. The -1 is the HQ -1 with a mild shaping.
@@ -79,7 +79,7 @@ Heard on the pedal: FUZZ did nothing below about 80 %, and the guitar's volume d
 
 ## ACOUSTIC PRE (BST) and ACOUSTIC DRIVE (SFX), v76
 
-For a piezo pickup into a PA or a recorder; the research and its sources are in [research/ACOUSTIC-BOOSTS-RESEARCH.md](research/ACOUSTIC-BOOSTS-RESEARCH.md). They sit in different blocks so they can be used together. Starting points were set from that research and a synthetic test, **not tuned on a real piezo**: set them by ear.
+For a piezo pickup into a PA or a recorder; the research and its sources are in [research/ACOUSTIC-BOOSTS-RESEARCH.md](https://github.com/daverage/openpocket/blob/archive/pre-gold/docs/research/ACOUSTIC-BOOSTS-RESEARCH.md). They sit in different blocks so they can be used together. Starting points were set from that research and a synthetic test, **not tuned on a real piezo**: set them by ear.
 
 **ACOUSTIC PRE** (seven biquads, no solver): LOW CUT 20 to 200 Hz (second-order high-pass); DEQUACK = a dip at 2.6 kHz (up to -6 dB), a high shelf at 6.5 kHz (up to -5 dB) and a further dip at 2.9 kHz that is blended in only on the pick attack (a fast level over a slow one; at DEQUACK 100 the attack at 2.9 kHz is about 0.5 of its sustained level, and a held note is not touched); BODY (below 50 a bell at 300 Hz cuts the box up to -8 dB; above 50 a low shelf at 160 Hz gives up to +5 dB and a high shelf at 8 kHz up to +3 dB); NOTCH (0 = off, else 80 Hz to 4 kHz, Q 8, 24 dB deep, for feedback); LEVEL -12 to +12 dB (unity at 50 with +0.8 dB of make-up for the default dips). It has no limiter of its own: the global limiter is after it.
 

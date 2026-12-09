@@ -70,7 +70,7 @@ The [v107 Leveller, global EQ and limiter](SOUNDS-AND-CONTROLS.md#global-setting
 ## What's new in v107 (build 1007)
 
 - **LEVELLER** (Global settings, under LIMITER; also in the web editor's Global panel): OFF, or a target of 0, +3, +6, +9 or +12 dB over your guitar alone. After a preset, a scene or a change, it measures about 3 seconds of your playing, corrects the loudness the effects added or took away, and holds that correction until the next change. It never rides your dynamics. Each effect's LEVEL and VOLUME, the GAIN of EP BOOST and RANGE MASTER, ENHANCE's LOUDER, Valve Level and the patch volume stay yours, on top of the target. Details: [Sounds and controls](SOUNDS-AND-CONTROLS.md#leveller-v107). OFF (the default) leaves the sound exactly as it was.
-- **Effect levels reviewed** ([report](research/LEVEL-REVIEW-2026-12.md)). The bank synths (BANK ORGAN, STRINGS, CHOIR PAD, BRASS, PIPE ORGAN, SQ BRASS/BASS/FLUTE, the OCTAVE pads, ARCADE, HAMMOND) were 3 to 7.5 dB louder than your guitar at their default settings and now match it. ACOUSTIC SIM (+2 dB) and LO-FI RADIO (−1.8 dB) are corrected too. The factory synth presets' LEVEL went back to about 50; they sound as loud as before.
+- **Effect levels reviewed** ([report](https://github.com/daverage/openpocket/blob/archive/pre-gold/docs/research/LEVEL-REVIEW-2026-12.md)). The bank synths (BANK ORGAN, STRINGS, CHOIR PAD, BRASS, PIPE ORGAN, SQ BRASS/BASS/FLUTE, the OCTAVE pads, ARCADE, HAMMOND) were 3 to 7.5 dB louder than your guitar at their default settings and now match it. ACOUSTIC SIM (+2 dB) and LO-FI RADIO (−1.8 dB) are corrected too. The factory synth presets' LEVEL went back to about 50; they sound as loud as before.
   Saved presets of your own that use a bank synth, ACOUSTIC SIM or LO-FI RADIO play at the corrected level: raise the patch volume if you had set it for the old one.
 - **Load**: the bank synths and OCT FUZZ share their octave bank across both cores (bit for bit the same sound), and FUZZ FACE runs over the whole block.
 - **Second core**: after an overload, it restarts by itself once the load has stayed under 70 % for 2 seconds (at most 20 times per power-on). A crash caused by a too-small stack on the second core is fixed.
@@ -128,7 +128,7 @@ v107 includes everything in [v106](#openpocket-v106), which was not published on
   - **Put PITCH before ACOUSTIC SIM.** An octave after it also shifts the body's resonances and its ring-out, and sounds synthetic and warbly.
   - It uses about 15 % of the pedal's DSP time.
 
-[Pedal controls](SOUNDS-AND-CONTROLS.md) · [How ACOUSTIC SIM works](ACOUSTIC_SIM.md)
+[Pedal controls](SOUNDS-AND-CONTROLS.md) · [How ACOUSTIC SIM works](https://github.com/daverage/openpocket/blob/archive/pre-gold/docs/ACOUSTIC_SIM.md)
 
 ## OpenPocket v100 · build 1000
 
@@ -149,14 +149,14 @@ v107 includes everything in [v106](#openpocket-v106), which was not published on
 - **Retired effects purged:** the code of every retired synth, the six hidden SPECIAL FX types (PULSE, CHIP, CROSS, FORMANT, CROSS SAW, CROSS TRI) and the vendored Felucca synth engines. Their type numbers stay reserved, so a preset that used one loads with that block off.
 - **26 factory presets, 26 for you.** Slots 01..26 are the factory sounds, one or two for each common use (clean and compressed, boosts, fuzz, wahs, modulation, octaves, synths, a slicer and a hum filter); slots 27..52 are blank (INIT 27..INIT 52) for your own presets. Presets you have saved stay where they are. Every factory preset's level is measured again without the reverb.
 - **HAMMOND and BANK ORGAN hear one pick per note.** On a real guitar the pick detector fired again every 60 ms through a held note, so HAMMOND ticked and both organs restarted their percussion. HAMMOND's key click is also gone: a pick no longer adds a click.
-- **SIGNATURE's RICHNESS and PUNCH work on a quiet input.** Both followed fixed thresholds that a quiet guitar never reached: on a re-amp at about -55 dBFS the pedal gave about 15 % of the RICHNESS colour and a fifth of the PUNCH lift. Both now hold their strength down to about -60 dBFS (PUNCH: +3.4 dB on the pick at -54 dBFS, was about +2), with under 0.7 dB of flutter on -80 dBFS hiss. **FOCUS** also pushes the mids now, like a Rangemaster (a broad +4 dB at 650 Hz at 100, on top of its bass cut and top-end lift): at 100 it is -7.7 dB at 80 Hz, +3.9 dB at 700 Hz and +4.8 dB at 8 kHz, and about 1 dB louder than before (use LEVEL). **RICHNESS** is now the traced Xotic EP Booster V2's JFET stage (RICHNESS turns its GAIN): mostly second harmonic (about -34 / -26 / -17 dB at 25 / 50 / 100), smoothed by the circuit's 3 kHz filter, with the circuit's one-sided clipping on hot picks. Measurements: [SIGNATURE.md](SIGNATURE.md).
+- **SIGNATURE's RICHNESS and PUNCH work on a quiet input.** Both followed fixed thresholds that a quiet guitar never reached: on a re-amp at about -55 dBFS the pedal gave about 15 % of the RICHNESS colour and a fifth of the PUNCH lift. Both now hold their strength down to about -60 dBFS (PUNCH: +3.4 dB on the pick at -54 dBFS, was about +2), with under 0.7 dB of flutter on -80 dBFS hiss. **FOCUS** also pushes the mids now, like a Rangemaster (a broad +4 dB at 650 Hz at 100, on top of its bass cut and top-end lift): at 100 it is -7.7 dB at 80 Hz, +3.9 dB at 700 Hz and +4.8 dB at 8 kHz, and about 1 dB louder than before (use LEVEL). **RICHNESS** is now the traced Xotic EP Booster V2's JFET stage (RICHNESS turns its GAIN): mostly second harmonic (about -34 / -26 / -17 dB at 25 / 50 / 100), smoothed by the circuit's 3 kHz filter, with the circuit's one-sided clipping on hot picks. Measurements: [SIGNATURE.md](https://github.com/daverage/openpocket/blob/archive/pre-gold/docs/SIGNATURE.md).
 - **Smaller and lighter:** the firmware image is about 31 KB smaller, and 25 KB more of the fast RAM code window is free.
 
 [Pedal controls](SOUNDS-AND-CONTROLS.md) · [MIDI](MIDI.md)
 
 ## OpenPocket v98 · build 998
 
-- New pitch type POG OCTAVE HQ: a POG-inspired polyphonic octave with DRY, OCT -1, OCT +1, OCT +2 and CHARACTER. A finer 46-band bank keeps chords from warbling on the +1; CHARACTER adds the POG's organ-like colour. Details in [PEDALS.md](PEDALS.md#pog-octave-hq-pit-v98-a-pog-inspired-polyphonic-octave) and [research/POG-OCTAVE.md](research/POG-OCTAVE.md).
+- New pitch type POG OCTAVE HQ: a POG-inspired polyphonic octave with DRY, OCT -1, OCT +1, OCT +2 and CHARACTER. A finer 46-band bank keeps chords from warbling on the +1; CHARACTER adds the POG's organ-like colour. Details in [PEDALS.md](PEDALS.md#pog-octave-hq-pit-v98-a-pog-inspired-polyphonic-octave) and [research/POG-OCTAVE.md](https://github.com/daverage/openpocket/blob/archive/pre-gold/docs/research/POG-OCTAVE.md).
 - POLY OCTAVE HQ and POLY OCT FUZZ sound exactly as before.
 - Delay and reverb run their filters at half rate by default; delay, reverb and the shimmer use less memory.
 - The editor re-reads the pedal's controls when a type gains a parameter, even if the firmware version is unchanged.
@@ -247,7 +247,7 @@ Install from the [web installer](https://daverage.github.io/openpocket/) and sel
 
 ## OpenPocket v94 (build 994)
 
-Build 994 makes SIGNATURE's FOCUS, RICHNESS and PUNCH controls more pronounced on Donner Pocket X and M-VAVE BlackBox. It retains SIGNATURE from [v93](WHATS-NEW-v93.md), the boost performance improvements, and independent Valve output Level.
+Build 994 makes SIGNATURE's FOCUS, RICHNESS and PUNCH controls more pronounced on Donner Pocket X and M-VAVE BlackBox. It retains SIGNATURE from [v93](https://github.com/daverage/openpocket/blob/archive/pre-gold/docs/WHATS-NEW-v93.md), the boost performance improvements, and independent Valve output Level.
 
 ## Wider SIGNATURE ranges
 
@@ -279,7 +279,7 @@ Packages are `PocketX_994.fwsc` for Donner Pocket X and `BlackBox_994.fwsc` for 
 
 ## OpenPocket v93 (build 993)
 
-Build 993 adds **SIGNATURE** to PRE / BOOST on Donner Pocket X and M-VAVE BlackBox. It also includes the lower-cost Fuzz Face and Rangemaster processing and independent Valve output Level introduced in [v89](WHATS-NEW-v89.md).
+Build 993 adds **SIGNATURE** to PRE / BOOST on Donner Pocket X and M-VAVE BlackBox. It also includes the lower-cost Fuzz Face and Rangemaster processing and independent Valve output Level introduced in [v89](https://github.com/daverage/openpocket/blob/archive/pre-gold/docs/WHATS-NEW-v89.md).
 
 ## SIGNATURE boost
 
@@ -421,7 +421,7 @@ The tuner with a real guitar and bass, the footswitch gestures and the tuner lig
 
 ## What's new in OpenPocket v49: a clean HQ octave, a new note tracker
 
-The details and every measurement are in [NOTE-TRACKING.md](archive/NOTE-TRACKING.md).
+The details and every measurement are in [NOTE-TRACKING.md](https://github.com/daverage/openpocket/blob/archive/pre-gold/docs/archive/NOTE-TRACKING.md).
 
 ## The HQ octave without the gargle, at half the DSP
 
@@ -487,7 +487,7 @@ The owner found that TRUMPET MODEL did not play past the 9th fret of the G strin
 
 ## Also in v49
 
-STOMP mode and the four acoustic types from v48 are included (see [WHATS-NEW-v48.md](WHATS-NEW-v48.md)).
+STOMP mode and the four acoustic types from v48 are included (see [WHATS-NEW-v48.md](https://github.com/daverage/openpocket/blob/archive/pre-gold/docs/WHATS-NEW-v48.md)).
 
 ## What's new in OpenPocket v48: STOMP mode, trumpet and cello played from the guitar
 
@@ -512,8 +512,8 @@ A short CAB press still opens the CAB page, now at its release (as PUSH, HOME an
 Four new SYN types play an instrument from your guitar instead of reshaping the guitar's sound. The pedal follows the
 note you play (one note at a time), with its bends, slides and slurs, and turns your pick strength and the string's
 level into the instrument's dynamics. The research, the host prototype and its measurements are in
-[REALISTIC-INSTRUMENT-SYNTHESIS.md](research/REALISTIC-INSTRUMENT-SYNTHESIS.md) and
-[REALISTIC-INSTRUMENT-PROTOTYPE.md](research/REALISTIC-INSTRUMENT-PROTOTYPE.md).
+[REALISTIC-INSTRUMENT-SYNTHESIS.md](https://github.com/daverage/openpocket/blob/archive/pre-gold/docs/research/REALISTIC-INSTRUMENT-SYNTHESIS.md) and
+[REALISTIC-INSTRUMENT-PROTOTYPE.md](https://github.com/daverage/openpocket/blob/archive/pre-gold/docs/research/REALISTIC-INSTRUMENT-PROTOTYPE.md).
 
 | Type | What it is | Register at OCTAVE 0 |
 | --- | --- | --- |

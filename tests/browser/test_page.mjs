@@ -20,7 +20,7 @@ execFileSync("python3", [join(ROOT, "tests", "fixtures.py"), join(FIX, "firmware
 cpSync(join(ROOT, "docs"), SITE, { recursive: true });
 cpSync(join(FIX, "firmware"), join(SITE, "firmware"), { recursive: true });
 
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".fwsc": "application/octet-stream" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".md": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".fwsc": "application/octet-stream" };
 const server = createServer((req, res) => {
   try {
     const p = join(SITE, decodeURIComponent(req.url.split("?")[0]).replace(/\/$/, "/index.html"));
@@ -97,8 +97,14 @@ const ok = (c, what) => { console.log(`${what.padEnd(64)} ${c ? "ok" : "FAIL"}`)
   await latest.goto(url + "compare.html");
   ok(await latest.getByRole("table").isVisible(), "formatted comparison table is accessible");
   await latest.goto(url + "guide.html?doc=CHANGELOG");
-  await latest.waitForSelector("#doc-content h1", {timeout:15000});
-  ok(await latest.locator("#doc-content").getByText(/1,064 runs|1064 runs/).count()>0, "formatted changelog loads from Markdown");
+  await latest.waitForFunction(() => document.querySelector("#doc-content h1")?.textContent.includes("changelog"), null, {timeout:15000});
+  ok(/1064 runs/.test(await latest.locator("#doc-content").textContent()), "formatted changelog loads from Markdown");
+  await latest.goto(url + "guide.html?doc=SOUNDS-AND-CONTROLS#syn--waveform-following-synths");
+  await latest.waitForSelector("#syn--waveform-following-synths", {timeout:15000});
+  ok(await latest.locator("#doc-content table").count()>0, "effect guide has working GitHub-style anchors and rendered tables");
+  await latest.goto(url + "sounds.html");
+  await latest.fill("#effect-search","Sixpence");
+  ok(await latest.locator(".effect:visible").count()===1, "effects catalogue filters by name");
   await latest.close();
 }
 await page.goto(url + "install.html");

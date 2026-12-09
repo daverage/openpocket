@@ -6,27 +6,20 @@ const allowedDocs=new Set(["SOUNDS-AND-CONTROLS","PEDALS","DIFFERENCES-FROM-UPST
 const current=new URLSearchParams(location.search).get("doc")||"SOUNDS-AND-CONTROLS";
 const content=document.querySelector("#doc-content"),source=document.querySelector("#source-link"),toc=document.querySelector("#toc"),list=document.querySelector("#toc-list");
 const base=new URL(".",location.href);
+const githubSlug=text=>text.trim().toLowerCase().replace(/[^\p{L}\p{N}\p{M}_\-\s]/gu,"").replace(/\s/g,"-");
 const permitted=new Set("H1 H2 H3 H4 H5 H6 P A IMG UL OL LI TABLE THEAD TBODY TFOOT TR TH TD PRE CODE BLOCKQUOTE HR BR STRONG EM B I DEL S KBD SUP SUB DIV SPAN DL DT DD DETAILS SUMMARY".split(" "));
 const drop=new Set("SCRIPT STYLE IFRAME OBJECT EMBED FORM INPUT BUTTON SVG MATH LINK META BASE".split(" "));
 function safeUrl(raw,image=false){
   if(!raw)return null;
   if(raw.startsWith("#"))return image?null:raw;
+  if(raw.startsWith("../"))return repo+"/blob/main/"+raw.slice(3);
   let u;try{u=new URL(raw,base);}catch{return null;}
   if(!["http:","https:"].includes(u.protocol)||u.username||u.password)return null;
   if(u.origin===base.origin&&u.pathname.startsWith(base.pathname)){
-    const path=decodeURIComponent(u.pathname.slice(base.pathname.length));
+    let path;try{path=decodeURIComponent(u.pathname.slice(base.pathname.length));}catch{return null;}
     const md=path.match(/^([A-Z0-9-]+)\.md$/i);
     if(md&&allowedDocs.has(md[1]))return "guide.html?doc="+md[1]+u.hash;
-    if(/^(?:research\/|(?:[A-Z0-9_-]+)\.md$)/i.test(path)&&!allowedDocs.has(path.replace(/\.md$/i,""))){
-      const old=path.match(/^WHATS-NEW-v(\d+)\.md$/i);
-      if(old)return "guide.html?doc=CHANGELOG"+(Number(old[1])===106?"#openpocket-v106":u.hash);
-      return repo+"/tree/archive/pre-gold/docs/"+path+u.hash;
-    }
     return u.href;
-  }
-  if(u.origin===base.origin&&u.pathname.startsWith(new URL("..",base).pathname)){
-    const rawPath=raw.replace(/^\.\.\//,"");
-    if(raw.startsWith("../"))return repo+"/blob/main/"+rawPath;
   }
   return u.href;
 }
@@ -57,7 +50,7 @@ async function load(){
     content.replaceChildren(...parsed.body.childNodes);
     const headings=[...content.querySelectorAll("h2,h3")];const ids=new Map();
     for(const h of content.querySelectorAll("h1,h2,h3,h4,h5,h6")){
-      const id=h.id||h.textContent.toLowerCase().replace(/[^\w\s-]/g,"").replace(/\s/g,"-");
+      const id=githubSlug(h.textContent)||h.id||"section";
       const n=ids.get(id)||0;ids.set(id,n+1);h.id=n?id+"-"+n:id;
     }
     for(const h of headings){const li=document.createElement("li"),a=document.createElement("a");a.href="#"+encodeURIComponent(h.id);a.textContent=h.textContent;li.append(a);list.append(li);}
