@@ -6,9 +6,9 @@
 
 YAFX is an independent fork and evolution of [isod89's OpenPocket](https://github.com/isod89/openpocket), built on the original contributors' hardware research, firmware architecture, update path and development tools. OpenPocket focuses on amp modelling and comprehensive multi-effects; YAFX takes the same hardware in a different musical direction, concentrating on specialist pitch effects, guitar synthesis, circuit-inspired tone, creative effects and live performance. Neither project is intended to replace the other.
 
-[Website](https://daverage.github.io/openpocket/) · [Install firmware](https://daverage.github.io/openpocket/install.html) · [Preset editor](https://daverage.github.io/openpocket/editor.html) · [Sounds](https://daverage.github.io/openpocket/sounds.html) · [Compare firmware](https://daverage.github.io/openpocket/compare.html) · [Documentation](https://daverage.github.io/openpocket/guide.html)
+[Website](https://daverage.github.io/yafx/) · [Install firmware](https://daverage.github.io/yafx/install.html) · [Preset editor](https://daverage.github.io/yafx/editor.html) · [Sounds](https://daverage.github.io/yafx/sounds.html) · [Compare firmware](https://daverage.github.io/yafx/compare.html) · [Documentation](https://daverage.github.io/yafx/guide.html)
 
-[![GPL-3.0-only](https://img.shields.io/badge/licence-GPL--3.0--only-blue)](LICENSE) [![Latest release](https://img.shields.io/github/v/release/daverage/openpocket)](https://github.com/daverage/openpocket/releases/latest)
+[![GPL-3.0-only](https://img.shields.io/badge/licence-GPL--3.0--only-blue)](LICENSE) [![Latest release](https://img.shields.io/github/v/release/daverage/yafx)](https://github.com/daverage/yafx/releases/latest)
 
 ![Preset editor showing the active scene and reorderable signal chain](docs/screenshots/editor-scenes.png)
 
@@ -25,7 +25,7 @@ YAFX is an independent fork and evolution of [isod89's OpenPocket](https://githu
 
 Ten reorderable effect blocks, 26 factory sounds, 26 user slots and up to three scenes per patch. No specialist guitar pickup needed.
 
-YAFX is designed to complement your existing amplifier, modeller or pedalboard. It deliberately does not include amp modelling, cabinet simulation, NAM, delay or reverb. See the [formatted comparison](https://daverage.github.io/openpocket/compare.html) or [technical comparison](docs/DIFFERENCES-FROM-UPSTREAM.md) before choosing.
+YAFX is designed to complement your existing amplifier, modeller or pedalboard. It deliberately does not include amp modelling, cabinet simulation, NAM, delay or reverb. See the [formatted comparison](https://daverage.github.io/yafx/compare.html) or [technical comparison](docs/DIFFERENCES-FROM-UPSTREAM.md) before choosing.
 
 ## Install
 
@@ -34,13 +34,13 @@ YAFX is designed to complement your existing amplifier, modeller or pedalboard. 
 | M-VAVE BlackBox | `BlackBox_*.fwsc` |
 | Donner Pocket X | `PocketX_*.fwsc` |
 
-Use the installer or [latest release](https://github.com/daverage/openpocket/releases/latest) to select the matching package.
+Use the installer or [latest release](https://github.com/daverage/yafx/releases/latest) to select the matching package.
 
 1. Back up your presets and retain a copy of the official firmware.
-2. Open the [USB browser installer](https://daverage.github.io/openpocket/install.html) in desktop Chrome or Edge. Connect the powered pedal using a USB data cable, click **Connect**, and allow MIDI access.
+2. Open the [USB browser installer](https://daverage.github.io/yafx/install.html) in desktop Chrome or Edge. Connect the powered pedal using a USB data cable, click **Connect**, and allow MIDI access.
 3. Confirm the detected model and available version, click **Install**, and keep the pedal powered and connected until the installer verifies it after restart.
 
-See [releases](https://github.com/daverage/openpocket/releases/latest), [installation and local builds](docs/BUILDING.md) and [recovery / restoring stock firmware](docs/RESCUE.md).
+See [releases](https://github.com/daverage/yafx/releases/latest), [installation and local builds](docs/BUILDING.md) and [recovery / restoring stock firmware](docs/RESCUE.md).
 
 **Original OpenPocket presets are not compatible with YAFX.** Back up your existing presets and retain a copy of your original firmware before switching. Recreate your sounds using YAFX's effects and signal-chain architecture.
 
@@ -53,9 +53,9 @@ See [releases](https://github.com/daverage/openpocket/releases/latest), [install
 | [MIDI](docs/MIDI.md) | [Hardware handbook](docs/HARDWARE-HANDBOOK.md) |
 | [USB audio and reamping](docs/USB-AUDIO.md) | [Editor protocol](docs/EDITOR-PROTOCOL.md) |
 | [Simulator](docs/SIMULATOR.md) | [Audio SDK](docs/AUDIO-SDK.md) |
-| [Changelog](docs/CHANGELOG.md) | [Research archive](https://github.com/daverage/openpocket/tree/archive/pre-gold) |
+| [Changelog](docs/CHANGELOG.md) | [Research archive](https://github.com/daverage/yafx/tree/archive/pre-gold) |
 
-On GitHub these Markdown files render natively; on the website use the [formatted documentation](https://daverage.github.io/openpocket/guide.html).
+On GitHub these Markdown files render natively; on the website use the [formatted documentation](https://daverage.github.io/yafx/guide.html).
 
 ## Try it without hardware
 
@@ -67,7 +67,7 @@ The simulator was introduced in [OpenPocket v37 by isod89](https://github.com/is
 
 ## Research and validation
 
-The fork develops waveform-following synthesis, filter-bank octaves, low-latency pitch processing, circuit modelling and hardware-specific DSP optimisation. Physical reference measurements, deterministic regression testing and on-device tests inform development. See the [technology page](https://daverage.github.io/openpocket/technology.html) and [changelog](docs/CHANGELOG.md) for the measured conditions and limitations.
+The fork develops waveform-following synthesis, filter-bank octaves, low-latency pitch processing, circuit modelling and hardware-specific DSP optimisation. Physical reference measurements, deterministic regression testing and on-device tests inform development. See the [technology page](https://daverage.github.io/yafx/technology.html) and [changelog](docs/CHANGELOG.md) for the measured conditions and limitations.
 
 ## Build and test
 
@@ -83,7 +83,7 @@ Use Docker and Node 18+ on macOS, Linux or Windows. Run `make doctor` to check p
 | `tests/` | Host DSP checks, fixtures and browser tests |
 | `flash/` | SD-card recovery with fm1buddy |
 
-Research notes and prototypes removed in the v111 cleanup are preserved at `archive/pre-gold`. See the [project history](https://daverage.github.io/openpocket/history.html).
+Research notes and prototypes removed in the v111 cleanup are preserved at `archive/pre-gold`. See the [project history](https://daverage.github.io/yafx/history.html).
 
 ## Heritage and licence
 

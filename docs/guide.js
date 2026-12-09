@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The canonical Markdown is fetched from this same site, including offline localhost.
 // Showdown is vendored; no external script or service is required.
-const repo="https://github.com/daverage/openpocket";
+const repo="https://github.com/daverage/yafx";
 const allowedDocs=new Set(["SOUNDS-AND-CONTROLS","PEDALS","DIFFERENCES-FROM-UPSTREAM","BUILDING","RESCUE","CHANGELOG","MIDI","USB-AUDIO","SIMULATOR","HARDWARE-HANDBOOK","EDITOR-PROTOCOL","AUDIO-SDK","STOCK-FIRMWARE","NAM"]);
 const current=new URLSearchParams(location.search).get("doc")||"SOUNDS-AND-CONTROLS";
 const content=document.querySelector("#doc-content"),source=document.querySelector("#source-link"),toc=document.querySelector("#toc"),list=document.querySelector("#toc-list");

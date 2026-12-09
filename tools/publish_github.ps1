@@ -7,7 +7,7 @@
 #   3. the web installer on GitHub Pages (branch gh-pages: docs\ with the packages)
 #   -SourceOnly: step 1 only (no build needed)
 # Uses your own Git and GitHub CLI (gh) and your own GitHub login. gh-pages is generated: it is replaced each time.
-param([string]$Owner = "", [string]$Repo = "openpocket", [switch]$SourceOnly)
+param([string]$Owner = "", [string]$Repo = "yafx", [switch]$SourceOnly)
 $ErrorActionPreference = 'Continue'
 Set-Location (Split-Path $PSScriptRoot)
 function Fail([string]$m) { Write-Host ""; Write-Host "ERROR: $m" -ForegroundColor Red; exit 1 }
