@@ -1,5 +1,7 @@
 # The simulated pedal
 
+The simulator was introduced in [OpenPocket v37 by isod89](https://github.com/isod89/openpocket/commit/8e48d675e7c2f934e12d47c89e4c9ea7d84ab5e2), with subsequent controls, screens, tests and documentation contributions from [Vince Speelman (VinSpee)](https://github.com/isod89/openpocket/commit/1f6e8b89bc5ad56e876a493415c0ac8e4f1498b5). YAFX adapts this inherited work for its own signal chain and features.
+
 `node tools/op.mjs sim` (or `make sim`) runs the pedal's own code natively on your computer and puts it behind a local
 HTTP interface. A person plays with it in a browser; a script or an agent drives it with `curl`. It needs Node 18+ and a
 C compiler (`cc`: Xcode command line tools on macOS, `build-essential` on Linux); no Docker, no toolchain, no pedal.
@@ -77,7 +79,7 @@ The TUNER line on the panel holds: both footswitches together open the tuner, as
 pitch and the state.
 
 The installer and the editor pages work against the simulated pedal without a change and without a driver:
-`/site/index.html` and `/site/editor.html` serve `docs/` with the virtual Web MIDI (`/sim/webmidi-shim.js`) injected.
+`/site/install.html` and `/site/editor.html` serve `docs/` with the virtual Web MIDI (`/sim/webmidi-shim.js`) injected.
 The shim replaces `navigator.requestMIDIAccess` with one input and one output port, "OpenPocket", and works in any
 browser (also those without Web MIDI). For another copy of the pages, run once in the page's console:
 

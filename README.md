@@ -29,20 +29,21 @@ YAFX is designed to complement your existing amplifier, modeller or pedalboard. 
 
 ## Install
 
-| Supported hardware | v112 / build 1012 firmware |
+| Supported hardware | Firmware download |
 | --- | --- |
-| M-VAVE BlackBox | `BlackBox_1012.fwsc` |
-| Donner Pocket X | `PocketX_1012.fwsc` |
+| M-VAVE BlackBox | `BlackBox_*.fwsc` |
+| Donner Pocket X | `PocketX_*.fwsc` |
+
+Use the installer or [latest release](https://github.com/daverage/openpocket/releases/latest) to select the matching package.
 
 1. Back up your presets and retain a copy of the official firmware.
-2. Open the [USB browser installer](https://daverage.github.io/openpocket/install.html) in desktop Chrome or Edge. Connect the powered pedal using a USB data cable and allow MIDI access.
+2. Open the [USB browser installer](https://daverage.github.io/openpocket/install.html) in desktop Chrome or Edge. Connect the powered pedal using a USB data cable, click **Connect**, and allow MIDI access.
 3. Confirm the detected model and available version, click **Install**, and keep the pedal powered and connected until the installer verifies it after restart.
 
 See [releases](https://github.com/daverage/openpocket/releases/latest), [installation and local builds](docs/BUILDING.md) and [recovery / restoring stock firmware](docs/RESCUE.md).
 
-**Coming from original OpenPocket?** v112 reads preset store formats 10 and 11 only. Older stores are left unread and untouched; presets are not converted. Direct migration from original OpenPocket has not been tested on a pedal. Back up first, and do not assume presets are compatible in either direction.
+**Original OpenPocket presets are not compatible with YAFX.** Back up your existing presets and retain a copy of your original firmware before switching. Recreate your sounds using YAFX's effects and signal-chain architecture.
 
-The rebrand retains existing version numbering and firmware identifiers. v112 corrects LO-FI RADIO at MIX 0; v111 was a cleanup release with audio unchanged from v110, which introduced on-pedal reamp controls.
 
 ## Documentation
 
@@ -59,6 +60,8 @@ On GitHub these Markdown files render natively; on the website use the [formatte
 ## Try it without hardware
 
 Run `make sim` and open the local address it prints, normally `http://127.0.0.1:8766/`. The simulator runs the pedal interface and audio engine with the editor, bundled guitar loop, file or computer input. [Simulator guide](docs/SIMULATOR.md).
+
+The simulator was introduced in [OpenPocket v37 by isod89](https://github.com/isod89/openpocket/commit/8e48d675e7c2f934e12d47c89e4c9ea7d84ab5e2), with subsequent controls, screens, tests and documentation contributions from [Vince Speelman (VinSpee)](https://github.com/isod89/openpocket/commit/1f6e8b89bc5ad56e876a493415c0ac8e4f1498b5). YAFX adapts this inherited work for its own signal chain and features.
 
 ![Simulated BlackBox with active scene and playback controls](docs/screenshots/pedal-simulator.png)
 

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>YAFX Installer | Yet Another FX</title>
+<link rel="icon" href="yafx-mark.svg" type="image/svg+xml">
 <meta name="description" content="Install Yet Another FX, an OpenPocket fork, on Donner Pocket X or M-VAVE BlackBox over USB.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;600&display=swap">
@@ -92,6 +93,7 @@ footer a,.note a{color:inherit}
     <p class="note" id="pkgmissing" hidden>The firmware packages are unavailable. For a local checkout, run <code>make package</code>, then reload this page.</p>
     <p class="note" data-t="s2how"></p>
     <p class="note warnbox" data-t="s2warn"></p>
+    <p class="note warnbox"><strong>Original OpenPocket presets are not compatible with YAFX.</strong> Back up your presets and original firmware before installing.</p>
     <div class="row">
       <button class="go" id="install" disabled data-t="install"></button>
       <button class="alt" id="resume" hidden data-t="resume"></button>
@@ -118,7 +120,7 @@ footer a,.note a{color:inherit}
   <section class="card" id="differences">
     <h2>How this differs from the original OpenPocket</h2>
     <p class="note">This firmware started from <a href="https://github.com/isod89/openpocket">isod89’s OpenPocket</a> (v42) and is now pitch, synth and boost firmware. It has no amps, cabinets, neural amp models, delay or reverb, and adds scenes, Stomp and Scene footswitch modes, a Leveller and a boost / preamp block.</p>
-    <p class="note warnbox">If your pedal runs the original OpenPocket, back up your presets first. This firmware does not convert presets saved by the original (read from the source, not yet tested on a pedal).</p>
+    <p class="note warnbox">Original OpenPocket presets are not compatible with YAFX. Back up your existing presets and retain a copy of your original firmware before switching. Recreate your sounds using YAFX's effects and signal-chain architecture.</p>
     <div class="row links"><a href="compare.html">Full comparison</a></div>
   </section>
 
