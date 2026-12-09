@@ -82,7 +82,7 @@ static uint8_t st_ui;                           /* v48: the pedal settings byte 
  * has used: erased, so an older store reads as "the defaults"), written with every copy, so they travel with the presets and a power cut keeps
  * the old or the new. Not in the header's CRC (which covers the slots); the block has its own check byte.
  *   [0] 'G'  [1] 1 (version)  [2] tuner A: 0 = 440, else 414 + n Hz  [3] input high-pass Hz / 5  [4..8] output EQ, half-dB steps, 24 flat  [9] limiter  [10] tails
- *   [11] reserved (zero)  [12] lights (0xFF: 0)  [13..14] 0xFF  [15] check: the XOR of [0..14] and 0xA5 */
+ *   [11] v107 the leveller (px_global_t.lvl: 0 off, 1..13; was reserved, zero: off)  [12] lights (0xFF: 0)  [13..14] 0xFF  [15] check: the XOR of [0..14] and 0xA5 */
 #define ST_CFG_OFF 0xEF0u
 typedef struct { px_global_t g; uint8_t tn, lights; } st_cfg_t;   /* lights: bits 0..1 the tuner's lights (0 blink, 1 needle, 2 strobe), bit 2 lights off (px_lights.h) */
 static st_cfg_t st_cfg;
@@ -93,7 +93,7 @@ static void st_cfg_pack(uint8_t *r)
     memset(r, 0xFF, 16);
     r[0] = 'G'; r[1] = 1; r[2] = st_cfg.tn; r[3] = (uint8_t)(st_cfg.g.hpf / 5u);
     for (uint32_t i = 0; i < 5u; i++) r[4 + i] = st_cfg.g.eq[i];
-    r[9] = st_cfg.g.lim; r[10] = 0; r[11] = 0;   /* ([10]: TAILS until v98) */ r[12] = st_cfg.lights;
+    r[9] = st_cfg.g.lim; r[10] = 0; r[11] = st_cfg.g.lvl;   /* ([10]: TAILS until v98) */ r[12] = st_cfg.lights;
     uint8_t c = 0xA5u; for (uint32_t i = 0; i < 15u; i++) c ^= r[i];
     r[15] = c;
 }
@@ -105,6 +105,7 @@ static void st_cfg_unpack(const uint8_t *r)     /* a block that is not ours, or 
     px_global_t g; px_global_default(&g);
     g.hpf = (uint8_t)(r[3] * 5u); for (uint32_t i = 0; i < 5u; i++) g.eq[i] = r[4 + i] > 48u ? 24u : r[4 + i];
     g.lim = r[9] > 24u ? 0u : r[9];
+    g.lvl = r[11] > 13u ? 0u : r[11];   /* v107 */
     if (g.hpf > 140u) g.hpf = 0;
     st_cfg.g = g; st_cfg.tn = r[2] > 52u ? 0u : r[2]; st_cfg.lights = (r[12] == 0xFFu || (r[12] & 3u) == 3u || r[12] > 7u) ? 1u : r[12];
 }

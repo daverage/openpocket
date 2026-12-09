@@ -329,13 +329,14 @@ export class Editor {
   // v75 (protocol 9): the global settings, outside the presets. global() reads them; global(v) sets them (in the pedal's memory: commit() writes them with the store).
   // { tuner: the reference A in Hz (415..466), hpf: input high-pass Hz (0 off, 20..140), eq: five bands in dB (-12..12, 0.5 steps), lim: the limiter's ceiling in dB
   //   (0 off, else -0.5..-12) (v99: TAILS removed with the delay and reverb; its byte is sent as 0),
+//   lvl (v107): the leveller's target in dB over the guitar (0..12), -1 off (firmware before v107 reads -1)
 //   tunerLights: how the button lights show the tuner (0 HOME blinks, 1 needle, 2 strobe), lightsOff: the lights are dark outside the tuner }
   get hasGlobal() { return !!(this.info && this.info.proto >= 9); }
   async global(v) {
     const args = v ? [v.tuner === 440 ? 0 : Math.max(1, Math.min(52, Math.round(v.tuner) - 414)), Math.round(v.hpf / 5), ...v.eq.map((d) => Math.max(0, Math.min(48, Math.round(d * 2) + 24))),
-      Math.max(0, Math.min(24, Math.round(-v.lim * 2) || 0)), 0, 0, (Math.max(0, Math.min(2, v.tunerLights | 0))) | (v.lightsOff ? 4 : 0)] : [];
+      Math.max(0, Math.min(24, Math.round(-v.lim * 2) || 0)), 0, v.lvl == null ? 0 : Math.max(0, Math.min(13, v.lvl < 0 ? 0 : Math.round(v.lvl) + 1)), (Math.max(0, Math.min(2, v.tunerLights | 0))) | (v.lightsOff ? 4 : 0)] : [];
     const r = await this.request(C.GLOBAL, args);
-    return { tuner: r[0] ? 414 + r[0] : 440, hpf: r[1] * 5, eq: Array.from(r.slice(2, 7), (c) => (c - 24) / 2), lim: r[7] ? -r[7] / 2 : 0, tunerLights: r[10] & 3, lightsOff: !!(r[10] & 4) };
+    return { tuner: r[0] ? 414 + r[0] : 440, hpf: r[1] * 5, eq: Array.from(r.slice(2, 7), (c) => (c - 24) / 2), lim: r[7] ? -r[7] / 2 : 0, lvl: r[9] ? r[9] - 1 : -1, tunerLights: r[10] & 3, lightsOff: !!(r[10] & 4) };
   }
   // what the pedal's tuner hears now: { hz (0 none), open (its tuner page is open), ref (the reference A) }
   // tuner(true) opens the pedal's tuner page (its output is muted, as when the player opens it), tuner(false) closes it

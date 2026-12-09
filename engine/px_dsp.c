@@ -729,7 +729,7 @@ static const fact_spec FACT[] = {
     {"SLOW SWELL",    55, {FB(PX_B_COMP, PX_CMP_SWELL, 55, 50, 50, 0, 0)}},
     /* 06..08 drive and fuzz */
     {"FUZZ FACE",     48, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 50, 50, 0)}},
-    {"SILICON FUZZ",  53, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 75, 45, 50, 50, 100)}},
+    {"SILICON FUZZ",  54, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 75, 45, 50, 50, 100)}},
     {"POLY FUZZ",     27, {FB(PX_B_DRIVE, PX_DRV_OCTFUZZ, 60, 50, 60, 50, 100)}},
     /* 09..11 wah */
     {"ENV WAH",       53, {FB(PX_B_COMP, PX_CMP_SQUASH, 40, 40, 50, 100, 0), FB(PX_B_FILTER, PX_FLT_ENVWAH, 60, 55, 60, 45, 0)}},
@@ -738,19 +738,19 @@ static const fact_spec FACT[] = {
     /* 12..17 modulation */
     {"CE CHORUS",     50, {FB(PX_B_MOD, PX_MOD_CHORUS, 30, 50, 50, 0, 0)}},
     {"JET FLANGER",   51, {FB(PX_B_MOD, PX_MOD_FLANGER, 30, 60, 50, 45, 55)}},
-    {"PHASE 90",      50, {FB(PX_B_MOD, PX_MOD_PHASE90, 40, 50, 0, 0, 0)}},
+    {"PHASE 90",      51, {FB(PX_B_MOD, PX_MOD_PHASE90, 40, 50, 0, 0, 0)}},
     {"UNI-VIBE",      49, {FB(PX_B_MOD, PX_MOD_UNIVIBE, 45, 65, 70, 0, 0)}},
     {"SURF TREM",     51, {FB(PX_B_MOD, PX_MOD_BIASTREM, 42, 55, 50, 0, 0)}},
     {"ROTARY",        51, {FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 55, 0, 0)}},
     /* 18..20 pitch */
-    {"POLY OCTAVES",  55, {FB(PX_B_PITCH, PX_PIT_POLYOCT_HQ, 55, 60, 45, 100, 40)}},
-    {"WHAMMY +12",    49, {FB(PX_B_PITCH, PX_PIT_WHAMMY, 100, 50, 35, 0, 0)}},   /* (v106: on the time-domain voice, SHIFT -12..+12) */
+    {"POLY OCTAVES",  54, {FB(PX_B_PITCH, PX_PIT_POLYOCT_HQ, 55, 60, 45, 100, 40)}},
+    {"WHAMMY +12",    48, {FB(PX_B_PITCH, PX_PIT_WHAMMY, 100, 50, 35, 0, 0)}},   /* (v106: on the time-domain voice, SHIFT -12..+12) */
     {"DROP D",        50, {FB(PX_B_PITCH, PX_PIT_PROPITCH, 42, 50, 100, 0, 0)}},   /* v106: PITCH SHIFT -2 semitones, fully wet (was DETUNE) */
     /* 21..24 synths */
     {"SQUARE LEAD",   32, {FB(PX_B_SYN, PX_SYN_SQUARE, 60, 40, 55, 100, 0)}},
-    {"JAZZ ORGAN",    35, {FB(PX_B_SYN, PX_SYN_ORGAN, 10, 50, 25, 50, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 50, 0, 0)}},
-    {"STRING PAD",    29, {FB(PX_B_SYN, PX_SYN_BS_STRINGS, 50, 35, 50, 50, 48)}},
-    {"SQ BRASS",      33, {FB(PX_B_SYN, PX_SYN_SQ_BRASS, 50, 40, 50, 0, 50)}},
+    {"JAZZ ORGAN",    52, {FB(PX_B_SYN, PX_SYN_ORGAN, 10, 50, 25, 50, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 50, 0, 0)}},
+    {"STRING PAD",    52, {FB(PX_B_SYN, PX_SYN_BS_STRINGS, 50, 35, 50, 50, 48)}},
+    {"SQ BRASS",      50, {FB(PX_B_SYN, PX_SYN_SQ_BRASS, 50, 40, 50, 0, 50)}},
     /* 25..26 special effects and utility */
     {"SLICER",        54, {FB(PX_B_SFX, PX_SFX_SLICER, 50, 75, 30, 0, 0)}},
     {"NOISY ROOM",    51, {FB(PX_B_GATE, PX_GATE_SUPPRESSOR, 67, 20, 100, 0, 0), FB(PX_B_COMP, PX_CMP_STUDIO, 30, 35, 50, 50, 0)}},
@@ -1797,6 +1797,65 @@ static void px_recalc(px_engine *e)
     e->patch_g = powf(10.0f, ((float)p->patch_volume - 50.0f) * 0.3f * 0.05f);
 }
 
+/* ---- v107: the leveller (px_global_t.lvl) ----
+ * A few seconds of playing after a preset, a scene or a change: the K-weighted energy of the guitar going in and of the chain coming out (before the
+ * global EQ, the patch volume and the limiters), over the blocks where the guitar plays. Every half second the correction becomes what makes the
+ * chain as loud as the guitar, times the player's own gain (lv_dl: the level controls' laws, engine/px_level_law.h, and Valve Level), times the target;
+ * after three seconds it holds until the next change. */
+#include "px_level_law.h"
+#define LV_FIRST 0.4f                                  /* s of playing before the first correction */
+#define LV_EVERY 0.5f                                  /* then every */
+#define LV_HOLD 3.0f                                   /* held after */
+#define LV_FLOOR 1e-6f                                 /* a block's K-weighted mean square under this (-60 dBFS) is not playing */
+#define LV_MAX_DB 18.0f
+static float lv_law(int b, int t, int k, int v)
+{
+    for (unsigned i = 0; i < sizeof PX_LEVEL_LAW / sizeof PX_LEVEL_LAW[0]; i++) {
+        const px_level_law *l = &PX_LEVEL_LAW[i];
+        if (l->blk != b || l->type != t || l->k != k) continue;
+        const float x = (float)(v > 100 ? 100 : v) * 0.04f; const int j = x >= 4.0f ? 3 : (int)x;
+        return l->db[j] + (x - (float)j) * (l->db[j + 1] - l->db[j]);
+    }
+    return 0.0f;
+}
+static float lv_own_db(const px_preset_t *p)           /* the player's own gain: the level controls of the blocks that are on, and Valve Level */
+{
+    float db = p->valve_on ? 0.5f * ((float)p->valve_level - (float)PX_VALVE_LEVEL_UNITY) : 0.0f;
+    for (int b = 1; b < PX_NBLK; b++) {
+        if (!p->on[b]) continue;
+        const int t = px_type_canonical(b, p->type[b]);
+        for (int k = 0; k < PX_NPAR; k++) db += lv_law(b, t, k, p->p[b][k]);
+    }
+    return db;
+}
+/* a change: measure again. full (a preset or a scene): start from what the trims promise (the chain as loud as the guitar), not from the last preset's correction */
+static void lv_arm(px_engine *e, int full)
+{
+    if (!e->lv_on) return;
+    e->lv_dl = db2lin(lv_own_db(&e->cur));
+    e->lv_ei = e->lv_eo = 0.0f; e->lv_n = 0; e->lv_held = 0;
+    e->lv_next = (uint32_t)(LV_FIRST * e->sr);
+    if (full) e->lv_gt = e->lv_g = e->lv_dl * e->lv_tg;
+}
+static void lv_measure(px_engine *e, const float *in, const float *out, int n)
+{
+    float si = 0.0f, so = 0.0f;
+    for (int k = 0; k < n; k++) {
+        const float a = bq_run(&e->lv_ki[1], bq_run(&e->lv_ki[0], in[k])), b = bq_run(&e->lv_ko[1], bq_run(&e->lv_ko[0], out[k]));
+        si += a * a; so += b * b;
+    }
+    if (e->lv_held || si < LV_FLOOR * (float)n) return;
+    e->lv_ei += si; e->lv_eo += so; e->lv_n += (uint32_t)n;
+    if (e->lv_n < e->lv_next) return;
+    e->lv_next += (uint32_t)(LV_EVERY * e->sr);
+    if (e->lv_n >= (uint32_t)(LV_HOLD * e->sr)) e->lv_held = 1;
+    float g = e->lv_eo > 1e-12f ? sqrtf(e->lv_ei / e->lv_eo) : 1.0f;
+    const float lo = db2lin(-LV_MAX_DB), hi = db2lin(LV_MAX_DB);
+    if (g < lo) g = lo; if (g > hi) g = hi;
+    e->lv_gt = g * e->lv_dl * e->lv_tg;
+}
+float px_engine_leveller_db(const px_engine *e) { return e->lv_on ? 8.6858896f * logf(e->lv_gt) : 0.0f; }
+
 /* ---- v75: the global settings ---- */
 void px_global_default(px_global_t *g) { memset(g, 0, sizeof *g); for (int i = 0; i < 5; i++) g->eq[i] = 24; }
 void px_engine_globals(px_engine *e, const px_global_t *g)
@@ -1822,6 +1881,21 @@ void px_engine_globals(px_engine *e, const px_global_t *g)
     e->g_eq_n = any ? 5 : 0;
     e->g_lim_c = q.lim ? powf(10.0f, -0.5f * (float)q.lim * 0.05f) : 0.0f;
     e->g_lim_g = 1.0f;
+    if (q.lvl > 13u) q.lvl = 13u;
+    e->glob.lvl = q.lvl;
+    const int was = e->lv_on;
+    e->lv_on = q.lvl != 0u;
+    if (e->lv_on) {
+        e->lv_tg = db2lin((float)(q.lvl - 1u));
+        e->lv_k = 1.0f / (0.25f * sr);                 /* the correction glides over about a quarter of a second */
+        if (!was) {
+            bq_highshelf(&e->lv_ki[0], sr, 1681.97f, 4.0f);   /* BS.1770's K-weighting: the head's shelf, then the RLB high-pass; the same for the output */
+            bq_highpass(&e->lv_ki[1], sr, 38.14f, 0.5f);
+            e->lv_ko[0] = e->lv_ki[0]; e->lv_ko[1] = e->lv_ki[1];
+            e->lv_g = 1.0f;
+        }
+        lv_arm(e, 1);
+    }
 }
 
 /* Return the PRE / BOOST models to rest. */
@@ -1870,6 +1944,7 @@ void px_engine_set(px_engine *e, const px_preset_t *p)
     px_recalc(e);
     if (e->cur.on[PX_B_PITCH] && e->cur.type[PX_B_PITCH] == PX_PIT_LOWEST_HQ)
         lowest_pitch_reset(e);
+    lv_arm(e, 1);                                      /* v107: the leveller measures the new preset */
     e->run = e->cur;                                   /* v38: nothing gliding, nothing fading */
     e->gl_left = 0;
     for (int b = 0; b < PX_NBLK; b++) { e->bf[b] = e->bfa[b] = e->run.on[b] ? 1.0f : 0.0f; e->bfd[b] = 0; }
@@ -1988,6 +2063,9 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
     e->run.valve_drive = p->valve_drive;
     e->run.valve_level = p->valve_level;
     e->run.patch_volume = p->patch_volume;
+    if (e->lv_on && memcmp(old.on, p->on, PX_NBLK) | memcmp(old.p, p->p, sizeof p->p) | memcmp(old.order, p->order, PX_NBLK) |
+        (old.valve_on != p->valve_on) | (old.valve_drive != p->valve_drive) | (old.valve_level != p->valve_level))
+        lv_arm(e, 0);                                  /* v107: a change that is not the patch volume: the leveller measures again from where it is */
 }
 /* ---- v75: load shedding ---- */
 int px_engine_heaviest(const px_engine *e)
@@ -2621,6 +2699,8 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     }
     if (e->g_hp_on) bq_block(&e->g_hp, xb, n);         /* v75: the global input high-pass */
     hum_input(e, xb, n);
+    static float lvin[PX_MAX_BLOCK];                   /* v107: the guitar as the leveller hears it (static: CPU1's stack is small) */
+    if (e->lv_on) for (int k = 0; k < n; k++) lvin[k] = xb[k];
     if (e->suppressor.active && p->on[PX_B_GATE]) for (int k = 0; k < n; ++k) suppressor_detect(e, xb[k], &sg[k], &hf[k]);
     if (p->valve_on || e->triode.mix > 0.0f) triode_block(e, xb, n);
     for (int s = 0; s < ns; s++) {
@@ -2921,11 +3001,13 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         }
         if (px_clock) { const uint32_t d = px_clock() - pt0; e->pf[sblk] += d; e->pfs[sblk] += ((float)d - e->pfs[sblk]) * 0.0625f; }
     }
+    if (e->lv_on) lv_measure(e, lvin, xb, n);          /* v107: the leveller, before the global EQ (the room's, the player's) */
     if (e->g_eq_n) bq_chain(e->g_eq, e->g_eq_n, xb, n);   /* v75: the global output EQ */
     for (int k = 0; k < n; k++) {
         float x = xb[k];
         { float y = x - e->odc_x1 + 0.9990f * e->odc_y1; e->odc_x1 = x; e->odc_y1 = y; x = y; }
         x *= pg;
+        if (e->lv_on) { e->lv_g += (e->lv_gt - e->lv_g) * e->lv_k; x *= e->lv_g; }   /* v107: the leveller's correction */
         if (e->g_lim_c > 0.0f) {                       /* v75: the global limiter: the gain falls to the ceiling at once (a third of the way a sample) and comes back over ~2 ms */
             const float a = px_abs(x), tg = a > e->g_lim_c ? e->g_lim_c / a : 1.0f;
             e->g_lim_g += (tg - e->g_lim_g) * (tg < e->g_lim_g ? 0.35f : 0.0004f);

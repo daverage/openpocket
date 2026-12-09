@@ -191,7 +191,7 @@ Select a scene to edit it, and use **Copy scene to** to duplicate its sound sett
 and save the patch. A scene switch acts on press and skips the usual edit debounce. In SCENE mode the
 footswitches' double tap and hold gestures work as in STOMP mode (v100); pressing both does not open the tuner, so use **Hold HOME**.
 
-On **GLOBAL**, turn PARA to select **Output EQ**, **Input High-Pass**, **Limiter**,
+On **GLOBAL**, turn PARA to select **Output EQ**, **Input High-Pass**, **Limiter**, **Leveller**,
 **Tuner Lights**, or **Button Lights**. Press PARA to edit, turn it to adjust, and press it again to confirm. The effects
 apply live across presets. Output EQ opens a page for all five bands. Press HOME to go back from EQ, then press HOME on
 the main Global page to save and go back to PLAY. Open **Diagnostics** from the bottom of the Global list.
@@ -267,11 +267,23 @@ These settings apply across presets. On v81, open **GLOBAL** from the tuner with
 | Input high-pass | off, or 20 to 140 Hz: cuts a steady low rumble before every effect (25 Hz and below for bass, about 80 Hz for a guitar on a loud stage) |
 | Output EQ | five bands, 80 Hz shelf, 250 Hz, 1 kHz, 3.5 kHz, 9 kHz shelf, each -12 to +12 dB |
 | Limiter | off, or a ceiling from -0.5 to -12 dB on the output |
+| Leveller (v107) | off, or a target of 0, +3, +6, +9 or +12 dB over your guitar alone. See below. |
 | Tuner reference A | 415 to 466 Hz (also the knob on the tuner page) |
 | Tuner lights | BLINK (HOME blinks, as before), NEEDLE (one of the seven button lights moves from HOME to CAB with the cents; the three in the middle are steady when in tune), STROBE (one light chases toward the side the note is out to, faster the further out) |
 | Button lights | turn the lights off while you play. The tuner still uses its chosen lights mode. The editor labels this setting **Lights off**. |
 
 The defaults change nothing in the sound. Older stores read as the defaults (v99: the TAILS setting went with the delay and reverb).
+
+### Leveller (v107)
+
+The leveller evens out presets and scenes without taking away the level changes you make on purpose.
+
+- After you pick a preset or scene, or change a setting, it listens to about 3 seconds of your playing. It compares the loudness of your guitar going in with the effects coming out, corrects the difference, and then holds that correction until the next change. It never rides the level while you play, so your dynamics stay as they are.
+- The setting is where everything lands: **0 dB** is as loud as your guitar alone, and **+6 dB** is 6 dB louder.
+- The level controls stay yours. Each effect's **LEVEL** or **VOLUME**, the **GAIN** of EP BOOST and RANGE MASTER, ENHANCE's **LOUDER**, **Valve Level**, and the patch volume are kept on top of the target. So a boost with LEVEL +6 dB is still 6 dB louder, and a solo scene with patch volume +3 dB is still 3 dB louder.
+- Tone controls, drive, mix, EQ and type changes are what it corrects. Turning EQ bands up makes the sound brighter or fuller, not louder.
+- Silence and quiet gaps are not measured. While a knob keeps moving (an expression pedal, for example), it doesn't correct; it measures again once the knob has stayed put for about half a second of playing.
+- It corrects by up to ±18 dB. The limiter still comes after it.
 
 ## Footswitch gestures (v75)
 Each footswitch has a **double tap** (STOMP mode: the two toggles cancel, then the action runs; SCENE mode, v100: the pedal returns to the scene before the first tap, then the action runs) and a **hold** (0.7 s: the press's own step is taken back, then the action runs; PATCH and SCENE mode too). In SCENE mode the scene still changes at the press, so a gesture plays the other scene briefly before it is taken back.

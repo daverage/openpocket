@@ -242,6 +242,9 @@ typedef struct {
  *   hpf     input high-pass: 0 off, else 20 .. 140 Hz (a steady low rumble out of everything after it; 25 Hz and below for bass)
  *   eq[5]   output EQ, the gain of each band in half-dB steps from -12 to +12 dB, 24 = flat (80 Hz shelf, 250 Hz, 1 kHz, 3.5 kHz, 9 kHz shelf)
  *   lim     output limiter: 0 off, else its ceiling is -lim / 2 dB (so 1 .. 24: -0.5 .. -12 dB)
+ *   lvl     v107 LEVELLER: 0 off, else the output's loudness is (lvl - 1) dB over the guitar's (1 .. 13: 0 .. +12 dB). A few seconds after a preset,
+ *           a scene or a change, it measures what the chain does to the loudness and corrects it, then holds; the level controls (LEVEL, VOLUME,
+ *           the boosts' GAIN, Valve Level: engine/px_level_law.h) and the patch volume stay the player's own
  * All zero (eq 24) is the engine as it was: nothing runs. */
 /* the SPECIAL FX family's state (v99: one per block that plays those sounds: SPECIAL FX, FILTER's wahs, SYNTH's SQUARE SYNTH) */
 typedef struct {
@@ -250,7 +253,7 @@ typedef struct {
     px_bq f1, f2;
 } px_fxs;
 struct px_engine_s;
-typedef struct { uint8_t hpf, eq[5], lim; } px_global_t;   /* (v99: tails, for the delay and reverb, removed) */
+typedef struct { uint8_t hpf, eq[5], lim, lvl; } px_global_t;   /* (v99: tails, for the delay and reverb, removed) */
 void px_global_default(px_global_t *g);
 void px_engine_globals(struct px_engine_s *e, const px_global_t *g);
 
@@ -360,7 +363,13 @@ typedef struct px_engine_s {
     px_bq g_hp, g_eq[5];
     int g_hp_on, g_eq_n;
     float g_lim_c, g_lim_g;                            /* the ceiling (linear) and the limiter's gain now */
+    /* v107: the leveller (glob.lvl): K-weighted energy in and out over the samples played since the last change, the correction it sets */
+    px_bq lv_ki[2], lv_ko[2];
+    float lv_ei, lv_eo, lv_g, lv_gt, lv_tg, lv_dl, lv_k;   /* energies; the gain now and its target; the target loudness and the player's own gain (linear); glide */
+    uint32_t lv_n, lv_next;                            /* samples played since the change; the next update */
+    uint8_t lv_on, lv_held;
 } px_engine;
+float px_engine_leveller_db(const px_engine *e);      /* v107: the leveller's correction now, dB (0 when it is off) */
 
 /* v98 POG OCTAVE HQ's tuning at CHARACTER 100 (docs/research/POG-OCTAVE.md); CHARACTER scales it. A variable, so that the host
  * benches (tools/research/pog) can try each part alone; the pedal never changes it. */

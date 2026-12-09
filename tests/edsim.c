@@ -295,7 +295,7 @@ static void status(void)
     json_str(last_press);
     printf(",\"stomp\":%u,\"bypass\":%u,\"fs\":[%u,%u]", ui_stomp, ui_byp, ui_fs_get(0), ui_fs_get(1));   /* v48 */
     printf(",\"whammyUnison\":%s", ui_whammy_unison() ? "true" : "false");
-    printf(",\"global\":{\"hpf\":%u,\"lim\":%u,\"hush\":%u,\"eq\":", a_gl.hpf, a_gl.lim, 0);
+    printf(",\"global\":{\"hpf\":%u,\"lim\":%u,\"lvl\":%u,\"hush\":%u,\"eq\":", a_gl.hpf, a_gl.lim, a_gl.lvl, 0);
     json_list(a_gl.eq, 5);
     printf(",\"lights\":%u}", st_cfg.lights);
     printf(",\"presses\":%u,\"knob\":%d,\"held\":[", n_press, knob_pos);

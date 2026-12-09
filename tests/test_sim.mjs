@@ -149,11 +149,12 @@ const setGlobal = async (detents) => {
 };
 await setGlobal(2);  // HPF: 25 Hz
 await setGlobal(3);  // Limiter: -2 dB
+await setGlobal(2);  // v107 Leveller: +3 dB
 await setGlobal(1);  // Tuner lights: strobe
 await setGlobal(-1); // Button lights: off
 const appliedGlobal = (await state()).global;
-ok(appliedGlobal.hpf === 25 && appliedGlobal.lim === 4 && appliedGlobal.lights === 6,
-   "Global HPF, limiter and lights apply live");
+ok(appliedGlobal.hpf === 25 && appliedGlobal.lim === 4 && appliedGlobal.lvl === 4 && appliedGlobal.lights === 6,
+   "Global HPF, limiter, leveller and lights apply live");
 ok(!existsSync(flash), "Global knob edits do not write flash");
 await act("/api/press/home");
 ok((await state()).mode === "chain" && existsSync(flash), "HOME exits Global and commits the settings without saving a preset");

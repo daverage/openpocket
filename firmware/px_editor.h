@@ -423,12 +423,13 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
             st_cfg.g.hpf = (uint8_t)(a[1] * 5u > 140u ? 140u : a[1] * 5u);
             for (k = 0; k < 5u; k++) st_cfg.g.eq[k] = a[2 + k] > 48u ? 24u : a[2 + k];
             st_cfg.g.lim = a[7] > 24u ? 24u : a[7];   /* (a[8]: TAILS until v98, ignored) */
+            st_cfg.g.lvl = a[9] > 13u ? 0u : a[9];   /* v107: the leveller (a[9] was sent as 0: off) */
             st_cfg.lights = (a[10] > 7u || (a[10] & 3u) == 3u) ? 0u : a[10];
             audio_globals(&st_cfg.g); ui_tn_ref = st_tn_hz();
         }
         ed_b(st_cfg.tn); ed_b(st_cfg.g.hpf / 5u);
         for (k = 0; k < 5u; k++) ed_b(st_cfg.g.eq[k]);
-        ed_b(st_cfg.g.lim); ed_b(0); ed_b(0); ed_b(st_cfg.lights);
+        ed_b(st_cfg.g.lim); ed_b(0); ed_b(st_cfg.g.lvl); ed_b(st_cfg.lights);
         break;
     case ED_TUNER: {                                   /* v75: what the tuner hears now, for the editor's stage view: the frequency in 0.01 Hz (21 bits in three 7-bit values) and whether the pedal's tuner page is open;
                                                           1 opens the pedal's tuner page (the output is muted, as from the pedal), 0 closes it */
