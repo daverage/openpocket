@@ -287,6 +287,7 @@ static const char *const PN_SLICE[] = {"RATE", "DEPTH", "PATTERN"};
 static const char *const PN_LOFI[] = {"TONE", "DRIVE", "MIX"};
 static const char *const PN_SYN[] = {"SWEEP", "RESO", "SUB", "MIX"};
 static const char *const PN_RM[] = {"VOLUME", "PICKUP", "BODY", "GAIN"};
+static const char *const PN_SIXPENCE[] = {"VOLUME", "GAIN"};
 static const char *const PN_EP[] = {"GAIN", "VOICE"};   /* EP BOOST: the 500k log volume pot; VOICE is the source bypass (EARLY .. LATE .. FAT): engine/px_pedals.h */
 static const char *const PN_BBE[] = {"LO CONTOUR", "PROCESS"};   /* MAXIMIZER: the BBE process, fitted to the real unit: engine/px_pedals.h */
 static const char *const PN_VW[] = {"POSITION", "PEAK", "LEVEL"};   /* BST VOX FIXED WAH: the parked pedal's position (heel .. toe, shown in Hz), the peak's Q and height (R7), the boost 0..+12 dB: engine/px_pedals.h */
@@ -331,7 +332,11 @@ static const tdef T_SYN[PX_SYN_COUNT] = {
     {"ARCADE", 5, PN_BS_ARCADE}, {"HAMMOND", 5, PN_HAMMOND},
     {"SQUARE SYNTH", 4, PN_SYN},                       /* v99 (was SPECIAL FX) */
 };
-static const tdef T_BST[PX_BST_COUNT] = {{"", 0, 0}, {"EP BOOST", 2, PN_EP}, {"MAXIMIZER", 2, PN_BBE}, {"", 0, 0}, {"ENHANCE", 2, PN_ENH}, {"", 0, 0}, {"ACOUSTIC PRE", 5, PN_AP}, {"SIGNATURE", 5, PN_SIGNATURE}, {"RANGE MASTER", 4, PN_RM}};
+static const tdef T_BST[PX_BST_COUNT] = {
+    {"", 0, 0}, {"EP BOOST", 2, PN_EP}, {"MAXIMIZER", 2, PN_BBE}, {"", 0, 0}, {"ENHANCE", 2, PN_ENH},
+    {"", 0, 0}, {"ACOUSTIC PRE", 5, PN_AP}, {"SIGNATURE", 5, PN_SIGNATURE},
+    {"RANGE MASTER", 4, PN_RM}, {"SIXPENCE", 2, PN_SIXPENCE}
+};
 static const tdef T_DRV[PX_DRV_COUNT] = {{"FUZZ FACE", 5, PN_FF}, {"POLY OCT FUZZ", 5, PN_OCT_FUZZ}, {"ACOUSTIC DRIVE", 5, PN_AD}};   /* v99 */
 static const tdef T_FLT[PX_FLT_COUNT] = {{"FIXED WAH", 3, PN_VW}, {"ENVELOPE WAH", 4, PN_AWAH}, {"AUTO WAH", 4, PN_LWAH}};   /* v99 */
 /* v75: the SFX types that moved to the BST block and the BST type each became (-1: still an SFX type). The one place that lists them
@@ -1277,6 +1282,7 @@ static void rc_bst(px_engine *e)
     case PX_BST_EPBOOST: pxp_ep_set(&e->ep, (float)q[0], (float)q[1], e->sr); break;   /* GAIN, VOICE */
     case PX_BST_RANGEMASTER: pxrm_set(&e->range_master, e->sr, q, q[3]); break;
     case PX_BST_RANGEMASTER_LEGACY: pxrm_set(&e->range_master, e->sr, q, 50); break;
+    case PX_BST_SIXPENCE: px6_set(&e->sixpence, e->sr, q[0], q[1]); break;
     case PX_BST_ENHANCE: pxe_set(&e->enh, (float)q[0], (float)q[1]); break;   /* BETTER, LOUDER; the filter state is kept on a knob move (the mixes glide over 10 ms) */
     case PX_BST_ACOUSTIC: ap_set(&e->ap, e->sr, q); break;   /* LOW CUT, DEQUACK, BODY, NOTCH, LEVEL */
     case PX_BST_SIGNATURE: signature_set(&e->signature, e->sr, q); break;
@@ -1345,6 +1351,7 @@ static inline float bst_tick(px_engine *e, int type, float x)
     switch (type) {
     case PX_BST_RANGEMASTER:
     case PX_BST_RANGEMASTER_LEGACY: return pxrm_tick(&e->range_master, x);
+    case PX_BST_SIXPENCE: return px6_tick(&e->sixpence, x);
     case PX_BST_EPBOOST: return pxp_ep_tick(&e->ep, x);
     case PX_BST_MAXIMIZER: return pxp_bbe_tick(&e->bbe, x);
     case PX_BST_ENHANCE: return pxe_tick(&e->enh, x);
@@ -1905,6 +1912,7 @@ void px_engine_globals(px_engine *e, const px_global_t *g)
 static void bst_reset(px_engine *e)
 {
     memset(&e->range_master, 0, sizeof e->range_master);
+    memset(&e->sixpence, 0, sizeof e->sixpence);
     pxe_init(&e->enh, e->sr); pxp_ep_init(&e->ep, e->sr); pxp_bbe_init(&e->bbe, e->sr); memset(&e->ap, 0, sizeof e->ap);
     memset(&e->signature, 0, sizeof e->signature);
 }
@@ -2046,6 +2054,10 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
         uint8_t on = (uint8_t)((p->on[b] && !(e->shed >> b & 1)) || e->bfd[b] < 0);
         if (on && !e->run.on[b]) {
             e->bf[b] = e->bfa[b] = 0.0f;
+            if (b == PX_B_BST && p->type[b] == PX_BST_SIXPENCE) {
+                memset(&e->sixpence, 0, sizeof e->sixpence);
+                rc_bst(e);
+            }
             if (b == PX_B_PITCH && (p->type[b] == PX_PIT_POLYOCT_HQ || p->type[b] == PX_PIT_POG_HQ || p->type[b] == PX_PIT_POLY2_HQ))
                 memset(&e->erb_pitch, 0, sizeof e->erb_pitch);
             if (b == PX_B_PITCH && p->type[b] == PX_PIT_LOWEST_HQ) lowest_pitch_reset(e);

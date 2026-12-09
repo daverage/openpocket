@@ -88,6 +88,24 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   await ed.select(st.slot);
 }
 
+{
+  const sixpence = cat.blocks[9].types[9];
+  ok(sixpence?.name === "SIXPENCE" && sixpence.params.map((p) => p.name).join() === "VOLUME,GAIN",
+    "SIXPENCE: catalogue exposes BOOST type 9 with Volume and Gain");
+  await ed.set(9, 2, 0, 9);
+  const selected = (await ed.state()).preset;
+  ok(selected.type[9] === 9 && selected.p[9][0] === 50 && selected.p[9][1] === 50,
+    "SIXPENCE: selecting the model sets both controls to 50");
+  await ed.setParam(9, 0, 24);
+  await ed.setParam(9, 1, 71);
+  const edited = (await ed.state()).preset;
+  const restored = presetFromJSON(presetToJSON(edited, cat), cat, st.preset);
+  ok(!restored.warn.length && restored.preset.type[9] === 9 &&
+    restored.preset.p[9][0] === 24 && restored.preset.p[9][1] === 71,
+    "SIXPENCE: edited controls round-trip through the preset file");
+  await ed.select(st.slot);
+}
+
 // Three scenes use the same chain, recall unsaved edits and travel with a saved slot.
 {
   const slot = 51, delay = 7, reverb = 8;

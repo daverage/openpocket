@@ -7,7 +7,7 @@ import csv, os, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BLK = {"DYN": "PX_B_COMP", "PIT": "PX_B_PITCH", "SYN": "PX_B_SYN", "SFX": "PX_B_SFX", "EQ": "PX_B_EQ", "MOD": "PX_B_MOD", "DRV": "PX_B_DRIVE", "FLT": "PX_B_FILTER", "BST": "PX_B_BST"}
 LEVEL = {"LEVEL", "VOLUME", "LOUDER"}
-GAIN = {("BST", "EP BOOST"), ("BST", "RANGE MASTER")}        # GAIN is the boost's amount on these, not a drive
+GAIN = {("BST", "EP BOOST"), ("BST", "RANGE MASTER"), ("BST", "SIXPENCE")}        # GAIN is the boost's amount on these, not a drive
 out = []
 for r in csv.reader(open(sys.argv[1])):
     if r[0] != "knob": continue

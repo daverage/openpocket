@@ -21,6 +21,7 @@
 #include "wp10/px_tdshift.h"                         /* WP10 DOWN TUNE (host and firmware: built only with -DPX_DROPTUNE) */
 #include "px_pedals.h"                                /* the analogue pedal circuit models (RANGEMASTER, ...) */                                /* SFX ENHANCE's state (the engine holds one) */
 #include "px_range_master.h"
+#include "px_sixpence.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -39,7 +40,8 @@ extern "C" {
  * DRIVE / FUZZ and FILTER, so a preset is still 10 blocks. */
 enum { PX_B_GATE, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_SFX, PX_B_EQ, PX_B_MOD, PX_B_DRIVE, PX_B_FILTER,
        PX_B_BST, PX_NBLK };   /* v75: BST (PRE / BOOST) is appended last, so older presets keep their indices; it is processed where the preset's order puts it (by default after the gate) */
-enum { PX_BST_RANGEMASTER_LEGACY, PX_BST_EPBOOST, PX_BST_MAXIMIZER, PX_BST_VOXWAH, PX_BST_ENHANCE, PX_BST_FUZZFACE, PX_BST_ACOUSTIC, PX_BST_SIGNATURE, PX_BST_RANGEMASTER, PX_BST_COUNT };   /* stored BOOST / PREAMP type IDs (v99: VOXWAH and FUZZFACE reserved, moved to FILTER and DRIVE) */
+enum { PX_BST_RANGEMASTER_LEGACY, PX_BST_EPBOOST, PX_BST_MAXIMIZER, PX_BST_VOXWAH, PX_BST_ENHANCE, PX_BST_FUZZFACE,
+       PX_BST_ACOUSTIC, PX_BST_SIGNATURE, PX_BST_RANGEMASTER, PX_BST_SIXPENCE, PX_BST_COUNT };   /* stored BOOST / PREAMP type IDs (v99: VOXWAH and FUZZFACE reserved) */
 enum { PX_DRV_FUZZFACE, PX_DRV_OCTFUZZ, PX_DRV_ACOUSTIC, PX_DRV_COUNT };   /* v99 DRIVE / FUZZ: FUZZ FACE (was BST), POLY OCT FUZZ (was SYN), ACOUSTIC DRIVE (was SFX) */
 enum { PX_FLT_VOXWAH, PX_FLT_ENVWAH, PX_FLT_AUTOWAH, PX_FLT_COUNT };      /* v99 FILTER: FIXED WAH (was BST), ENVELOPE WAH, AUTO WAH (were SFX) */
 #define PX_NPAR 5
@@ -321,6 +323,7 @@ typedef struct px_engine_s {
     px_ad ad;                                          /* SFX ACOUSTIC DRIVE (v76): four biquads and the oversampling filter, about 450 bytes */
     px_ff ff;                                          /* BST FUZZ FACE: the two-transistor circuit, solved per sample (engine/px_pedals.h) */
     px_range_master range_master;
+    px_sixpence sixpence;
     px_enhance enh;                                    /* SFX ENHANCE v4 (about 40 bytes); set up by pxe_init in px_engine_init and when the SFX type or on/off changes */
     struct {                                           /* v99 DRIVE POLY OCT FUZZ (was SYNTH): its own octave bank, the Fuzz Face clipper, tone and level */
         px_erb_octave erb;

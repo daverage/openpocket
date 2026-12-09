@@ -23,7 +23,8 @@ the footswitches or web editor. Plug in a regular guitar and play without a spec
   Poly Shifter transposes the whole signal by up to an octave either way, with fine tuning, mix and attack controls. At exact octaves it uses the
   Poly Octave HQ voices. Octaver, Whammy, Harmonizer and Detune round out the pitch block.
 - **BOOST / PREAMP, DRIVE / FUZZ, FILTER and Valve stages.** BOOST / PREAMP includes Rangemaster, EP Boost, Maximizer,
-  Enhance, Acoustic Pre and Signature; DRIVE / FUZZ has Fuzz Face, Poly Oct Fuzz and Acoustic Drive; FILTER has Fixed Wah,
+  Enhance, Acoustic Pre, Signature and Sixpence. Sixpence is a treble boost with independent Volume and Gain.
+  DRIVE / FUZZ has Fuzz Face, Poly Oct Fuzz and Acoustic Drive. FILTER has Fixed Wah,
   Envelope Wah and Auto Wah. Use the separate 12AX7 Valve input stage alongside compression,
   with independent Drive and Level. The Noise Suppressor combines a gate, mains hum reduction and high-frequency
   hiss reduction.

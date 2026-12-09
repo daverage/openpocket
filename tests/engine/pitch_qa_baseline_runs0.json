@@ -1,7 +1,7 @@
 {
  "harness": "pitch_qa", "version": 1,
  "build": {"px_runs": 0, "sr": 44100, "block": 64, "max_block": 64, "compiler": "Apple LLVM 21.0.0 (clang-2100.1.1.101)"},
- "ram": {"engine_bytes": 56096, "erb_state_bytes": 2168, "erb_tables_bytes": 3276, "ps_ring_bytes": 8192},
+ "ram": {"engine_bytes": 56172, "erb_state_bytes": 2168, "erb_tables_bytes": 3276, "ps_ring_bytes": 8192},
  "meter_t50_ms": {"fc12": 35.329, "fc8": 53.061},
  "configs": [
   {"name": "poly2_hq", "type": 4, "family": "octave_down", "ratio": 0.50000, "knobs": [0,100,0,0,0], "metrics": {"pitch_err_cents": -1.181, "level_db": 0.537, "am_pct": 9.639, "onset_ms": 23.537, "release_ms": 94.739, "hi_level_db": 0.854, "up_pitch_err_cents": 0.056, "up_level_db": -1.176, "up_chord_level_db": -1.703, "up_chord_am_pct": 5.986, "dy_E2B2_unw_db": -0.883, "dy_E2B2_pres_db": -0.471, "dy_E2B2w_unw_db": 9.628, "dy_E2B2w_pres_db": 1.711, "dy_E2E3_unw_db": 3.442, "dy_E2E3_pres_db": -0.850, "dy_D2A2w_unw_db": 12.278, "dy_D2A2w_pres_db": 4.872, "dy_A1E2w_unw_db": 11.017, "dy_A1E2w_pres_db": 2.861, "dy_E2G2_unw_db": -3.031, "dy_E2G2_pres_db": -0.303, "stag_on_ms": 70.317, "chg_new_ms": 90.204, "chg_old_ms": 87.800, "chord_level_db": -0.481, "chord_am_pct": 10.362, "hum_db": -0.649, "silence_peak_db": -202.644, "loop_arpeggio_level_db": 0.083, "loop_arpeggio_peak_db": -1.488, "loop_arpeggio_hash": "dce10b20", "loop_chords_level_db": -0.505, "loop_chords_peak_db": -6.358, "loop_chords_hash": "c7b3bf2c", "loop_chug_level_db": -1.214, "loop_chug_peak_db": -2.917, "loop_chug_hash": "b3c12675", "loop_lead_level_db": -2.028, "loop_lead_peak_db": -10.975, "loop_lead_hash": "8faaffd7", "loop_riff_level_db": -1.209, "loop_riff_peak_db": -4.089, "loop_riff_hash": "1da69670"}},

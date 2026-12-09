@@ -8,6 +8,8 @@ static const px_level_law PX_LEVEL_LAW[] = {
     {PX_B_BST, 7, 4, {-12.00f, -6.00f, 0.00f, 6.00f, 12.00f}},   /* SIGNATURE LEVEL */
     {PX_B_BST, 8, 0, {-24.00f, -10.58f, 0.00f, 4.79f, 6.75f}},   /* RANGE MASTER VOLUME */
     {PX_B_BST, 8, 3, {-17.91f, -7.26f, 0.00f, 2.40f, 3.06f}},   /* RANGE MASTER GAIN */
+    {PX_B_BST, 9, 0, {-24.00f, -8.17f, 0.00f, 4.80f, 6.76f}},   /* SIXPENCE VOLUME */
+    {PX_B_BST, 9, 1, {-24.00f, -4.86f, 0.00f, 1.02f, 1.24f}},   /* SIXPENCE GAIN */
     {PX_B_DRIVE, 0, 1, {-24.00f, -19.97f, 0.00f, 5.98f, 11.98f}},   /* FUZZ FACE VOLUME */
     {PX_B_DRIVE, 1, 4, {-24.00f, -12.04f, 0.00f, 3.00f, 6.00f}},   /* POLY OCT FUZZ LEVEL */
     {PX_B_DRIVE, 2, 4, {-12.00f, -6.00f, 0.00f, 6.00f, 12.00f}},   /* ACOUSTIC DRIVE LEVEL */
