@@ -6,17 +6,17 @@
 *, *::before, *::after { box-sizing: border-box; min-width: 0; }
 
 :root {
-  --bg: oklch(0.155 0.006 150);
-  --surface: oklch(0.2 0.008 150);
-  --raised: oklch(0.25 0.009 150);
+  --bg: #161819;
+  --surface: #202325;
+  --raised: #282c2e;
   --hover: oklch(0.3 0.01 150);
   --line: oklch(0.34 0.01 150);
   --line-soft: oklch(0.27 0.008 150);
-  --ink: oklch(0.96 0.004 100);
+  --ink: #f2eee5;
   --dim: oklch(0.74 0.01 120);
   --faint: oklch(0.65 0.01 120);
-  --acc: oklch(0.8 0.165 75);
-  --acc-ink: oklch(0.22 0.05 75);
+  --acc: #ee9146;
+  --acc-ink: #161819;
   --acc-soft: color-mix(in oklch, var(--acc) 16%, transparent);
   --ok: oklch(0.8 0.17 150);
   --warn: oklch(0.85 0.14 90);

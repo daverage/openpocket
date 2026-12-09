@@ -65,7 +65,7 @@ gh repo view $full *> $null
 $exists = $LASTEXITCODE -eq 0
 if (-not $exists) {
   Step "Creating the public repository $full"
-  gh repo create $full --public --description "OpenPocket: open-source guitar firmware for the Donner Pocket X / M-VAVE BlackBox" --homepage $pages
+  gh repo create $full --public --description "Yet Another FX: open-source creative guitar effects firmware, an OpenPocket fork" --homepage $pages
   if ($LASTEXITCODE -ne 0) { Fail "creating the repository $full" }
 }
 $hasMain = $exists -and ("$(git ls-remote --heads "https://github.com/$full.git" main)".Trim() -ne "")
@@ -152,7 +152,7 @@ if ($SourceOnly) { Write-Host ""; Write-Host "Source only: no release, no instal
 $pk = @(Get-ChildItem "docs\firmware\*.fwsc" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
 if ($pk.Count -eq 0) { Fail "no package in docs\firmware: run build.bat first" }
 $notes = Join-Path $work "notes.md"
-$text = "OpenPocket $Tag`n`nInstall from the browser (Chrome / Edge): $pages`nPreset editor (v32 and newer): ${pages}editor.html`nWithout internet: INSTALL-OFFLINE.bat in the source.`n`nPackages: PocketX_$(900 + [int]$ver).fwsc (Donner Pocket X), BlackBox_$(900 + [int]$ver).fwsc (M-VAVE BlackBox).`nSource: https://github.com/$full/tree/$Tag"
+$text = "Yet Another FX (OpenPocket fork) $Tag`n`nInstall from the browser (Chrome / Edge): ${pages}install.html`nPreset editor (v32 and newer): ${pages}editor.html`nWithout internet: INSTALL-OFFLINE.bat in the source.`n`nPackages: PocketX_$(900 + [int]$ver).fwsc (Donner Pocket X), BlackBox_$(900 + [int]$ver).fwsc (M-VAVE BlackBox).`nSource: https://github.com/$full/tree/$Tag"
 $cl = "docs\CHANGELOG.md"
 if (Test-Path $cl) { $secs = [IO.File]::ReadAllText((Resolve-Path $cl)) -split "(?m)^## "; if ($secs.Count -gt 1) { $text += "`n`n## " + $secs[1] } }
 [IO.File]::WriteAllText($notes, $text, (New-Object Text.UTF8Encoding $false))
@@ -164,7 +164,7 @@ if ($LASTEXITCODE -eq 0) {
   if ($LASTEXITCODE -eq 0) { gh release edit $Tag --repo $full --draft=false --tag $Tag --notes-file $notes --latest }
 } else {
   Step "Creating the release $Tag"
-  gh release create $Tag @pk --repo $full --latest --title "OpenPocket $Tag" --notes-file $notes
+  gh release create $Tag @pk --repo $full --latest --title "Yet Another FX $Tag" --notes-file $notes
 }
 if ($LASTEXITCODE -ne 0) { Fail "the release $Tag" }
 
@@ -188,5 +188,6 @@ gh api -X POST "repos/$full/pages" -f "source[branch]=gh-pages" -f "source[path]
 Write-Host ""
 Write-Host "Repository:  https://github.com/$full" -ForegroundColor Green
 Write-Host "Release:     https://github.com/$full/releases/tag/$Tag" -ForegroundColor Green
-Write-Host "Installer:   $pages   (the first time, GitHub takes a minute or two)" -ForegroundColor Green
+Write-Host "Website:     $pages"
+Write-Host "Installer:   ${pages}install.html   (the first time, GitHub takes a minute or two)" -ForegroundColor Green
 Write-Host "Editor:      ${pages}editor.html" -ForegroundColor Green

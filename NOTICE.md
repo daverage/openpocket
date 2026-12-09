@@ -36,3 +36,7 @@ firmware uses the file you download from the maker; it is checked in your browse
 
 ## IDMT-SMT-Guitar V2 (research evaluation only, not distributed)
 Fraunhofer IDMT, Zenodo 10.5281/zenodo.7544110, CC BY-NC-ND 4.0. Used locally for FastTrack tracker evaluation (tests/archive/fasttrack); audio is neither modified nor redistributed. C. Kehling, J. Abesser, C. Dittmar, G. Schuller, "Automatic tablature transcription of electric guitar recordings by estimation of score- and instrument-related parameters", DAFx 2014.
+
+## Showdown (documentation renderer)
+
+Showdown 2.1.0 is distributed under the MIT licence, copyright (c) 2018,2021 ShowdownJS. The unmodified browser distribution and licence are in `docs/vendor/`. Source: https://github.com/showdownjs/showdown/tree/2.1.0. It is used only for the website documentation, not the firmware.

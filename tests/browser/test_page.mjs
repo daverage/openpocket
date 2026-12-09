@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// OpenPocket — the install page (docs/index.html) in a real browser (headless Chromium, Playwright), its Web MIDI
+// OpenPocket — the install page (docs/install.html) in a real browser (headless Chromium, Playwright), its Web MIDI
 // bridged to the simulated pedal (tests/devsim.c): Connect, then Install, as a user would; screenshots in OUTDIR.
 //   node tests/browser/test_page.mjs OUTDIR
 import { spawn, execFileSync } from "node:child_process";
@@ -20,7 +20,7 @@ execFileSync("python3", [join(ROOT, "tests", "fixtures.py"), join(FIX, "firmware
 cpSync(join(ROOT, "docs"), SITE, { recursive: true });
 cpSync(join(FIX, "firmware"), join(SITE, "firmware"), { recursive: true });
 
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".fwsc": "application/octet-stream" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".md": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".fwsc": "application/octet-stream" };
 const server = createServer((req, res) => {
   try {
     const p = join(SITE, decodeURIComponent(req.url.split("?")[0]).replace(/\/$/, "/index.html"));
@@ -80,20 +80,34 @@ let failed = 0;
 const ok = (c, what) => { console.log(`${what.padEnd(64)} ${c ? "ok" : "FAIL"}`); if (!c) failed++; };
 {
   const latest = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  const packages = ["PocketX", "BlackBox"].map((model) => ({ model, product: `${model}_1011`, file: `${model}_1011.fwsc` }));
-  await latest.route("**/firmware/manifest.json", (route) => route.fulfill({ json: { version: 111, packages } }));
-  await latest.goto(url);
-  await latest.waitForFunction(() => document.getElementById("pkgver").textContent === "v111 · build 1011");
-  ok(await latest.isVisible("#build1011"), "build 1011 shows its notes");
+  const packages = ["PocketX", "BlackBox"].map((model) => ({ model, product: `${model}_1012`, file: `${model}_1012.fwsc` }));
+  await latest.route("**/firmware/manifest.json", (route) => route.fulfill({ json: { version: 112, packages } }));
+  await latest.goto(url + "install.html");
+  await latest.waitForFunction(() => document.getElementById("pkgver").textContent === "v112 · build 1012");
+  ok(await latest.isVisible("#build1012"), "build 1012 shows its notes");
   await latest.click("#pkgfiles summary");
   const downloads = await latest.locator("#pkgdownloads a").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-  ok(downloads.join() === "firmware/PocketX_1011.fwsc,firmware/BlackBox_1011.fwsc", "downloads follow both model entries in the manifest");
+  ok(downloads.join() === "firmware/PocketX_1012.fwsc,firmware/BlackBox_1012.fwsc", "downloads follow both model entries in the manifest");
   const notes = await latest.request.get(url + "CHANGELOG.md");
-  ok(notes.ok() && (await notes.text()).includes("OpenPocket v111"), "the build 1011 release notes are available");
+  ok(notes.ok() && (await notes.text()).includes("OpenPocket v112"), "the build 1012 release notes are available");
   await latest.screenshot({ path: join(OUT, "page_v110.png"), fullPage: true });
+  await latest.goto(url);
+  ok(await latest.getByRole("heading", {name:/Small pedal/}).isVisible(), "YAFX product homepage is accessible");
+  ok(await latest.getByRole("link", {name:"Install YAFX"}).getAttribute("href")==="install.html", "homepage links to installer");
+  await latest.goto(url + "compare.html");
+  ok(await latest.getByRole("table").isVisible(), "formatted comparison table is accessible");
+  await latest.goto(url + "guide.html?doc=CHANGELOG");
+  await latest.waitForFunction(() => document.querySelector("#doc-content h1")?.textContent.includes("changelog"), null, {timeout:15000});
+  ok(/1064 runs/.test(await latest.locator("#doc-content").textContent()), "formatted changelog loads from Markdown");
+  await latest.goto(url + "guide.html?doc=SOUNDS-AND-CONTROLS#syn--waveform-following-synths");
+  await latest.waitForSelector("#syn--waveform-following-synths", {timeout:15000});
+  ok(await latest.locator("#doc-content table").count()>0, "effect guide has working GitHub-style anchors and rendered tables");
+  await latest.goto(url + "sounds.html");
+  await latest.fill("#effect-search","Sixpence");
+  ok(await latest.locator(".effect:visible").count()===1, "effects catalogue filters by name");
   await latest.close();
 }
-await page.goto(url);
+await page.goto(url + "install.html");
 await page.waitForTimeout(300);
 startSim();
 await page.waitForTimeout(300);
@@ -109,7 +123,7 @@ await page.waitForFunction(() => /PocketX_924/.test(document.getElementById("msg
   document.getElementById("msg").classList.contains("err"), null, { timeout: 240000 });
 const msg = await page.textContent("#msg");
 ok(/PocketX_924/.test(msg), `result: ${msg}`);
-ok(/OpenPocket v24/.test(msg) && await page.isVisible("#next") && /CHANGELOG\.md$/.test(await page.getAttribute("#notes", "href")), "the result names the version and links the editor and the release notes");
+ok(/OpenPocket v24/.test(msg) && await page.isVisible("#next") && /guide\.html\?doc=CHANGELOG$/.test(await page.getAttribute("#notes", "href")), "the result names the version and links the editor and the release notes");
 ok(await page.$$eval("#steps span", (s) => s.length > 0 && s.every((e) => e.className === "done")), "every stage shows done, none still lit");
 await page.waitForTimeout(1500);
 ok(/OpenPocket v24/.test(await page.textContent("#d-fw")), "the page now sees OpenPocket v24");

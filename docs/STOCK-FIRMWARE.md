@@ -1752,7 +1752,7 @@ interrupt only moves buffers and plans the next event, so its time is tens of mi
   - the controller run only when something waits for it;
   - the stock firmware's advertising interval and link-parameter requests.
 
-  [BLUETOOTH.md](BLUETOOTH.md) lists the choices.
+  [BLUETOOTH.md](https://github.com/daverage/openpocket/blob/archive/pre-gold/docs/BLUETOOTH.md) lists the choices.
 - **The supplies.** The stock firmware always runs at VDC14 1.60 V and SYSVDD 1.38 V (AUDIO-SDK.md, v30), and its radio
   with them. OpenPocket runs at the boot loader's 1.40 V and 1.26 V (v33). On the pedal, v41's first builds with the radio
   on lost the second core to misreads (`BYP` everywhere) and crashed once on a bad pointer: the radio now starts only
