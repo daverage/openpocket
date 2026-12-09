@@ -134,14 +134,14 @@ const GATE = {
     const seen = app.access ? [...app.access.inputs.values()].filter((i) => i.state !== "disconnected").map((i) => i.name || "unnamed device") : [];
     return [
       h("h1", { text: "No pedal answered" }),
-      h("p", { id: "seen", text: seen.length ? `The browser sees ${seen.length === 1 ? "this MIDI device" : "these MIDI devices"}: ${seen.join(", ")}. None answered using the compatible editor protocol.` : "The browser sees no MIDI device at all." }),
+      h("p", { id: "seen", text: seen.length ? `The browser sees ${seen.length === 1 ? "this MIDI device" : "these MIDI devices"}: ${seen.join(", ")}. None responded to the YAFX editor.` : "No USB MIDI devices are visible to this browser." }),
       h("ul", { class: "check" },
         h("li", { text: "Is the pedal switched on and past its start screen?" }),
         h("li", { text: "Does the cable carry data? Many USB-C cables only charge." }),
-        h("li", {}, "Does it run compatible YAFX firmware? ", h("a", { href: "install.html", text: "Install or update it" }), "."),
+        h("li", {}, "Is YAFX firmware installed on your BlackBox or Pocket X? ", h("a", { href: "install.html", text: "Open the YAFX installer" }), "."),
         h("li", { text: "Is another tab or program using it (the installer, a DAW)? Close that first." })),
       connectBtn("Try again"),
-      h("p", { class: "dim", text: "The editor also tries again by itself as soon as a device is plugged in." }),
+      h("p", { class: "dim", text: "YAFX Editor automatically retries when you plug in a MIDI device. You can also select Try again." }),
     ];
   },
   loading: () => [

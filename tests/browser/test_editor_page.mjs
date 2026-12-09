@@ -107,6 +107,8 @@ await shot("editor_1_idle.png");
 await page.click("#connect");
 await page.waitForSelector('body[data-conn="notfound"]', { timeout: 5000 });
 ok(/No pedal answered/.test(await text("#gate")) && /Foot Controller/.test(await text("#seen")), "no pedal: the reasons to check, and the MIDI devices the browser does see");
+ok(/Is YAFX firmware installed/.test(await text("#gate")) && !/OpenPocket v32/.test(await text("#gate")), "retry screen uses YAFX guidance");
+ok(await page.locator("#gate").getByRole("link", {name:"Open the YAFX installer"}).getAttribute("href")==="install.html", "retry link opens dedicated installer");
 await shot("editor_1_no_pedal.png");
 startSim();
 await page.waitForSelector('body[data-conn="ready"]', { timeout: 20000 });
