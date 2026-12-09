@@ -317,7 +317,7 @@ static void fm1_fault(const fm1_crash_t *c)
 #define ENC_MASK 0x3u      /* PC0=A, PC1=B */
 #ifndef OP_VERSION_NUM                  /* a test channel build (firmware/build.sh, OP_CHANNEL) sets its own number and tag */
 #define OP_VERSION_NUM "113"  /* YAFX rebrand: names and screens only, no DSP change */
-#define OP_BUILD_NUM "1007"   /* v100: the build is 900 + the version; from v100 on it no longer reads "9" + the version */
+#define OP_BUILD_NUM "1013"   /* the build is 900 + the version (tests/test_version_sync.mjs checks it; it read "1007" by mistake from v108 to v112) */
 #endif
 #ifndef OP_TAG
 #define OP_TAG ""

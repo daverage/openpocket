@@ -60,11 +60,11 @@
     </details>
   </section>
 
-  <section class="card" id="build1012">
-    <h2>What’s new in build 1012</h2>
+  <section class="card" id="build1013">
+    <h2>What’s new in build 1013</h2>
     <ul>
-      <li>LO-FI RADIO is now exactly the dry sound at MIX 0 (its level boost faded in 2 dB too early). The stock sound is unchanged.</li>
-      <li>Everything else, including the clean-up of v111, is as before.</li>
+      <li>The pedal is now called YAFX: start-up and safe-mode screens, and its USB name (it shows as a new device once). The sound is unchanged.</li>
+      <li>Pedals on earlier OpenPocket-fork builds update directly; no stock firmware is needed. Presets are kept.</li>
     </ul>
     <div class="row links"><a href="guide.html?doc=CHANGELOG">Release notes</a><a href="guide.html?doc=USB-AUDIO#reamp-mode-v110">Reamp guide</a><a href="guide.html?doc=SOUNDS-AND-CONTROLS">Pedal controls guide</a></div>
   </section>
@@ -183,7 +183,7 @@ async function loadManifest() {
     if (!Number.isInteger(m.version) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version} · build ${900 + m.version}`;
-    if (m.version < 112) $("build1012").hidden = true;
+    if (m.version < 113) $("build1013").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;

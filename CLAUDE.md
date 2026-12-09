@@ -49,6 +49,17 @@ Numerical rule: the pedal has no hardware sqrt and does not fuse multiply-add. T
 - No build outputs are committed, except `tools/sim/px_engine.wasm` (+ its `.sources` hash).
 - `PUBLISH-*.bat` are the maintainer's Windows release tools; `main` on GitHub is overwritten from the local folder on publish.
 
+## Version bump (do ALL of these; `node tests/test_version_sync.mjs` fails if one is missed)
+
+Build = 900 + version (v113 = build 1013). When the version changes:
+1. `firmware/openpocket.c`: `OP_VERSION_NUM` and `OP_BUILD_NUM` (the build number the pedal reports as `PocketX_NNNN`; it sat at "1007" for v108-v112).
+2. `docs/CHANGELOG.md`: a new top entry `## YAFX vNNN · build NNNN`.
+3. `docs/install.html`: the "What's new" card (`id="buildNNNN"`, heading, bullets) and its gate `m.version < NNN`.
+4. Baseline labels in `docs/compare.html`, `docs/sounds.html`, `docs/DIFFERENCES-FROM-UPSTREAM.md` (the version, and the build where given), and the file name in `docs/firmware/README.md`.
+5. `tests/browser/test_page.mjs`: the manifest fixture (`version`, `_NNNN`, card id, notes text).
+6. Rebuild: `make package` regenerates `manifest.json` and the `.fwsc` names; publish to gh-pages and the release only when asked.
+Never change the loader identity `ota-OpenPocket_900` or the SysEx/VID/PID for a version bump.
+
 ## Build and verify
 
 - Follow [docs/BUILDING.md](docs/BUILDING.md) for toolchain setup and packaging. `make doctor` checks prerequisites, and `make package` builds the firmware and installer packages.

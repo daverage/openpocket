@@ -6,7 +6,7 @@ The guides use the local vendored Showdown renderer to display canonical Markdow
 
 ## Release and publish
 
-The homepage reads the deployed manifest; the comparison and catalogue have a labelled v112 baseline. Review them for new releases. Do not change firmware version or tag solely for a site update.
+The homepage reads the deployed manifest; the comparison and catalogue have a labelled baseline (the current version; `tests/test_version_sync.mjs` checks it). Review them for new releases. Do not change firmware version or tag solely for a site update.
 
 Preview locally with `python3 -m http.server 8765 --directory docs` and open http://localhost:8765/. The actual USB installer requires packages from `make package` and Chrome/Edge. `make serve` continues to open the installer directly.
 

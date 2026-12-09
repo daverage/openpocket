@@ -216,6 +216,8 @@ $CC -O1 -Wall -Wno-unused-function -o build/devsim tests/devsim.c
 if [ -n "$1" ]; then echo "== packages"; python3 tests/test_pxpkg.py "$1"; fi
 echo "== installer"
 node tests/test_installer.mjs "$1"
+echo "== version numbers agree (firmware, changelog, installer, docs, page test)"
+node tests/test_version_sync.mjs
 echo "== flasher (tools/flash.mjs)"
 node tests/test_flash.mjs
 echo "== build entry point (tools/op.mjs)"
