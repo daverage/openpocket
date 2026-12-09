@@ -102,7 +102,7 @@ const slide = async (sel, frac) => { const b = await page.locator(sel).boundingB
 // ---- first run, no pedal, then the pedal appears ----
 await page.goto(url);
 await sleep(300);
-ok(await page.isVisible("#connect") && /Connect your pedal/.test(await text("#gate")), "first run: what to do, one Connect button");
+ok(await page.isVisible("#connect") && /Connect to YAFX Editor/.test(await text("#gate")), "first run: what to do, one Connect button");
 await shot("editor_1_idle.png");
 await page.click("#connect");
 await page.waitForSelector('body[data-conn="notfound"]', { timeout: 5000 });
