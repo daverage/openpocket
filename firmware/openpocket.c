@@ -373,7 +373,7 @@ static void fm1_fault(const fm1_crash_t *c)
 #define PH_DIR  (*(volatile uint32_t *)0x501C8u)
 #define ENC_MASK 0x3u      /* PC0=A, PC1=B */
 #ifndef OP_VERSION_NUM                  /* a test channel build (firmware/build.sh, OP_CHANNEL) sets its own number and tag */
-#define OP_VERSION_NUM "109"  /* discard the held press used to assign a stomp action */
+#define OP_VERSION_NUM "110"  /* reamp: REAMP, REAMP IN and REAMP OUT on the MIDI page and in the editor */
 #define OP_BUILD_NUM "1007"   /* v100: the build is 900 + the version; from v100 on it no longer reads "9" + the version */
 #endif
 #ifndef OP_TAG
