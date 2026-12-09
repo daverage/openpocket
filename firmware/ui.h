@@ -1720,7 +1720,12 @@ static void ui_press(int b, uint32_t now)   /* a button's plain press: at its pr
     if (ui_stomp && (b == UB_FX || (b >= UB_MOD && b <= UB_REV)) && ug.fs_b >= 0 && (ug.held >> ug.fs_b & 1u)) {
         /* v48: a footswitch held in STOMP mode, a block button: assign it (its own toggle at the press taken back) */
         int i = ui_fs_idx(ug.fs_b);
-        if (!ug.fs_set) { if (ug.fs_dir) ui_fs_toggle(i); ug.fs_set = 1; ug.fs = -1; }
+        if (!ug.fs_set) {
+            if (ug.fs_dir) ui_fs_toggle(i);
+            ug.fs_set = 1;
+            ug.fs = -1;
+            ug.gt[i] = 0;
+        }
         ui_fs_assign(i, b);
         return;
     }

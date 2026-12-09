@@ -107,14 +107,14 @@ footer a,.note a{color:inherit}
     </details>
   </section>
 
-  <section class="card" id="build1008">
-    <h2>What’s new in build 1008</h2>
+  <section class="card" id="build1009">
+    <h2>What’s new in build 1009</h2>
     <ul>
       <li>Edit hold and double-tap footswitch assignments on the pedal. Either switch defaults to Next Patch on a double tap in Stomp and Scene modes.</li>
       <li>Press FX + PUSH from PLAY when SHED appears to restore paused effect blocks.</li>
       <li>Sixpence treble boost with independent Gain and Volume and hardware-calibrated headroom. Lowest Octave HQ gains improved low-note tracking.</li>
     </ul>
-    <div class="row links"><a href="WHATS-NEW-v108.md">Build 1008 release notes</a><a href="SOUNDS-AND-CONTROLS.md">Pedal controls guide</a></div>
+    <div class="row links"><a href="WHATS-NEW-v109.md">Build 1009 release notes</a><a href="SOUNDS-AND-CONTROLS.md">Pedal controls guide</a></div>
   </section>
 
   <section class="card">
@@ -221,7 +221,7 @@ let sawV21 = false;
 
 if (!navigator.requestMIDIAccess) { $("nomidi").hidden = false; $("connect").disabled = true; }
 $("testchan").hidden = !CHANNEL;
-$("build1008").hidden = !!CHANNEL;
+$("build1009").hidden = !!CHANNEL;
 
 async function loadManifest() {
   try {
@@ -231,7 +231,7 @@ async function loadManifest() {
     if (!Number.isInteger(m.version) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version} · build ${900 + m.version}` + (CHANNEL ? ` (${CHANNEL})` : "");
-    if (m.version < 108) $("build1008").hidden = true;
+    if (m.version < 109) $("build1009").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;
