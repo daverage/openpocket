@@ -6,7 +6,7 @@
  *
  *   default order: IN -> GATE -> BOOST -> DYNAMICS -> PITCH -> SYNTH -> FILTER -> DRIVE -> SPECIAL FX -> EQ -> MOD -> OUT
  *   v29: each preset carries its own block order (order[]). v70: no amp, cabinet, drive or NAM. v75: 10 blocks (BST, the pre / boost block, after the gate by default).
- *   v99: DELAY and REVERB removed; their two places are DRIVE / FUZZ and FILTER (px_preset_from_v98 converts a preset of the old layout).
+ *   v99: DELAY and REVERB removed; their two places are DRIVE / FUZZ and FILTER.
  *
  * Models are voiced from published circuit analyses (ElectroSmash, Electric Druid, Rob Robinette,
  * Duncan Amps, Celestion/Jensen datasheets, Boss/Roland/Ampeg manuals...) — see docs/SOUNDS-AND-CONTROLS.md.
@@ -120,7 +120,6 @@ int px_valve_drive_db(int control);
 
 void px_preset_base(px_preset_t *p);        /* v75: the blank sound every factory preset starts from (the gate on, the rest off, LEVEL 0 dB), for tests and tools that need a plain starting point */
 void px_preset_canonical(px_preset_t *p);   /* v75: the three pedals that were SFX types move to the BST block (an SFX type that is a tombstone now), then px_block_canonical for every block */
-void px_preset_from_v98(px_preset_t *p);    /* v99: a preset of the old layout (blocks 7, 8 DELAY and REVERB): those dropped, the moved types to DRIVE / FUZZ, FILTER and SYNTH, then canonical */
 void px_order_default(uint8_t *order);
 int  px_order_valid(const uint8_t *order);   /* 1 = a permutation of 0..PX_NBLK-1 */
 
@@ -416,12 +415,6 @@ extern uint32_t (*px_clock)(void);      /* v38: set by the firmware: px_engine.p
 #ifndef PX_WP4_ERB
 #define PX_WP4_ERB 1                                  /* WP4 design B (engine/px_erb_par.h): default ON since the WP8 freeze (configuration 3); -DPX_WP4_ERB=0 builds the earlier cores (the simulator engine) */
 #endif
-#ifndef PX_WP4_CHECK
-#define PX_WP4_CHECK 0                                /* WP4 on-device parity check (a research image only): CPU1 re-runs the single-core bank on sampled calls and compares */
-#endif
-#if PX_WP4_CHECK && !PX_WP4_ERB
-#error "PX_WP4_CHECK needs PX_WP4_ERB"
-#endif
 #if PX_WP4_ERB
 extern int (*px_wp4_fork)(void (*fn)(uint32_t), uint32_t arg);   /* the firmware's: hand a function to the second core (1 = taken) */
 extern int (*px_wp4_join)(void);                                  /* ...and wait for it (0 done, < 0 it failed) */
@@ -440,23 +433,8 @@ void px_bs_lane_b(uint32_t arg);                                  /* v107: the b
 extern uint32_t px_bs_m;
 void px_eo_lane_b(uint32_t arg);                                  /* v107: OCT FUZZ's bank, the second core's range (px_erb_par.h) */
 extern uint32_t px_eo_m;
-#if PX_WP4_CHECK
-void px_wp4_check_lane(uint32_t arg);
-int px_wp4_chk_pending(void);                                     /* a sampled call was handed to the second core: join it (fm1_cpu1_wait), then take */
-void px_wp4_chk_drop(void);                                       /* ... or forget it, when the join failed */
-int px_wp4_chk_take(uint32_t *result);                            /* its verdict, once: mismatching output words | 1<<16 if the final state differs; 0xFFFFFFFF = discarded */
-#endif
 #endif
 
-#ifndef OP_C2PROBE
-#define OP_C2PROBE 0                                  /* WP4 contention probe (firmware/px_c2probe.h): research flag, off in the release */
-#endif
-#if OP_C2PROBE
-void px_c2p_init(px_engine *e);                       /* private workload state; needs the engine's init done */
-int  px_c2p_guard_ok(void);                           /* 1 = the guard words around the private blocks are intact */
-void px_c2p_erb_chunk(const px_engine *e);            /* W0: 4 samples through a private ERB bank (e is only an address) */
-void px_c2p_drive_chunk(void);                        /* W1: 8 samples through a private Fuzz Face clipper, oversampled */
-#endif
 #ifdef __cplusplus
 }
 #endif

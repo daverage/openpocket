@@ -65,78 +65,6 @@ typedef struct {
 } erb_l_job;
 static erb_l_job px_wp4_job PX_POOL_TAIL(wp4job);
 px_wp4_stat_t px_wp4_stat;
-#if PX_WP4_CHECK
-/* The on-device parity check (a research image, never the timing image): every PX_WP4_CHK_EVERY-th call, CPU0 copies the bank's state and
- * input before the call and keeps the output and a hash of the state after it; CPU1 then runs the ORIGINAL single-core bank (erb_octaves,
- * on the copy) over the same 64 samples and compares every output word and the final state, bit for bit. A mismatch is a number in E3. */
-#ifndef PX_WP4_CHK_EVERY
-#define PX_WP4_CHK_EVERY 64u
-#endif
-#define PX_WP4_CHK_DISCARD 0xFFFFFFFFu
-typedef struct {
-    px_erb_octave st;                                   /* the single-core bank's copy of the state as the call found it */
-    float in[PX_MAX_BLOCK], out[PX_MAX_BLOCK];
-    float up, down, range;
-    const px_engine *e;
-    uint32_t n, pogsum, post, calls;
-    uint32_t armed, posted;                             /* the master's own: a sample is in flight or its verdict unread; it is handed to the second core (cleared by the master after its join) */
-    uint32_t have, result;                              /* the second core's: written before the job ends, read by the master after the join */
-} px_wp4_chk_t;
-static px_wp4_chk_t px_wp4_chk PX_POOL_TAIL(wp4chk);
-px_erb_octave *const px_wp4_shadow_st = &px_wp4_chk.st;
-static uint32_t erb_l_hash(const void *p, size_t bytes)
-{
-    const uint32_t *w = (const uint32_t *)p;
-    uint32_t h = 2166136261u;
-    for (size_t i = 0; i < bytes / 4u; i++) h = (h ^ w[i]) * 16777619u;
-    return h;
-}
-static uint32_t erb_l_cfg(const px_engine *e) { return erb_l_hash(&e->pog, sizeof e->pog) ^ (uint32_t)e->up_stab; }
-static inline uint32_t erb_l_bits(float f) { union { float f; uint32_t u; } v = { .f = f }; return v.u; }
-void px_wp4_check_lane(uint32_t arg)                    /* on the second core */
-{
-    (void)arg;
-    px_wp4_chk_t *const c = &px_wp4_chk;
-    float o[PX_MAX_BLOCK];
-    for (uint32_t k = 0; k < c->n; ++k) o[k] = erb_octaves(c->e, &c->st, c->in[k], c->up, c->down, c->range);
-    uint32_t bad = 0;
-    for (uint32_t k = 0; k < c->n; ++k) bad += erb_l_bits(o[k]) != erb_l_bits(c->out[k]);
-    if (erb_l_hash(&c->st, sizeof c->st) != c->post) bad |= 1u << 16;
-    c->result = erb_l_cfg(c->e) != c->pogsum ? PX_WP4_CHK_DISCARD : bad;   /* (a knob change under it: the voicing differs, not a verdict) */
-    c->have = 1;
-}
-int px_wp4_chk_pending(void) { return (int)px_wp4_chk.posted; }
-void px_wp4_chk_drop(void) { px_wp4_chk.posted = px_wp4_chk.armed = 0; }                 /* the job was dropped (CPU1 retired) */
-int px_wp4_chk_take(uint32_t *r)
-{
-    if (!px_wp4_chk.have) return 0;
-    px_wp4_chk.have = 0; px_wp4_chk.posted = 0; px_wp4_chk.armed = 0;
-    *r = px_wp4_chk.result;
-    return 1;
-}
-static int erb_l_chk_begin(const px_engine *e, const px_erb_octave *s, const float *in, int n, float up, float down, float range)
-{
-    px_wp4_chk_t *const c = &px_wp4_chk;
-    if (++c->calls % PX_WP4_CHK_EVERY || c->armed) return 0;
-    c->st = *s;
-    for (int k = 0; k < n; ++k) c->in[k] = in[k];
-    c->e = e; c->n = (uint32_t)n; c->up = up; c->down = down; c->range = range;
-    c->pogsum = erb_l_cfg(e);
-    return 1;
-}
-static void erb_l_chk_end(const float *out, int n, const px_erb_octave *s)
-{
-    px_wp4_chk_t *const c = &px_wp4_chk;
-    for (int k = 0; k < n; ++k) c->out[k] = out[k];
-#ifdef PX_WP4_TEST_TAMPER                                /* (the host test: the checker must see this) */
-    c->out[3] += 1e-6f;
-#endif
-    c->post = erb_l_hash(s, sizeof *s);
-    c->armed = 1;
-    if (px_wp4_fork && px_wp4_fork(px_wp4_check_lane, 0u)) c->posted = 1;
-    else { c->result = PX_WP4_CHK_DISCARD; c->have = 1; }   /* (CPU1 busy or retired: no verdict; the master takes it) */
-}
-#endif
 
 /* the firmware's hands: post a function to the second core (1 = taken) and wait for it (0 = done, < 0 = it failed). Both none on the host:
  * the master then runs both ranges itself, one after the other (the same code, so the host tests cover it) */
@@ -303,9 +231,6 @@ static __attribute__((noinline)) int erb_octaves_par(const px_engine *e, px_erb_
     if (n <= 0 || n > PX_MAX_BLOCK || !erb_l_eligible(e, s, up, down)) return 0;
     erb_l_job *const j = &px_wp4_job;
     const unsigned pos0 = s->pos, pos20 = s->pos2;
-#if PX_WP4_CHECK
-    const int chk = erb_l_chk_begin(e, s, in, n, up, down, range_in);
-#endif
     const float rng = e->pog.ranged ? range_in : (float)ERB_P_BANDS;
     j->st = s; j->range = rng; j->up = up; j->down = down; j->down2 = s->down2; j->dsq = e->pog.dsq;
     j->gate = rng < (float)ERB_P_BANDS; j->use_down = down != 0.0f; j->use_down2 = s->down2 != 0.0f;
@@ -396,9 +321,6 @@ static __attribute__((noinline)) int erb_octaves_par(const px_engine *e, px_erb_
             pos = (pos + 1) & 31;
         }
     }
-#if PX_WP4_CHECK
-    if (chk) erb_l_chk_end(out, n, s);
-#endif
     return 1;
 }
 

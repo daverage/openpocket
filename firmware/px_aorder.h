@@ -33,20 +33,9 @@ static void a_enc(void *priv, uint8_t *data, int len, uint8_t ch)     /* guitar 
 {
     (void)priv;
     if (ch != 1u) return;
-#if OP_UADEV
-    uad_enc(fm1_ticks());
-#endif
-#if OP_E3
-    const uint32_t e3_t0 = fm1_ticks();                /* WP2-E3: the gap since the last a_enc, and this a_block's time */
-    if (e3_gap_last) e3_add(&e3_c0[E3_C0_GAP], e3_t0 - e3_gap_last, E3_LIM_GAP);
-    e3_gap_last = e3_t0;
-#endif
     int32_t *const d = a_dq && fm1_ticks() - a_dqt < A_ORDER_TICKS ? a_dq : 0;
     a_dq = 0;
     a_block(data, len);
-#if OP_E3
-    e3_add(&e3_c0[E3_C0_ENC], fm1_ticks() - e3_t0, E3_LIM_ENC);
-#endif
     if (d) a_send(d, a_dqn);
     else a_encd = 1;
 }

@@ -10,7 +10,6 @@
 #include <string.h>
 #include "px_dsp.h"
 #include "px_midi.h"
-#include "px_ble_midi.h"
 
 static int failed;
 static void ok(int c, const char *what) { printf("%-76s %s\n", what, c ? "ok" : "FAIL"); if (!c) failed++; }
@@ -263,39 +262,6 @@ int main(void)
         ok(p.on[PX_B_FILTER] && p.on[PX_B_MOD] && p.on[PX_B_SYN] && p.on[PX_B_PITCH] && p.on[PX_B_SFX], "CC 16 FILTER, 14 MOD, 11 SYNTH, 10 PITCH, 12 SFX");
         q = p;
         ok(px_midi_cc_apply(&p, 0, 0, &mv, &ms) == 0 && px_midi_cc_apply(&p, 7 + 0, 0, &mv, &ms) == 0 && !memcmp(&p, &q, sizeof p), "CC 0 (bank select) still does nothing");
-    }
-
-    /* ---- a BLE MIDI write -> the same event packets as USB ---- */
-    {
-        px_blem_t b = {0};
-        uint32_t o[8];
-        uint8_t choc[] = {0x80, 0x8E, 0xB1, 0x00, 0x7F};               /* the Chocolate Plus, footswitch A, as captured */
-        ok(px_blem_parse(&b, choc, sizeof choc, o, 8) == 1 && o[0] == cc_pkt(1, 0, 127), "BLE: the Chocolate's write is CC 0 = 127 on channel 2");
-        ok(px_midi_decode(&omni, o[0]).type == PXM_CC, "BLE: and it decodes as a USB packet does");
-        uint8_t pc[] = {0x80, 0x81, 0xC2, 0x05};
-        ok(px_blem_parse(&b, pc, sizeof pc, o, 8) == 1 && o[0] == pc_pkt(2, 5), "BLE: Program Change has one data byte");
-        uint8_t two[] = {0x93, 0xA0, 0xB0, 24, 127, 0xA1, 0xC0, 3};
-        ok(px_blem_parse(&b, two, sizeof two, o, 8) == 2 && o[0] == cc_pkt(0, 24, 127) && o[1] == pc_pkt(0, 3), "BLE: two messages in one write");
-        uint8_t run[] = {0x80, 0x80, 0xB0, 24, 127, 25, 0, 0x85, 26, 64};
-        ok(px_blem_parse(&b, run, sizeof run, o, 8) == 3 && o[1] == cc_pkt(0, 25, 0) && o[2] == cc_pkt(0, 26, 64),
-           "BLE: running status, with and without a timestamp");
-        uint8_t rt[] = {0x80, 0x80, 0xB0, 24, 127, 0x81, 0xF8, 0x82, 25, 1};
-        ok(px_blem_parse(&b, rt, sizeof rt, o, 8) == 3 && px_midi_decode(&omni, o[1]).type == PXM_IGNORE && o[2] == cc_pkt(0, 25, 1),
-           "BLE: a clock between messages keeps the running status");
-        uint8_t nohdr[] = {0x00, 0x80, 0xB0, 24, 127};
-        ok(px_blem_parse(&b, nohdr, sizeof nohdr, o, 8) == 0, "BLE: no header bit: not a packet");
-        uint8_t cut[] = {0x80, 0x80, 0xB0, 24};
-        ok(px_blem_parse(&b, cut, sizeof cut, o, 8) == 0, "BLE: a message cut short is dropped");
-        ok(px_blem_parse(&b, cut, 1, o, 8) == 0 && px_blem_parse(&b, cut, 0, o, 8) == 0, "BLE: empty writes give nothing");
-        uint8_t nostat[] = {0x80, 24, 127};
-        ok(px_blem_parse(&b, nostat, sizeof nostat, o, 8) == 0, "BLE: running status does not reach over from the last write");
-        uint8_t sx1[] = {0x80, 0x80, 0xF0, 1, 2, 3}, sx2[] = {0x80, 4, 5, 0x81, 0xF7, 0x82, 0xB0, 24, 127};
-        ok(px_blem_parse(&b, sx1, sizeof sx1, o, 8) == 0 && b.sysex == 1, "BLE: SysEx is skipped");
-        ok(px_blem_parse(&b, sx2, sizeof sx2, o, 8) == 1 && o[0] == cc_pkt(0, 24, 127) && !b.sysex, "BLE: a SysEx that runs over two writes ends, and what follows counts");
-        uint8_t sc[] = {0x80, 0x80, 0xF3, 7, 0x81, 0xB0, 24, 1};
-        ok(px_blem_parse(&b, sc, sizeof sc, o, 8) == 1 && o[0] == cc_pkt(0, 24, 1), "BLE: system common messages are skipped with their data");
-        uint8_t full[] = {0x80, 0x80, 0xB0, 24, 1, 25, 2, 26, 3};
-        ok(px_blem_parse(&b, full, sizeof full, o, 2) == 2, "BLE: never more than the room given");
     }
 
     {

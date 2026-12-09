@@ -3,7 +3,7 @@
 #      the commits of openpocket.bundle are merged in when it is here (history), then the folder's files are
 #      committed on top. Never forced: GitHub's own history (edits made on the site) is kept underneath.
 #      The tag vNN is set on that commit.
-#   2. the release vNN: the .fwsc packages build.bat made (docs\firmware), notes from docs\WHATS-NEW-*.md
+#   2. the release vNN: the .fwsc packages build.bat made (docs\firmware), notes from the newest section of docs\CHANGELOG.md
 #   3. the web installer on GitHub Pages (branch gh-pages: docs\ with the packages)
 #   -SourceOnly: step 1 only (no build needed)
 # Uses your own Git and GitHub CLI (gh) and your own GitHub login. gh-pages is generated: it is replaced each time.
@@ -153,8 +153,8 @@ $pk = @(Get-ChildItem "docs\firmware\*.fwsc" -ErrorAction SilentlyContinue | For
 if ($pk.Count -eq 0) { Fail "no package in docs\firmware: run build.bat first" }
 $notes = Join-Path $work "notes.md"
 $text = "OpenPocket $Tag`n`nInstall from the browser (Chrome / Edge): $pages`nPreset editor (v32 and newer): ${pages}editor.html`nWithout internet: INSTALL-OFFLINE.bat in the source.`n`nPackages: PocketX_$(900 + [int]$ver).fwsc (Donner Pocket X), BlackBox_$(900 + [int]$ver).fwsc (M-VAVE BlackBox).`nSource: https://github.com/$full/tree/$Tag"
-$wn = Get-ChildItem "docs\WHATS-NEW-*.md" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
-if ($wn) { $text += "`n`n" + [IO.File]::ReadAllText($wn.FullName) }
+$cl = "docs\CHANGELOG.md"
+if (Test-Path $cl) { $secs = [IO.File]::ReadAllText((Resolve-Path $cl)) -split "(?m)^## "; if ($secs.Count -gt 1) { $text += "`n`n## " + $secs[1] } }
 [IO.File]::WriteAllText($notes, $text, (New-Object Text.UTF8Encoding $false))
 gh release view $Tag --repo $full *> $null
 if ($LASTEXITCODE -eq 0) {

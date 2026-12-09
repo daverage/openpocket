@@ -22,11 +22,7 @@
 #define ED_PROTO 18u                             /* 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
 #define ED_NAME_MAX 13u
 #define ED_P_SIZE PX_PRESET_BASE_SIZE          /* the name, then per block on, type, 5 settings and its place in the order: v75: 10 blocks, 94 bytes; v70: 9, 86 */
-#if OP_UADEV
-#define ED_UA_STATS 40u                         /* (the measurement option's figures after the 20, px_uaudio.h) */
-#else
 #define ED_UA_STATS 20u                         /* USB_AUDIO's counts after the state (ed_ua_stat 1..20) */
-#endif
 #ifndef ED_STATS
 #define ED_STATS 6u                             /* PING's figures after the flags (ed_stat): the Bluetooth test image has 8 */
 #endif
@@ -39,13 +35,7 @@ enum { ED_INFO = 1, ED_CAT_BLOCK, ED_CAT_TYPE, ED_TEXTS, ED_STATE, ED_SET, ED_OR
        ED_FOOTSWITCH,                                          /* v48: 29 */
        ED_SHED,                                                /* v75: 30 */
        ED_GLOBAL, ED_TUNER, ED_SCENE                                    /* v75: 31, 32 */
-#if OP_CLKSEL
-       , ED_CLK                                                /* WP6 research: the clock selection (openpocket.c ck_cmd): 34 */
-#endif
 };
-#if OP_CLKSEL
-static void ck_cmd(const uint8_t *a, uint32_t n);
-#endif
 
 static uint8_t ed_out[1024];
 static uint32_t ed_n;
@@ -119,13 +109,6 @@ static int ed_take_preset(const uint8_t *a, uint32_t n, px_preset_t *q)
     if (!px_order_valid(q->order)) return 0;
     px_preset_canonical(q);                            /* v75: a RANGEMASTER, EP BOOST or MAXIMIZER in SFX (an older library file) moves to BST */
     return 1;
-}
-
-static void ed_upgrade_scene(const uint8_t *preset, px_scene_record *scene)
-{
-    const uint8_t *type = preset + 14u + PX_NBLK;
-    if (type[PX_B_PITCH] == PX_PIT_DROP) px_scene_retire_pitch(scene);
-    if (type[PX_B_BST] == PX_BST_RANGEMASTER_LEGACY) px_scene_upgrade_range_master(scene);
 }
 
 /* the sound differs from what its slot holds (the pedal's "*") */
@@ -257,7 +240,6 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
         if (!rc) {
             PRESET = q;
             if (n > sizeof q) {
-                ed_upgrade_scene(a, &scene);
                 ui_scene_load(&scene);
             }
             ed_ui_fix();
@@ -308,7 +290,6 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
                 const uint32_t base = 2u + sizeof q;
                 if (!ed_take_scene(&scene, n > base ? a + base : a, n > base ? n - base : 0u)) rc = 1;
                 else {
-                    ed_upgrade_scene(a + 2u, &scene);
                     st_pack_preset(a[0], &q);
                     st_scene[a[0]] = scene;
                 }
@@ -354,9 +335,6 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
         rc = 0;
         i = n >= 1u && (a[0] & 0x1Fu) ? 1u : 0u;
         if (n >= 1u) ua_reamp = (uint8_t)(i && (a[0] & 0x20u));   /* v102 prototype: reamp (bit 5), only with USB audio on */
-#if OP_UADEV
-        if (n >= 1u) i = uad_set(a, n);                /* the measurement option's modes (px_uaudio.h) */
-#endif
         if (n >= 1u && i != px_ua_on) {
             px_ua_on = (uint8_t)i;                     /* (px_usb.h presents the USB device anew, after this reply) */
             st_usb = (uint8_t)((st_usb & ~1u) | px_ua_on);
@@ -447,9 +425,6 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
         ed_b(f); ed_b(f >> 7); ed_b(f >> 14); ed_b(ui_mode == M_TUNER ? 1u : 0u); ed_b(st_cfg.tn);
         break;
     }
-#if OP_CLKSEL
-    case ED_CLK: ck_cmd(a, n); break;
-#endif
 #ifdef ED_DIAG_LINES
     case ED_DIAG: {                                    /* read only: nothing here changes the pedal */
         static char l[ED_DIAG_LEN];

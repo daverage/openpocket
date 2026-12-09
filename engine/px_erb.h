@@ -401,12 +401,7 @@ static inline void pog_weights(px_erb_octave *state)
     }
     state->pk_i = (uint8_t)i;
 }
-#if PX_WP4_CHECK                                       /* WP4's on-device parity check: the single-core bank also runs on a private copy of the state (px_erb_par.h) */
-extern px_erb_octave *const px_wp4_shadow_st;
-#define ERB_IS_PITCH(e, s) ((s) == &(e)->erb_pitch || (s) == px_wp4_shadow_st)
-#else
 #define ERB_IS_PITCH(e, s) ((s) == &(e)->erb_pitch)
-#endif
 static PX_HOT float erb_bank(const px_engine *e, px_erb_octave *state, float x, float up, float down, float up2, float range)
 {
     const int stab = ERB_IS_PITCH(e, state) && (up != 0.0f || e->pog.on) ? e->up_stab : 0;   /* (v98: POG's follower always runs: OCT +2

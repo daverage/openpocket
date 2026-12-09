@@ -25,9 +25,6 @@
 #define ST_S0N     34u                          /* slots in sector 0: 16 + 34 * 112 = 0xEF0 < 0xF00 */
 #define ST_VER     11u                       /* v99: the DRIVE / FILTER layout, with scenes */
 #define ST_BASE_VER 10u                      /* v99: the DRIVE / FILTER layout, no scenes */
-#define ST_V98_VER 9u                        /* the DELAY / REVERB layout (blocks 7, 8), with scenes: converted at boot (st_upgrade_layout) */
-#define ST_V98_BASE 8u                       /* the same, no scenes */
-#define ST_VER_MIN 2u
 typedef char st_size_check[(sizeof(px_preset_t) < ST_SLOT && ST_NSLOT == 52u) ? 1 : -1];
 #define ST_MAGIC   0x5350504Fu                  /* "OPPS" */
 #define ST_MARK    0x5Au                        /* slot holds a saved preset (else: the factory one) */
@@ -58,9 +55,6 @@ static void st_scene_of(uint32_t k, px_scene_record *scene)
     memset(scene, 0, sizeof *scene);
     if (k < ST_NSLOT && px_scene_start_valid(st_scene[k].start)) {
         *scene = st_scene[k];
-        if (st_slot[k][14u + PX_NBLK + PX_B_PITCH] == PX_PIT_DROP) px_scene_retire_pitch(scene);
-        if (st_slot[k][14u + PX_NBLK + PX_B_BST] == PX_BST_RANGEMASTER_LEGACY)
-            px_scene_upgrade_range_master(scene);
     }
 }
 
@@ -132,7 +126,7 @@ static uint32_t st_read_copy(uint32_t base, const st_hdr_t *h)
     for (k = 0; k < ST_NSLOT; k++)
         if (ota_fread(st_slot_off(base, k), st_slot[k], ST_SLOT)) return ~0u;
     uint32_t c = st_crc();
-    if (h->ver == ST_VER || h->ver == ST_V98_VER) {
+    if (h->ver == ST_VER) {
         for (k = 0; k < ST_NSLOT; k += ST_SCENE_HALF)
             if (ota_fread(st_scene_off(base, k), (uint8_t *)&st_scene[k], sizeof st_scene / 2u)) return ~0u;
         c = ota_crc16((const uint8_t *)st_scene, sizeof st_scene, c);
@@ -140,92 +134,19 @@ static uint32_t st_read_copy(uint32_t base, const st_hdr_t *h)
     return c;
 }
 
-/* Transition build only: update current format-7 slots in place, preserving
- * the mark, Valve extension, gestures and assignment bytes. No historical
- * formats are guessed. The old flash copy remains valid until commit succeeds. */
-static uint8_t st_upgrade_pending;
-static void st_upgrade_current(uint8_t hush)
-{
-    for (unsigned k = 0; k < ST_NSLOT; ++k) {
-        uint8_t *s = st_slot[k];
-        if (s[PX_PRESET_BASE_SIZE] != ST_MARK) continue;
-        px_preset_t q;
-        memcpy(&q, s, PX_PRESET_BASE_SIZE);
-        s[PX_PRESET_BASE_SIZE + 8u] = q.p[PX_B_GATE][2];
-        const int was_suppressor = q.type[PX_B_GATE] == PX_GATE_SUPPRESSOR;
-        const int had_hum = q.type[PX_B_EQ] == 3u && q.on[PX_B_EQ];
-        if (was_suppressor || had_hum) {
-            /* Preserve nominal threshold and release in the new control scales. */
-            unsigned v = was_suppressor ? (1800u + 34u*q.p[PX_B_GATE][0] + 26u)/52u
-                                        : (60u*q.p[PX_B_GATE][0] + 26u)/52u;
-            q.p[PX_B_GATE][0] = (uint8_t)(v > 100u ? 100u : v);
-            int r = (int)q.p[PX_B_GATE][1] * 495 - 2500;
-            q.p[PX_B_GATE][1] = (uint8_t)(r <= 0 ? 0 : (r + 485)/970);
-        }
-        q.p[PX_B_GATE][2] = 0;
-        q.p[PX_B_GATE][3] = q.type[PX_B_GATE] == PX_GATE_SUPPRESSOR && q.on[PX_B_GATE] ? hush : 0;
-        q.p[PX_B_GATE][4] = 0;
-        if (q.type[PX_B_EQ] == 3u && q.on[PX_B_EQ]) {
-            if (!q.on[PX_B_GATE]) q.p[PX_B_GATE][0] = 0; /* hum-only patch */
-            q.type[PX_B_GATE] = PX_GATE_SUPPRESSOR; q.on[PX_B_GATE] = 1;
-            q.p[PX_B_GATE][2] = q.p[PX_B_EQ][0] < 34 ? 26 : q.p[PX_B_EQ][0] > 66 ? 52 : 78;
-            q.on[PX_B_EQ] = 0; q.type[PX_B_EQ] = PX_EQ_5BAND;
-            for (unsigned i = 0; i < PX_NPAR; ++i) q.p[PX_B_EQ][i] = 50;
-            /* The old EQ footswitch operated HUM; its equivalent is GATE now. */
-            uint8_t f = s[ST_SLOT - 1u];
-            if ((f & 15u) == PX_B_EQ) f = (uint8_t)((f & 0xF0u) | PX_B_GATE);
-            if ((f >> 4) == PX_B_EQ) f = (uint8_t)((f & 15u) | (PX_B_GATE << 4));
-            s[ST_SLOT - 1u] = f;
-            for (unsigned i = 1; i <= 4; ++i)
-                if (s[PX_PRESET_BASE_SIZE + i] == PX_B_EQ) s[PX_PRESET_BASE_SIZE + i] = PX_B_GATE;
-        } else if (q.type[PX_B_EQ] == 3u) q.type[PX_B_EQ] = PX_EQ_5BAND;
-        memcpy(s, &q, PX_PRESET_BASE_SIZE);
-    }
-    st_upgrade_pending = 1;
-}
-
-/* v99: a store of the DELAY / REVERB layout (formats 7..9): each saved preset converted (px_preset_from_v98: the delay and reverb dropped, the
- * moved types to DRIVE / FUZZ, FILTER and SYNTH), and each of its scenes the same way (the scene's sound on the preset's old types, converted, its
- * settings and on/off kept). The footswitch and gesture bytes name blocks by id and stay as they are (7, 8 are DRIVE, FILTER now). Written back
- * at the first save (st_upgrade_pending), in the new format. */
-static void st_upgrade_layout(void)
-{
-    for (unsigned k = 0; k < ST_NSLOT; ++k) {
-        uint8_t *s = st_slot[k];
-        if (s[PX_PRESET_BASE_SIZE] != ST_MARK) continue;
-        px_preset_t old, q;
-        memset(&old, 0, sizeof old);
-        memcpy(&old, s, PX_PRESET_BASE_SIZE);
-        if (!px_order_valid(old.order)) px_order_default(old.order);
-        q = old; px_preset_from_v98(&q);
-        memcpy(s, &q, PX_PRESET_BASE_SIZE);
-        for (unsigned i = 0; i < PX_SCENES - 1u; ++i) {
-            if (!st_scene[k].start) break;
-            px_preset_t o = old;
-            px_scene_apply(&o, &st_scene[k].other[i]);
-            px_preset_from_v98(&o);
-            px_scene_sound *sc = &st_scene[k].other[i];
-            const uint8_t vo = sc->valve_on, vd = sc->valve_drive, vl = sc->valve_level, vol = sc->volume;
-            px_scene_capture(sc, &o);
-            sc->valve_on = vo; sc->valve_drive = vd; sc->valve_level = vl; sc->volume = vol;
-        }
-    }
-    st_upgrade_pending = 1;
-}
-
 /* boot: the newest valid copy into st_slot (call with the flash readable; it may turn interrupts on) */
 static void st_load(void)
 {
-    st_upgrade_pending = 0;
     static const uint32_t BASE[2] = {ST_A, ST_B};
     uint32_t i, k, best = 0, bseq = 0;
     st_hdr_t h;
     memset(st_slot, 0xFF, sizeof st_slot);
     st_hdr_t bh;
+    uint32_t foreign = 0, fseq = 0;               /* a copy of another format: never overwritten */
     memset(&bh, 0, sizeof bh);
     for (i = 0; i < 2u; i++) {
         if (ota_fread(BASE[i], &h, sizeof h) || h.magic != ST_MAGIC) continue;
-        if (h.ver < ST_VER_MIN || h.ver > ST_VER || h.nslot != ST_NSLOT) continue;
+        if ((h.ver != ST_VER && h.ver != ST_BASE_VER) || h.nslot != ST_NSLOT) { if (!foreign || (int32_t)(h.seq - fseq) > 0) fseq = h.seq; foreign = 1; continue; }
         if (st_read_copy(BASE[i], &h) == h.crc && (!best || (int32_t)(h.seq - bseq) > 0)) {
             best = BASE[i];
             bseq = h.seq;
@@ -252,9 +173,7 @@ static void st_load(void)
         st_usb = 0; st_ui = 0;
     }
     if (st_last >= ST_NSLOT) st_last = 0;
-    if (best && bh.ver == 7u) st_upgrade_current(cfgraw[11] <= 100u ? cfgraw[11] : 0u);
-    else if (best && bh.ver < ST_V98_BASE) st_ok = 0; /* preserve unknown stores, never overwrite them */
-    if (best && bh.ver <= ST_V98_VER && bh.ver >= 7u) st_upgrade_layout();   /* v99: in RAM at once; on flash at the first save */
+    if (foreign && (!best || (int32_t)(fseq - bseq) > 0)) st_ok = 0;              /* preserve unknown stores, never overwrite them */
 }
 
 #define ST_VALVE_OFF (PX_PRESET_BASE_SIZE + 5u)
@@ -342,19 +261,10 @@ static int st_commit(void)
 }
 
 /* v48: slot k's footswitch assignment (0xFF: nothing, also for a slot never saved) */
-static int st_legacy_valve(uint32_t k)
-{
-    return st_saved(k) && st_slot[k][14u + PX_NBLK + PX_B_COMP] == PX_CMP_VALVE;
-}
 static uint8_t st_fs_of(uint32_t k)
 {
     if (!st_saved(k)) return 0xFFu;
-    uint8_t fs = st_slot[k][ST_SLOT - 1u];
-    if (st_legacy_valve(k)) {
-        if ((fs & 15u) == PX_B_COMP) fs = (uint8_t)((fs & 0xF0u) | PX_VALVE_ACTION);
-        if ((fs >> 4) == PX_B_COMP) fs = (uint8_t)((fs & 15u) | (PX_VALVE_ACTION << 4));
-    }
-    return fs;
+    return st_slot[k][ST_SLOT - 1u];
 }
 typedef char st_fs_check[(sizeof(px_preset_t) + 1u < ST_SLOT) ? 1 : -1];   /* the mark, then this byte */
 
@@ -364,11 +274,8 @@ typedef char st_fs_check[(sizeof(px_preset_t) + 1u < ST_SLOT) ? 1 : -1];   /* th
 typedef char st_gs_check[(ST_VALVE_OFF + 3u <= ST_SLOT - 1u) ? 1 : -1];
 static void st_gs_of(uint32_t k, uint8_t *out)
 {
-    int old_valve = st_legacy_valve(k);
-    for (uint32_t i = 0; i < 4u; i++) {
-        uint8_t action = st_saved(k) ? st_slot[k][ST_GS_OFF + i] : 0xFFu;
-        out[i] = old_valve && action == PX_B_COMP ? PX_VALVE_ACTION : action;
-    }
+    for (uint32_t i = 0; i < 4u; i++)
+        out[i] = st_saved(k) ? st_slot[k][ST_GS_OFF + i] : 0xFFu;
 }
 /* v100: slot k's saved footswitch mode (0 PATCH, 1 STOMP, 2 SCENE; 0xFF none: keep the current mode) */
 #define ST_MODE_OFF (PX_PRESET_BASE_SIZE + 9u)
@@ -443,7 +350,6 @@ static void px_store_boot(void)
     st_booting = 1;
     st_ok = px_flash_ok;
     if (st_ok) st_load();
-    if (st_ok && st_upgrade_pending && !st_commit()) st_upgrade_pending = 0;
     st_booting = 0;
     ST_IRQ_OFF();                                 /* (ota_fread turned them on) */
     cur_preset = st_last;

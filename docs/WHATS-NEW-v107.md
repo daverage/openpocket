@@ -1,9 +1,0 @@
-# What's new in v107 (build 1007)
-
-- **LEVELLER** (Global settings, under LIMITER; also in the web editor's Global panel): OFF, or a target of 0, +3, +6, +9 or +12 dB over your guitar alone. After a preset, a scene or a change, it measures about 3 seconds of your playing, corrects the loudness the effects added or took away, and holds that correction until the next change. It never rides your dynamics. Each effect's LEVEL and VOLUME, the GAIN of EP BOOST and RANGE MASTER, ENHANCE's LOUDER, Valve Level and the patch volume stay yours, on top of the target. Details: [Sounds and controls](SOUNDS-AND-CONTROLS.md#leveller-v107). OFF (the default) leaves the sound exactly as it was.
-- **Effect levels reviewed** ([report](research/LEVEL-REVIEW-2026-12.md)). The bank synths (BANK ORGAN, STRINGS, CHOIR PAD, BRASS, PIPE ORGAN, SQ BRASS/BASS/FLUTE, the OCTAVE pads, ARCADE, HAMMOND) were 3 to 7.5 dB louder than your guitar at their default settings and now match it. ACOUSTIC SIM (+2 dB) and LO-FI RADIO (−1.8 dB) are corrected too. The factory synth presets' LEVEL went back to about 50; they sound as loud as before.
-  Saved presets of your own that use a bank synth, ACOUSTIC SIM or LO-FI RADIO play at the corrected level: raise the patch volume if you had set it for the old one.
-- **Load**: the bank synths and OCT FUZZ share their octave bank across both cores (bit for bit the same sound), and FUZZ FACE runs over the whole block.
-- **Second core**: after an overload, it restarts by itself once the load has stayed under 70 % for 2 seconds (at most 20 times per power-on). A crash caused by a too-small stack on the second core is fixed.
-
-v107 includes everything in [v106](WHATS-NEW-v106.md), which was not published on its own: PITCH SHIFT, WHAMMY on the low-latency engine (SHIFT −12 to +12: older WHAMMY presets play half their old interval), the calibrated Range Master and cheaper bank synths.

@@ -54,7 +54,7 @@ Follow `references/updating-pins.md`. Never bypass the checksum check.
 
 - **Never flash a device unless the captain explicitly instructs it.** `node tools/op.mjs flash --dry-run` is allowed; `--confirm-flash`
   and any other write to a real pedal only on the captain's say-so, following the `openpocket-flash` skill. Builds and tests never
-  touch a pedal. Hardware checks are in `docs/MIDI-TEST.md` when present.
+  touch a pedal.
 - **Never publish an unreviewed package as the installer default.** A test package is a separate, labelled file and is
   not listed in the default `docs/firmware/manifest.json`. `PUBLISH-*.bat` is the maintainer's tool: do not run it.
 - **Keep the official-firmware analysis out of the repository.** Facts about the vendor's firmware (offsets, tables,

@@ -4,7 +4,7 @@ OpenPocket is guitar firmware for the **Donner Pocket X** and **M-VAVE BlackBox*
 pitch effects, guitar synths and boosts, with scenes and footswitch controls for playing live.
 Plug in a regular guitar and play.
 
-[Install firmware](https://daverage.github.io/openpocket/) · [Open the preset editor](https://daverage.github.io/openpocket/editor.html) · [Sounds and controls](docs/SOUNDS-AND-CONTROLS.md) · [v110 release notes](docs/WHATS-NEW-v110.md) · [Differences from the original](docs/DIFFERENCES-FROM-UPSTREAM.md)
+[Install firmware](https://daverage.github.io/openpocket/) · [Open the preset editor](https://daverage.github.io/openpocket/editor.html) · [Sounds and controls](docs/SOUNDS-AND-CONTROLS.md) · [Release notes](docs/CHANGELOG.md) · [Differences from the original](docs/DIFFERENCES-FROM-UPSTREAM.md)
 
 ![OpenPocket preset editor showing a synth patch, its active scene and ten-block signal chain](docs/screenshots/editor-scenes.png)
 
@@ -14,7 +14,7 @@ This is a fork of [isod89/openpocket](https://github.com/isod89/openpocket) (v42
 further on, compared here against the original's latest `main`. The original is an amp-and-effects multi-effects.
 This fork is pitch, synth and boost firmware, so it gives up amps, cabinets, neural amp models, delay and reverb.
 
-| | Original (v42) | This fork (v110) |
+| | Original (v42) | This fork (v111) |
 | --- | --- | --- |
 | Blocks | 12, including amp, cab, delay, reverb | 10 reorderable, plus a Valve input stage |
 | Amps, cabs, NAM models | 8 amps, 7 cabs, user IRs, 12 + 16 NAM slots, TONE3000 | Removed |
@@ -71,13 +71,13 @@ your computer’s input. [Simulator guide](docs/SIMULATOR.md)
 1. Back up your presets and keep a copy of the official firmware for your pedal.
 2. Open the [web installer](https://daverage.github.io/openpocket/) in desktop Chrome or Edge. Connect the
    powered pedal with a USB data cable, click **Connect**, and allow MIDI access.
-3. Confirm your model and **v110 · build 1010** under **Available firmware**, then click **Install**. Leave the pedal
+3. Confirm your model and **v111 · build 1011** under **Available firmware**, then click **Install**. Leave the pedal
    powered and connected until the installer verifies it after restart.
 
-Use `PocketX_1010.fwsc` for Donner Pocket X or `BlackBox_1010.fwsc` for M-VAVE BlackBox.
+Use `PocketX_1011.fwsc` for Donner Pocket X or `BlackBox_1011.fwsc` for M-VAVE BlackBox.
 The current release adds reamp to the pedal's MIDI page, with REAMP IN and REAMP OUT levels to balance the
 playback and the recording, on top of v108–v109's calibrated Sixpence, on-pedal gesture editing and the SHED
-shortcut. [Full release notes](docs/WHATS-NEW-v110.md)
+shortcut. [Full release notes](docs/CHANGELOG.md)
 
 **Coming from the original OpenPocket (isod89, v42 or earlier)?** Read [how this fork differs](docs/DIFFERENCES-FROM-UPSTREAM.md)
 first. Presets saved by the original are not converted. This firmware leaves that older preset store untouched
@@ -90,20 +90,12 @@ before switching.
 
 Use Docker and Node 18+ on macOS, Linux or Windows. Run `make doctor` to check prerequisites and `make package`
 to build both firmware packages. Use `make serve` to open the locally built installer.
-See the [build guide](docs/BUILDING.md) for the JieLi toolchain, native builds and optional test channels.
+See the [build guide](docs/BUILDING.md) for the JieLi toolchain and native builds.
 
-## Research builds (off in the release)
+## Research history
 
-The published firmware (v110) is built without the research work that lives in the tree. It is switched on only by
-build flags and is covered by the same host tests. The WP10 low-latency pitch engine (`engine/wp10/px_tdshift.h`) was
-research until v105 and is the default from v106: [WP10 results](docs/research/WP10-RESULTS.md),
-[sign-off](docs/research/WP10-SIGNOFF.md).
-
-- **Second core, block overhead, clock selection and audio scheduling (WP2 to WP8).** The measurements and decisions are in
-  `docs/research/`. The 372 MHz clock selection (`OP_CLKSEL`) is off and not qualified on the current firmware; the
-  release runs at the stock 360 MHz.
-
-Earlier work-package branches are archived as `archive/*` tags.
+The lab notes, measurements and prototypes behind the firmware (work packages WP1 to WP10, the test-channel builds and
+the research tools) are not in this tree. They are kept at the tag `archive/pre-gold` (`git checkout archive/pre-gold`).
 
 ## Test (no pedal needed)
 
@@ -121,7 +113,6 @@ controls and simulator audio when Playwright is installed. To also verify rebuil
 | `loader/` | RAM-resident firmware update loader |
 | `docs/` | Installer, editor, user guides and release notes |
 | `tools/` and `tools/sim/` | Build, packaging and recovery tools, simulator and WebAssembly audio engine |
-| `docs/research/`, `tools/research/` | Research notes, measurements and lab tools (WP1 to WP10) |
 | `tests/` | Host DSP checks, pedal fixtures and browser tests |
 | `flash/` | SD-card recovery with fm1buddy |
 

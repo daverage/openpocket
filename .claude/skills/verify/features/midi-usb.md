@@ -12,7 +12,7 @@ Plug the pedal's USB-C into a computer; a DAW or the browser sees a MIDI port.
 Any SysEx by hand: `curl -s -X POST $U/api/sysex -d 'f0 7d 4f 50 01 f7'` against `node tools/op.mjs sim` (the editor protocol, answered by the real `px_editor.h`); `POST /api/midi` plus `GET /api/events` for unanswered or pushed messages (WATCH).
 
 ## Only a person with a pedal can verify
-Enumeration on a real host, a DAW sending PC/CC, the pedal answering, audio while MIDI flows, the update still working. Use `docs/MIDI-TEST.md` when it exists; do not claim these from simulators.
+Enumeration on a real host, a DAW sending PC/CC, the pedal answering, audio while MIDI flows, the update still working. Do not claim these from simulators.
 
 ## Gotchas
 - Never change `usb.c` descriptors or `ota.c` without the captain: they guard the update entry.

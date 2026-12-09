@@ -21,9 +21,7 @@
  * and more. The record ring takes a block that comes that much later than the one before (an effect switched on), the
  * playback ring one that comes that much sooner (switched off); beyond it a few frames are held or the ring is primed
  * again, as at a preset change. */
-#if !OP_UADEV                                   /* (the measurement option sets them at run time, px_usb.h) */
 #define UA_LO 52u                               /* the band of the record ring's fill at a block's write: below, a packet one frame shorter */
 #define UA_HI 108u                              /*   above, one frame longer (one correction a block at most) */
 #define UA_PRIME 80u                            /* silence ahead of the first block: the band's middle */
 #define UO_TGT 208u                             /* the playback ring's fill a block's read aims at */
-#endif

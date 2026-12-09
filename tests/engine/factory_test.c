@@ -5,7 +5,7 @@
  *    lift on TREBLE BOOST (BS.1770 over five loops). Peaks stay under -3 dBFS.
  *  - px_preset_canonical changes none of them (a factory preset is already clean) */
 #define main level_audit_main                          /* (its loudness helpers) */
-#include "../../tools/research/level_audit.c"
+#include "../../tools/levels/level_audit.c"
 #undef main
 static int bad;
 #define CHECK(c, ...) do { if (!(c)) { bad++; printf("FAIL " __VA_ARGS__); printf("\n"); } } while (0)

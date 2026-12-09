@@ -21,28 +21,13 @@
 #define FELUCCA_CDC 0
 #if OP_UAUDIO
 #include "px_uaconf.h"                          /* the streams and their rings (also tests/test_usb_audio.c's) */
-#if OP_UADEV                                    /* the measurement option (px_audio.h): the band and the target set at run time */
-static uint32_t uad_lo = 52u, uad_hi = 108u, uad_prime = 80u, uad_tgt = 208u;
-#define UA_BAND_VAR 1
-#define UA_LO uad_lo
-#define UA_HI uad_hi
-#define UA_PRIME uad_prime
-#define UO_TGT uad_tgt
-#endif
 #endif
 #define FELUCCA_USB_PRODUCT "OpenPocket"
 #define FELUCCA_USB_MANUFACTURER "OpenPocket"
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 /* the app may only write the OTA staging area (its loader + update record), the preset store (px_store.h) and,
  * v37, the NAM user models (px_models.h) */
-#ifndef OP_CLKSEL
-#define OP_CLKSEL 0
-#endif
-#if OP_CLKSEL    /* WP6: the clock selection log, one sector (firmware/px_clksel.h) */
-#define FL_CK_OK(off, n) FL_IN(off, n, 0xEF000u, 0xF0000u)
-#else
 #define FL_CK_OK(off, n) 0
-#endif
 #define FL_RANGE_OK(off, n) (FL_IN(off, n, FL_OTA_LO, FL_OTA_HI) || FL_IN(off, n, 0xF0000u, 0xF4000u) || \
                              FL_IN(off, n, 0xE8000u, 0xEC000u) || FL_IN(off, n, 0xC0000u, 0xE0000u) || FL_IN(off, n, 0xF4000u, 0xFC000u) || FL_CK_OK(off, n))
 
@@ -54,9 +39,6 @@ static const volatile char OP_PRODUCT[32] __attribute__((used, aligned(4))) = "O
 #define FELUCCA_ID_PTR ((const char *)OP_PRODUCT + 11)
 
 #include "fm1_timer.h"
-#if OP_BLE_TEST
-static int ble_stall_tick(void);                /* ble/ble_status.h, included after this file */
-#endif
 #include "fm1_flash.h"
 #include "fm1_cpu1_stop.h"
 #include "usb.c"
@@ -64,22 +46,12 @@ static int ble_stall_tick(void);                /* ble/ble_status.h, included af
 
 static uint8_t px_flash_ok;                     /* the flash is a 1 MiB SPI NOR: the update entry may stage */
 static volatile uint32_t px_t5_sub;
-#if OP_UADEV
-static void uad_poll(void);                     /* px_uaudio.h: the gaps between USB polls */
-#endif
 
 void fm1_timer5_irq(void)                       /* 10 kHz; USB at 2 kHz */
 {
     fm1_timer5_ack();
-#if OP_BLE_TEST                                 /* a ble_poll that does not return: the crash screen says where (ble_status.h) */
-    if (ble_stall_tick())
-        FM1_VEC[FM1_IRQ_TIMER5] = (uint32_t)(uintptr_t)(fm1_fatal_stubs + 6u * FM1_IRQ_TIMER5);
-#endif
     if (++px_t5_sub >= 5u) {
         px_t5_sub = 0;
-#if OP_UADEV
-        uad_poll();
-#endif
         usb_poll();
     }
 }

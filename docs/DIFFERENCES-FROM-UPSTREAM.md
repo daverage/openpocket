@@ -47,12 +47,12 @@ control. If you want amps, cabs, delay and reverb on the pedal, use the original
 - **The fitted drive pedals** TS9, Klon, M77 and HM-2.
 - **The pitch-tracking synths.** They were replaced by the filter-bank and waveform-following synths (v96).
 
-[NAM.md](NAM.md) and [FITTED-MODELS.md](FITTED-MODELS.md) describe the removed work and are kept as history.
+[NAM.md](NAM.md) describes the removed work and is kept as history.
 
 ## What was added
 
 - **Pitch** (v49 to v106): Poly Octave 2, Lowest Octave HQ, Pitch Shift (-12 to +12 semitones, about 14 ms), Whammy
-  with a momentary footswitch mode. Details: [PEDALS.md](PEDALS.md), [POLY-SHIFTER.md](POLY-SHIFTER.md).
+  with a momentary footswitch mode. Details: [PEDALS.md](PEDALS.md).
 - **Synths** (v96 onward): [SOUNDS-AND-CONTROLS.md](SOUNDS-AND-CONTROLS.md#syn--waveform-following-synths).
 - **Boost / Preamp block** (v75 onward) with Sixpence, Signature, Range Master, EP Boost, Maximizer and Acoustic Pre.
 - **Special FX and drives:** Acoustic Sim (v101), Fuzz Face solved sample by sample, Poly Oct Fuzz, Acoustic Drive,
@@ -63,7 +63,7 @@ control. If you want amps, cabs, delay and reverb on the pedal, use the original
 - **Stage view and a better tuner** (v75 onward), USB **reamp** (v102).
 - **Load handling:** a second core that restarts after an overload, shedding instead of dropping to bypass.
 
-Release notes for every version are in `docs/WHATS-NEW-v*.md`; v109 is [here](WHATS-NEW-v109.md).
+Release notes for every version are in [CHANGELOG.md](CHANGELOG.md).
 
 ## What stayed the same
 

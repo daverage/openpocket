@@ -92,7 +92,6 @@ footer a,.note a{color:inherit}
     <p class="note" id="pkgmissing" hidden>The firmware packages are unavailable. For a local checkout, run <code>make package</code>, then reload this page.</p>
     <p class="note" data-t="s2how"></p>
     <p class="note warnbox" data-t="s2warn"></p>
-    <p class="note warnbox" id="testchan" hidden data-t="testchan"></p>
     <div class="row">
       <button class="go" id="install" disabled data-t="install"></button>
       <button class="alt" id="resume" hidden data-t="resume"></button>
@@ -107,14 +106,13 @@ footer a,.note a{color:inherit}
     </details>
   </section>
 
-  <section class="card" id="build1010">
-    <h2>What’s new in build 1010</h2>
+  <section class="card" id="build1011">
+    <h2>What’s new in build 1011</h2>
     <ul>
-      <li>Reamp is on the pedal: REAMP, REAMP IN and REAMP OUT rows on the MIDI page (hold FX), with levels from −24 to +12 dB to balance the playback and the recording.</li>
-      <li>The editor’s USB audio row has matching REAMP IN and OUT sliders.</li>
-      <li>Reamp stays off after a power cycle. At 0 dB it behaves as before.</li>
+      <li>A clean-up release: the sound is unchanged from v110.</li>
+      <li>The tree is lean: research notes, test builds and old-layout conversions are gone. The pedal reads presets saved by v99 and newer only; a store from an older firmware is left untouched.</li>
     </ul>
-    <div class="row links"><a href="WHATS-NEW-v110.md">Build 1010 release notes</a><a href="USB-AUDIO.md#reamp-mode-v110">Reamp guide</a><a href="SOUNDS-AND-CONTROLS.md">Pedal controls guide</a></div>
+    <div class="row links"><a href="CHANGELOG.md">Release notes</a><a href="USB-AUDIO.md#reamp-mode-v110">Reamp guide</a><a href="SOUNDS-AND-CONTROLS.md">Pedal controls guide</a></div>
   </section>
 
   <section class="card" id="differences">
@@ -190,7 +188,6 @@ const T = {
     foot1: "OpenPocket is an independent project, not affiliated with Donner or M-VAVE. Install at your own risk. Source code: GPL-3.0.",
     foot2: "Update protocol and loader from Felucca and felucca-bsp (Hügelton Instruments, GPL-3.0 / MPL-2.0). JieLi AC79 SDK files: Apache-2.0. Inter typeface: SIL OFL 1.1.",
     e_notfound: "Pedal not found. Check the cable (data), close other MIDI apps, then try again.",
-    testchan: "TEST CHANNEL: this installs a test build, not the release. It is for people who agreed to try it, and it is not the version the normal installer page offers. To go back, open this page without ?channel=… and press Install.",
 toeditor: "Preset editor →",
     rescueon: "For a pedal that restarts in a loop, enable rescue mode, click Connect, then plug the pedal in or let it restart. The installer starts as soon as the pedal answers and pauses sound processing. It uses the selected official file if it matches your pedal, or the OpenPocket package for your model.",
     e_model: "This package is not for this pedal: ", e_lost: "The pedal was disconnected. Plug it back in and press Resume.",
@@ -220,15 +217,11 @@ function setState(text, cls = "") { const p = $("state"); p.textContent = text; 
 function setMsg(el, text, cls = "") { el.textContent = text; el.className = "msg " + cls; }
 const errText = (e) => (e && e.code && T.en["e_" + e.code] ? t("e_" + e.code) + (e.detail || "") : (e && e.message) || String(e));
 
-/* a test channel (?channel=midi-test): packages from firmware/<channel>/, never offered without the link */
-const CHANNEL = (new URLSearchParams(location.search).get("channel") || "").replace(/[^a-z0-9-]/g, "");
-const FW = "firmware/" + (CHANNEL ? CHANNEL + "/" : "");
+const FW = "firmware/";
 let access = null, up = null, manifest = null, lastDev = null, busy = false, official = null;
 let sawV21 = false;
 
 if (!navigator.requestMIDIAccess) { $("nomidi").hidden = false; $("connect").disabled = true; }
-$("testchan").hidden = !CHANNEL;
-$("build1010").hidden = !!CHANNEL;
 
 async function loadManifest() {
   try {
@@ -237,8 +230,8 @@ async function loadManifest() {
     const m = await r.json();
     if (!Number.isInteger(m.version) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
-    $("pkgver").textContent = `v${m.version} · build ${900 + m.version}` + (CHANNEL ? ` (${CHANNEL})` : "");
-    if (m.version < 110) $("build1010").hidden = true;
+    $("pkgver").textContent = `v${m.version} · build ${900 + m.version}`;
+    if (m.version < 111) $("build1011").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;
@@ -331,7 +324,7 @@ async function run(job, resultMessage) {
       ? "V21 firmware booted. Verify or restore the factory sounds in the Restore stock firmware section."
       : t("done") + (v ? `${t("opfw")} v${+v[1]} (${res})` : res));
     setMsg($("msg"), message, firmwareOnly ? "" : "ok");
-    if (v) { $("notes").href = `WHATS-NEW-v${+v[1]}.md`; $("next").hidden = false; }
+    if (v) { $("notes").href = "CHANGELOG.md"; $("next").hidden = false; }
     log(message);
   } catch (e) {
     setMsg($("msg"), errText(e), "err");

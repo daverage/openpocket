@@ -32,11 +32,7 @@ static void px_midi_cfg_unpack(px_midi_cfg_t *c, uint8_t b)
 /* v42: USB AUDIO (docs/USB-AUDIO.md): 1 = the pedal is a USB sound card too. The MIDI page's fourth row and the editor
  * (USB_AUDIO) set it, the store keeps it (px_store.h, st_usb), px_usb.h presents the USB device with or without the
  * audio streams. Not in the Bluetooth test image, whose RAM is full: OP_UAUDIO 0 leaves the row and the streams out. */
-#if OP_BLE_TEST
-#define OP_UAUDIO 0
-#else
 #define OP_UAUDIO 1
-#endif
 static uint8_t px_ua_on;
 #include "px_reamp.h"                    /* v110: the reamp levels (px_ra_in, px_ra_out) */
 /* the pedal's MIDI state, shared by the screen (ui.h) and the glue (px_midi_io.h) */

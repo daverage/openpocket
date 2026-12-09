@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""tools/research/pitch_qa_compare.py: direction, tolerance, hash, RAM and exit-status behaviour on synthetic documents."""
+"""tests/pitch_qa/pitch_qa_compare.py: direction, tolerance, hash, RAM and exit-status behaviour on synthetic documents."""
 import copy, io, json, os, subprocess, sys, tempfile, unittest, contextlib
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-sys.path.insert(0, os.path.join(ROOT, "tools", "research"))
+sys.path.insert(0, os.path.join(ROOT, "tests", "pitch_qa"))
 import pitch_qa_compare as Q
 
 BASE = {"harness": "pitch_qa", "version": 1,

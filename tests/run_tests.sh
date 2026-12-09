@@ -3,9 +3,9 @@
 #   tests/run_tests.sh [PocketX_016.fwsc]
 #  - engine: every block x model x extreme knob, signal / silence / overload, with the pedal's own libm (px_math.c):
 #    no NaN; long runs (3 s pluck, then silence): check output bounds and decay
-#  - pitch quality (PL-1): tools/research/pitch_qa.c drives the pitch types on fixed fixtures; its metrics against the committed baselines
-#    tests/engine/pitch_qa_baseline*.json with direction-aware tolerances (tools/research/pitch_qa_compare.py), twice for determinism
-#    (tests/pitch_qa.sh REF compares this tree with any commit; docs/research/PITCH-QA.md)
+#  - pitch quality (PL-1): tests/pitch_qa/pitch_qa.c drives the pitch types on fixed fixtures; its metrics against the committed baselines
+#    tests/engine/pitch_qa_baseline*.json with direction-aware tolerances (tests/pitch_qa/pitch_qa_compare.py), twice for determinism
+#    (tests/pitch_qa.sh REF compares this tree with any commit)
 #  - output stage (O2): firmware/px_audio.h's dsp_out() against the function before the steady-block bypass (commit b5706c5), bit for bit, tests/test_dsp_out.c
 #  - (not run here, it needs the git history: tests/equiv.sh REF, this tree's engine against commit REF's, bit for bit)
 #  - changes without clicks (v38): knob changes glide to exactly where a full set goes, blocks on / off fade, fewer clicks
@@ -20,7 +20,6 @@
 #  - USB audio (v42): the USB device code and the audio glue (bsp/chip/usb.c, firmware/px_uaudio.h) against a model of
 #    the controller and a computer: with the setting off the descriptors are the earlier device's byte for byte; with
 #    it on, the descriptors, the requests, 10 minutes of each stream with the clocks apart (no gap, no repeat)
-#  - LED map + lights driver (led_probe.h, px_leds.h): PC7 enable after the first byte, the 595 timing, the table
 #  - button lights (px_lights.h): each block lights its button, FX for its group, HOME blinks in the tuner
 #  - packages: tools/pxpkg.py rebuilds the official PocketX_016 app area byte for byte (needs the official file)
 #  - installer: docs/pxota.js + docs/pxpkg.js against a simulated pedal running the real update code (ota.c, ldr_core.c)
@@ -28,9 +27,8 @@
 #  - rescue: tools/uboot_rescue.py (protocol, guards, resume) against a simulated UBOOT pedal, tests/uboot_sim.py
 #  - hosted simulator: tools/sim.mjs driven over HTTP (controls, held buttons, screen, flash file, SysEx, the Web MIDI shim)
 #  - pedal skin: its input mapping (tools/sim/pedal-input.js)
-#  - sound: the WebAssembly engine on known signals, against the native build; the bundled loops against their manifest
-#  - Chocolate Plus files: tools/chocolate/fcp.py against a made-up export
 #  - editor: docs/pxedit.js against the simulated pedal (tests/edsim.c), PING's figures, and the editor's own logic
+#  - sound: the WebAssembly engine on known signals, against the native build; the bundled loops against their manifest
 #    (docs/pxmidi.js: the Control Change map against docs/MIDI.md, learned controls; docs/pxlib.js: the model library)
 #  - pages: docs/index.html, docs/editor.html and the pedal skin in headless Chromium (needs Playwright: npm i playwright
 #    && npx playwright install chromium)
@@ -164,7 +162,6 @@ if cmp -s build/ioq_128.txt build/ioq_64.txt; then echo "quantum: 10 presets x 3
 else echo "quantum: the 64-frame output differs from the 128-frame output"; diff build/ioq_128.txt build/ioq_64.txt; exit 1; fi
 run_summary 1 python3 -I tests/cmp_ioq.py build/ioq_tr_128.bin build/ioq_tr_64.bin
 run_summary 1 python3 -I tests/test_ioq_sched.py
-run_summary 1 python3 -I tools/research/wp7/rtlat.py selftest
 echo "== pitch quality harness (PL-1: metrics against the committed baselines, both PX_RUNS settings)"
 run_summary 1 python3 -I tests/test_pitch_qa_compare.py
 CC="$CC" run_summary 4 tests/pitch_qa.sh
@@ -176,22 +173,6 @@ $CC -O1 -Wall -Ifirmware tests/test_aorder.c -o build/test_aorder
 run_summary 1 build/test_aorder
 $CC -O1 -Wall -Ifirmware -DT_FR=64 tests/test_aorder.c -o build/test_aorder_64      # WP7: the same at 64-frame services
 run_summary 1 build/test_aorder_64
-echo "== E3 per-service timing record (firmware/px_e3.h)"
-$CC -O1 -Wall -Wno-unused-function -DOP_WP4_ERB=0 -Ifirmware tests/test_e3.c -o build/test_e3   # (WP8 freeze: ERB is on by default; this test is the layout without it)
-run_summary 1 build/test_e3
-$CC -O2 -Wall -Ifirmware tests/test_clksel.c -o build/test_clksel   # WP6: the clock selection log (research flag OP_CLKSEL), power cut at every byte, random histories
-run_summary 1 build/test_clksel
-echo "== E7 read-only diagnostics record (firmware/px_e7.h)"
-$CC -O1 -Wall -Wno-unused-function -Ifirmware tests/test_e7.c -o build/test_e7
-run_summary 1 build/test_e7
-echo "== WP4 contention probe: the experiment's logic (firmware/px_c2probe.h)"
-$CC -O1 -Wall -Wno-unused-function -Ifirmware tests/test_c2probe.c -o build/test_c2probe
-C2P_WORDS=build/c2words.txt; export C2P_WORDS
-run_summary 1 build/test_c2probe
-run_summary 1 node tests/test_c2probe_reader.mjs build/c2words.txt
-echo "== WP4 contention probe: the workloads own their state; the engine is bit for bit the same beside them (two threads)"
-$CC -O2 -fno-builtin -ffp-contract=off -DOP_C2PROBE=1 -Iengine -pthread tests/engine/c2probe_test.c firmware/px_math.c -lm -o build/c2probe_engine
-run_summary 1 build/c2probe_engine
 echo "== WP4 design B (flag PX_WP4_ERB): POLY OCTAVES' bank on two cores is bit for bit the single-core bank (every split, two threads, helper death)"
 $CC -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/wp4_erb_test.c firmware/px_math.c -lm -o build/wp4_erb_test
 run_summary 1 build/wp4_erb_test
@@ -204,14 +185,6 @@ $CC -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/en
 run_summary 1 build/bs_par_test
 $CC -O1 -fsanitize=thread -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/bs_par_test.c firmware/px_math.c -lm -o build/bs_par_tsan 2>/dev/null \
   && run_summary 1 build/bs_par_tsan
-echo "== WP4 design B: the on-device parity check's logic (flag PX_WP4_CHECK): matches, and sees a tampered output"
-$CC -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -DPX_WP4_CHECK=1 -Iengine -pthread tests/engine/wp4_erb_test.c firmware/px_math.c -lm -o build/wp4_erb_chk
-run_summary 2 build/wp4_erb_chk
-$CC -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -DPX_WP4_CHECK=1 -DPX_WP4_TEST_TAMPER -Iengine -pthread tests/engine/wp4_erb_test.c firmware/px_math.c -lm -o build/wp4_erb_tamper
-run_summary 2 build/wp4_erb_tamper
-echo "== K6 watchdog capture read-out (firmware/px_k6.h)"
-$CC -O1 -Wall -Wno-unused-function -Ifirmware tests/test_k6.c -o build/test_k6
-run_summary 1 build/test_k6
 echo "== USB audio (the device code and the audio glue against a model of the controller and a computer)"
 UAF="-O1 -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Iengine -Ifirmware -Ifirmware/bsp/chip"
 $CC $UAF tests/test_usb_audio.c -lm -o build/test_usb_audio
@@ -235,8 +208,6 @@ for t in midisim midiio; do
   build/$t > build/$t.log || { grep FAIL build/$t.log; exit 1; }
   tail -1 build/$t.log
 done
-echo "== LED map and the lights driver (LED_PROBE build, issue #8)"
-mkdir -p build/lp && $CC -O1 -Wall -Wno-unused-function -Ifirmware -o build/lpsim tests/lpsim.c && build/lpsim build/lp
 echo "== button lights in the normal firmware (px_lights.h, issue #8)"
 $CC -O1 -Wall -Wno-unused-function -Iengine -Ifirmware -o build/lightsim tests/lightsim.c
 build/lightsim > build/lightsim.log || { cat build/lightsim.log; exit 1; }; tail -1 build/lightsim.log
@@ -253,13 +224,6 @@ echo "== rescue tool (tools/uboot_rescue.py on a simulated UBOOT pedal)"
 python3 tests/test_uboot_rescue.py $1
 echo "== hosted simulator (tools/sim.mjs)"
 node tests/test_sim.mjs
-echo "== Bluetooth test image sources (third_party/jieli-ble)"
-node tests/test_ble_sources.mjs
-echo "== Bluetooth test image status codes"
-$CC -O1 -Wall -Wno-unused-function -o build/ble_status tests/test_ble_status.c && build/ble_status
-$CC -O1 -Wall -Wno-unused-function -o build/ble_vm tests/test_ble_vm.c && build/ble_vm
-echo "== Chocolate Plus files (tools/chocolate/fcp.py)"
-python3 tests/test_fcp.py
 echo "== pedal skin input"
 node tests/test_pedal_input.mjs
 echo "== simulated sound"
@@ -269,8 +233,5 @@ $CC -O1 -Wall -Wno-unused-function -o build/edsim tests/edsim.c engine/px_dsp.c 
 node tests/test_editor.mjs
 node tests/test_ping.mjs
 node tests/test_editor_logic.mjs
-echo "== log channel (tools/op.mjs log)"
-$CC -O1 -Wall -Wno-unused-function -DOP_BLE_TEST=1 -o build/edsim_diag tests/edsim.c engine/px_dsp.c firmware/px_math.c -lm
-node tests/test_log.mjs
 if node -e "require('playwright')" 2>/dev/null; then echo "== page"; node tests/browser/test_page.mjs build/page; echo "== editor page"; node tests/browser/test_editor_page.mjs build/editor; echo "== pedal skin"; node tests/browser/test_pedal_page.mjs build/pedal; echo "== pedal sound"; node tests/browser/test_audio_page.mjs build/audio; else echo "(Playwright not installed: page tests skipped)"; fi
 exit "$status"

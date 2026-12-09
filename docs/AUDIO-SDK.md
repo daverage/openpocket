@@ -226,7 +226,7 @@ Driver setup: `iis_open` IIS_PORTA, channel_in = BIT(1), channel_out = BIT(0), m
 ## v34: amps, drives and the V30 cab fitted to captures
 - The 29 amps / 27 drives / 15 cabinets voiced by ear make way for 8 amps, 4 drives and 7 cabinets whose numbers are
   fitted by computer to Neural Amp Modeler captures of the real units, on real DI guitar
-  ([FITTED-MODELS.md](FITTED-MODELS.md)). Same engine, same CPU (+3 % on average, the heaviest preset a little
+  (see NAM.md). Same engine, same CPU (+3 % on average, the heaviest preset a little
   lighter), only the tables change.
 - Presets saved before v34 are converted at boot to the nearest new type (store format 3, `px_type_v34`); the other
   blocks are untouched. Six factory presets are renamed (their old amp no longer exists).

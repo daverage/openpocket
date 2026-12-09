@@ -13,7 +13,6 @@ Every `make` target is a thin wrapper over `node tools/op.mjs <command>` (Node 1
 - `make doctor` — check Node, Docker, the build image
 - `make build` / `make package` — firmware in the pinned `linux/amd64` container (JieLi clang exists only for x86-64 Linux; emulated on Apple silicon). Outputs `firmware/openpocket.bin`, `docs/firmware/{PocketX,BlackBox}_9NN.fwsc`, `manifest.json`; `package` adds `build/SHA256SUMS`. The build is deterministic — compare SHA256SUMS when changing pins.
 - `make NATIVE=1 build` — skip Docker, use a toolchain from `firmware/setup.sh` (`~/.jieli`)
-- `make ble` — the separate Bluetooth MIDI test image (`OP_BLE=1`), own output dirs
 - `make test` — `tests/run_tests.sh`; runs on the host with only a C compiler, Node and Python 3 (no Docker, no pedal). NAM comparison needs NumPy; page tests need Playwright (`npm i playwright && npx playwright install chromium`); both are skipped silently otherwise. Pass an official `PocketX_016.fwsc` as the argument to also run the byte-for-byte package rebuild test.
 - `make sim` — simulated pedal on `http://127.0.0.1:8766/` (real screen, editor protocol, preset store, HTTP API; see `docs/SIMULATOR.md`)
 - `make wasm` — rebuild `tools/sim/px_engine.wasm` (committed). **Any change to `engine/px_dsp.c`, `engine/px_wasm.c` or `firmware/px_math.c` requires `make wasm`**, otherwise `tests/test_audio.mjs` fails on the stored source hash (`px_engine.wasm.sources`).
@@ -46,7 +45,7 @@ Numerical rule: the pedal has no hardware sqrt and does not fuse multiply-add. T
 
 ## Conventions
 
-- Firmware versions (`vNN`) are documented in `docs/WHATS-NEW-v*.md`; code comments tag changes with the version that introduced them. User-facing model/control docs live in `docs/SOUNDS-AND-CONTROLS.md`; chip knowledge in `docs/HARDWARE-HANDBOOK.md`.
+- Firmware versions (`vNN`) are documented in `docs/CHANGELOG.md`; code comments tag changes with the version that introduced them. User-facing model/control docs live in `docs/SOUNDS-AND-CONTROLS.md`; chip knowledge in `docs/HARDWARE-HANDBOOK.md`.
 - No build outputs are committed, except `tools/sim/px_engine.wasm` (+ its `.sources` hash).
 - `PUBLISH-*.bat` are the maintainer's Windows release tools; `main` on GitHub is overwritten from the local folder on publish.
 
@@ -55,4 +54,4 @@ Numerical rule: the pedal has no hardware sqrt and does not fuse multiply-add. T
 - Follow [docs/BUILDING.md](docs/BUILDING.md) for toolchain setup and packaging. `make doctor` checks prerequisites, and `make package` builds the firmware and installer packages.
 - Run `make test` for host verification. The suite covers DSP, preset storage, and the installer and editor against a simulated pedal. See the [README test section](README.md#test-no-pedal-needed) for the optional factory firmware input.
 - Use `make sim` to exercise the pedal UI, web installer, preset editor, or audio interactively without hardware. See [docs/SIMULATOR.md](docs/SIMULATOR.md).
-- Reamp for testing runs directly on the unit over USB (no interface, no cables): `node tools/research/usb_reamp.mjs DI.wav PREFIX` records wet (L) and dry (R) frame-aligned; compare with the host engine via `tools/research/reamp/compare_render.py`. Start the DI with ~30 s of silence; the dry channel, not the file, is the reference. See [docs/USB-AUDIO.md](docs/USB-AUDIO.md#reamp-mode-v110).
+- Reamp for testing runs directly on the unit over USB (no interface, no cables): `node tools/reamp/usb_reamp.mjs DI.wav PREFIX` records wet (L) and dry (R) frame-aligned; compare with the host engine via `tools/reamp/compare_render.py`. Start the DI with ~30 s of silence; the dry channel, not the file, is the reference. See [docs/USB-AUDIO.md](docs/USB-AUDIO.md#reamp-mode-v110).

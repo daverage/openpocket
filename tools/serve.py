@@ -3,7 +3,7 @@
 """OpenPocket offline installer: serves docs/ (installer, editor, packages) on this computer only, at
 http://localhost:8765/ (Web MIDI works on localhost). Chrome or Edge. Ctrl+C stops it.
   tools/serve.py [index.html|editor.html] [firmware-dir]
-firmware-dir (for example build/ble) replaces docs/firmware as the place the installer reads the packages from."""
+firmware-dir replaces docs/firmware as the place the installer reads the packages from."""
 import functools, http.server, os, sys, webbrowser
 
 page = sys.argv[1] if len(sys.argv) > 1 else "index.html"

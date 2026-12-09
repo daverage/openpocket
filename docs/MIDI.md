@@ -2,11 +2,9 @@
 
 OpenPocket answers MIDI Program Change and Control Change from a computer, a DAW or a controller over the USB-C cable,
 and tells the computer when you change the sound on the pedal. This page is the design and the reference. The hardware
-checklist for the first test is [MIDI-TEST.md](MIDI-TEST.md).
+checklist for the first test is in the release notes.
 
-**Status.** Written and tested on a PC (host simulators, see "How it was checked"). Not yet tried on a real pedal. It ships
-as a separate test package (OpenPocket v37 MIDI TEST), not in the normal installer. **Bluetooth MIDI is only in the separate
-Bluetooth test image** ([BLE-TEST.md](BLE-TEST.md)).
+**Status.** USB MIDI ships in the normal firmware and has run on real pedals. Bluetooth MIDI is not included.
 
 ## What the pedal does
 
@@ -159,14 +157,7 @@ and the pedal's state; `firmware/ui.h` has the MIDI page; `firmware/px_store.h` 
 
 ## Bluetooth MIDI
 
-Bluetooth MIDI is not in this release. The Bluetooth test image (`make ble`, [BLE-TEST.md](BLE-TEST.md)) is a connectable BLE MIDI
-peripheral on JieLi's Apache-2.0 controller and host libraries. A write to the characteristic goes through
-`firmware/px_ble_midi.h` into the same `px_midi_decode` and `px_midi_in` as USB, so Program Change, Control Change, the clock and the
-page guards mean the same on both roads. It only receives: the pedal's own changes are not sent over Bluetooth.
-
-Before this can leave the test image it needs a setting to switch the radio off (saved in the store; default off, so a pedal that
-never uses it pays nothing), a measurement of the DSP load and glitches with a link up, and bonds that survive a power cycle. The
-transmit power must not exceed what the stock firmware uses.
+Bluetooth MIDI is not in this firmware. The Bluetooth test image that explored it was removed in v111; it is kept at the tag `archive/pre-gold`.
 
 ## How it was checked (and what was not)
 
@@ -185,15 +176,7 @@ Run `node tools/op.mjs test` (see [BUILDING.md](BUILDING.md)):
 
 **Not checked, because it needs the pedal:** the USB enumeration and the port name on each OS, a real DAW or app sending, the
 timing of replies, the DSP load and any dropout with MIDI flowing, the real screen, the update path on the new build, power
-cycles. That is what [MIDI-TEST.md](MIDI-TEST.md) is for.
-
-## The test package
-
-`node tools/op.mjs package-test` (or `make package-test`) builds **OpenPocket v37 MIDI TEST** into `docs/firmware/midi-test/`
-(`PocketX_937.fwsc`, `BlackBox_937.fwsc`, its own `manifest.json`) and `firmware/openpocket-midi-test.bin`. The boot screen and
-the editor say `v37 MIDI TEST`. The normal files (`docs/firmware/manifest.json`, v36) are not touched, and the normal installer
-page never offers it. To install it, open the installer with `?channel=midi-test` (a banner says it is a test build). To go back,
-open the normal page and press Install (v36), or use the official-firmware way back on the same page.
+cycles. Those need a hardware check.
 
 ## Licences and references
 

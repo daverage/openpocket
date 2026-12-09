@@ -3,14 +3,7 @@
  * v98: split out of px_dsp.c, which includes it at this point (one translation unit, as before): it uses px_dsp.c's tools
  * above the include and is not a header to include anywhere else. */
 #pragma once
-#ifndef OP_C2PROBE
-#define OP_C2PROBE 0
-#endif
-#if OP_C2PROBE   /* WP4 probe: a second caller (px_c2p_drive_chunk) must not change how the production clipper is compiled: these stay inlined into drive_buffer, as with one caller */
-#define C2P_INL inline __attribute__((always_inline))
-#else
 #define C2P_INL
-#endif
 /* Reduced two-stage germanium fuzz voicing. The biased stages clip at
  * different levels. Coupling and bandwidth are set around this shared core. */
 static inline float fuzz_face_clip(float input)

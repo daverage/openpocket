@@ -1,2 +1,0 @@
-{"requested":"on","rc":0,"reamp":true}
-{"on":true,"reamp":true,"recording":false,"playing":false,"sounding":false}

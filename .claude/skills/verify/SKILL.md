@@ -8,7 +8,7 @@ description: Verify OpenPocket (guitar multi-effects firmware for the Donner Poc
 No user session exists to drive: the product is firmware that runs on a pedal, plus two static web pages. "Driving it as a
 user" means (1) building what a user installs, (2) running the pedal's own code on the PC in simulators, and (3) clicking
 through the installer and editor pages with a mocked Web MIDI device. Never flash or contact a real device from here: that
-is the `verify-pedal` skill.
+
 
 ## Launch
 
@@ -43,7 +43,7 @@ Run it first whenever anything looks off.
 | The pedal skin: every control by mouse, touch and keyboard, the backlights, the live LCD | `pages.sh` (runs `tests/browser/test_pedal_page.mjs`) | `build/pedal/pedal-skin*.png`, last line `pedal page: ok` |
 | The sound in the simulator: the engine on known signals, against its native build; the input picker, meters, bypass, the preset heard | `node tests/test_audio.mjs`, `pages.sh` (runs `tests/browser/test_audio_page.mjs`) | every line `ok`; `build/audio/sound.png`; `node tools/sim/render.mjs DIR` renders WAV files to listen to |
 | Editor and installer pages by hand or with `chrome-devtools-axi` | `sim` serves them at `/site/editor.html` and `/site/index.html` with a virtual Web MIDI | Connect finds "OpenPocket"; an edit shows in `/api/state` |
-| MIDI musical messages | see `features/midi-usb.md` | host simulator tests when the USB-MIDI feature is in; hardware: `docs/MIDI-TEST.md` |
+| MIDI musical messages | see `features/midi-usb.md` | host simulator tests when the USB-MIDI feature is in; hardware: a person on a pedal |
 
 Features: `features/README.md` and one file per feature there. A proof that drives only one entry point is incomplete when
 the map lists more.
@@ -54,7 +54,7 @@ Screenshots and logs go to `build/` (gitignored); copy what you cite to a folder
 real code (the simulators compile the firmware's own `px_editor.h`, `px_store.h`, `ui.h`, `ota.c`), not a re-implementation;
 a mocked boundary is only Web MIDI/USB (already isolated by the tests); state what was exercised and what was not.
 **Not verifiable here:** audio on the pedal, its DSP load and glitches, USB enumeration on a real host, Bluetooth, flashing, the screen on
-the real LCD. Say so, and point to `docs/MIDI-TEST.md` (hardware checklist) when it exists.
+the real LCD. Say so.
 
 ## Cleanup
 

@@ -14,8 +14,7 @@ ALNK (I2S), FFT block, cache, power, reset and USB. Board facts (which pin does 
 are the Pocket X / BlackBox's and are marked **[pedal]**. Use them only as examples of how to find your own.
 
 Sources in this repository: `docs/AUDIO-SDK.md` (the audio bring-up, v10..v37), `docs/STOCK-FIRMWARE.md` (the stock
-firmware read in three passes), `docs/NAM.md` (the fixed-point network), `docs/BLE-TEST.md` (Bluetooth),
-`docs/RESCUE.md` (mask-ROM recovery), `firmware/bsp/chip/*.h` (felucca-bsp, with our additions).
+firmware read in three passes), `docs/NAM.md` (the fixed-point network), `docs/RESCUE.md` (mask-ROM recovery), `firmware/bsp/chip/*.h` (felucca-bsp, with our additions).
 
 ---
 
@@ -422,7 +421,7 @@ Measured on the pedal or proven on the PC against a reference. The engine is `en
 
 ---
 
-## 11. Bluetooth LE on this chip (measured on a BlackBox; `docs/BLE-TEST.md`)
+## 11. Bluetooth LE on this chip (measured on a BlackBox; the test image is at the tag `archive/pre-gold`)
 
 What it took to get JieLi's controller (from the SDK's `btctrler.a` / `btstack.a` bitcode) running without their RTOS:
 

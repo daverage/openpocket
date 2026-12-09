@@ -57,7 +57,6 @@ static uint32_t ft_box(uint32_t x, uint32_t y, uint32_t w, const char *s, const 
 { (void)x; (void)y; (void)w; (void)s; (void)f; (void)fg; (void)bg; (void)a; return 0; }
 #define UI_ACC 0
 #define UI_BG 0
-#define OP_BLE_TEST 1
 static uint32_t ms_now(void) { return 0; }
 #include "px_midi_io.h"
 
@@ -185,33 +184,6 @@ int main(void)
         ok(st_cfg.ra_in == 30 && st_cfg.ra_out == 12, "leaving the MIDI page writes the reamp levels to the store");
         px_ra_in = px_ra_out = PX_RA_ZERO;
         st_usb = 0;
-    }
-    reset();
-    {
-        uint8_t on[] = {0x80, 0x80, 0xB0, 24, 127}, off[] = {0x80, 0x80, 0xB0, 24, 0}, pc[] = {0x80, 0x80, 0xC0, 7};
-        PRESET.on[PX_B_SFX] = 0;
-        px_midi_ble_write(on, sizeof on);
-        px_midi_service();
-        ok(PRESET.on[PX_B_SFX] == 1 && mid_last[0] == PXM_CC && mid_last[1] == 24 && mid_last[2] == 127, "a Bluetooth write switches a block as USB does, and the page shows it");
-        ok(pop_out() == 0, "what came over Bluetooth is not sent back");
-        ui_mode = M_SAVE;
-        px_midi_ble_write(off, sizeof off);
-        px_midi_service();
-        ok(PRESET.on[PX_B_SFX] == 1 && ble_in_r == ble_in_w, "the SAVE page ignores Bluetooth too, and the ring is emptied");
-        ui_mode = M_CHAIN;
-        px_midi_ble_write(pc, sizeof pc);
-        px_midi_service();
-        ok(cur_preset == 7, "a Bluetooth Program Change loads the preset");
-        uint8_t tap[] = {0x80, 0x8E, 0xB1, 12, 0x7F}, tap0[] = {0x80, 0x8E, 0xB1, 12, 0x00};
-        uint32_t was = PRESET.on[PX_B_SFX];
-        px_midi_ble_write(tap, sizeof tap); px_midi_ble_write(tap0, sizeof tap0);
-        px_midi_service();
-        ok(PRESET.on[PX_B_SFX] == !was, "a Chocolate tap on CC 12 over Bluetooth flips SFX once");
-        load_preset(cur_preset);
-        was = PRESET.on[PX_B_SFX];
-        px_midi_ble_write(tap0, sizeof tap0);
-        px_midi_service();
-        ok(PRESET.on[PX_B_SFX] == !was, "after a preset change the toggle flips what the new preset has");
     }
     printf("\n%s\n", failed ? "MIDI glue tests FAILED" : "all MIDI glue tests passed");
     return failed ? 1 : 0;

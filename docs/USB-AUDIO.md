@@ -67,18 +67,18 @@ Both levels are saved with the pedal's other settings and read 0 dB on a store t
 
 ### How it was prototyped (v102)
 
-**For testing, reamp directly on the unit: no audio interface or cables.** `node tools/research/usb_reamp.mjs DI.wav PREFIX`, then
-`python3 tools/research/reamp/compare_render.py PREFIX` to check the wet channel against the host engine. USB AUDIO must be on
+**For testing, reamp directly on the unit: no audio interface or cables.** `node tools/reamp/usb_reamp.mjs DI.wav PREFIX`, then
+`python3 tools/reamp/compare_render.py PREFIX` to check the wet channel against the host engine. USB AUDIO must be on
 (editor: USB audio) and the pedal needs ~10 s after a flash. In the web editor, the USB audio row has a **Reamp** switch once USB audio is on.
 
 With USB AUDIO on, the editor's `USB_AUDIO` command with bit 5 set (`ed.usbAudio(true, { reamp: true })`) makes the computer's
 playback the pedal's **input**: its left channel replaces the guitar's block (a 0 dBFS file is the input's full scale), the
 playback is not added to the output, and the record stream carries the pedal's sound with every effect on the **left** and the
 dry input as the pedal received it on the **right**, frame for frame. The setting is not stored: after a power cycle the pedal
-is normal again. `tools/research/usb_reamp.mjs DI.wav PREFIX` switches it on, plays the file, records, and switches it off.
+is normal again. `tools/reamp/usb_reamp.mjs DI.wav PREFIX` switches it on, plays the file, records, and switches it off.
 
 Measured on a BlackBox (v101 + reamp, preset "Gig", the global 80 Hz high-pass on): the host engine's render of the dry channel
-(`tools/research/reamp/compare_render.py`) matches the wet channel to -66 dB, 0.0005 at most (the 16-bit stream's own
+(`tools/reamp/compare_render.py`) matches the wet channel to -66 dB, 0.0005 at most (the 16-bit stream's own
 quantisation), at lag 0. What to know:
 
 - **Clocks.** The record stream runs on the pedal's clock (44,117.6 Hz) and the file on the computer's, so the dry channel is
@@ -251,7 +251,7 @@ code.
 - `tests/uisim.c`: the MIDI page's fourth row.
 - On a pedal: the editor's `USB_AUDIO` command gives the streams' counts ([EDITOR-PROTOCOL.md](EDITOR-PROTOCOL.md));
   the record ring's "empty" and "no packet ready" counts must not rise while a preset simply plays.
-- Measurements on a pedal: a build with `OP_UADEV 1` (`firmware/px_audio.h`, never a release) adds the timing of the
+- Measurements on a pedal: an earlier measurement build (`OP_UADEV`, removed in v111; tag `archive/pre-gold`) added the timing of the
   audio callbacks and the rings' fills to `USB_AUDIO`'s reply, and can put a counter or the computer's playback in the
   record stream, a steady tone at the input, and the callbacks' old order back, each switched by `USB_AUDIO`'s argument
   (`firmware/px_uaudio.h`). The figures of "The order of the audio callbacks" were taken with it.

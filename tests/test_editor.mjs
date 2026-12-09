@@ -355,21 +355,6 @@ ok(r.warn.length === 0 && JSON.stringify(r.preset) === JSON.stringify(q), "file:
 }
 const odd = presetFromJSON({ name: "X", blocks: [{ block: "SYN", on: true, type: "NO SUCH SYNTH", params: [1, 2, 3] }, { block: "AMP" }] }, cat, q);
 ok(odd.warn.length === 2 && odd.preset.p[amp][0] === 1, "file: unknown type and block are reported, the rest comes through");
-const legacyValve = presetFromJSON({ blocks: [{ block: "CMP", on: true, type: "VALVE", params: [96] }] }, cat, q);
-ok(legacyValve.preset.valveOn && legacyValve.preset.valveDrive === 96 && legacyValve.preset.valveLevel === 24 && !legacyValve.preset.on[comp],
-  "imports migrate the old CMP VALVE at unity Level");
-{ // v99: a file of the DELAY / REVERB layout: the delay and reverb dropped (reported), the moved types in DRIVE / FILTER / SYNTH with their settings
-  const lbl = (l) => cat.blocks.findIndex((b) => b.label === l);
-  const v98 = presetFromJSON({ v: 82, name: "OLD", blocks: [
-      { block: "BST", on: true, type: "FUZZ FACE", params: [70, 40, 30, 60, 0] }, { block: "SFX", on: true, type: "ENVELOPE WAH", params: [61, 52, 43, 34, 0] },
-      { block: "DLY", on: true, type: "MEMORY MAN", params: [30, 30, 25, 50, 0] }, { block: "OCT", on: true, type: "WHAMMY", params: [75, 50, 35, 0, 0] }],
-    order: ["GT", "BST", "CMP", "OCT", "SYN", "SFX", "EQ", "MOD", "DLY", "REV"] }, cat, q);
-  const P = v98.preset, drv = lbl("DRV"), flt = lbl("FLT");
-  ok(P.on[drv] && cat.blocks[drv].types[P.type[drv]].name === "FUZZ FACE" && P.p[drv].join() === "70,40,30,60,0", "v99 import: FUZZ FACE from BST lands in DRIVE with its settings");
-  ok(P.on[flt] && cat.blocks[flt].types[P.type[flt]].name === "ENVELOPE WAH" && P.p[flt][0] === 61, "v99 import: ENVELOPE WAH from SFX lands in FILTER");
-  ok(P.on[lbl("PIT")] && cat.blocks[lbl("PIT")].types[P.type[lbl("PIT")]].name === "WHAMMY", "v99 import: OCT is read as PIT");
-  ok(v98.warn.some((w) => /delay and reverb were removed/.test(w)) && new Set(P.order).size === 10, `v99 import: the dropped delay is reported, the order is whole (${v98.warn.join("; ")})`);
-}
 // Patch volume is independent of the gate and is carried by wire and JSON.
 const volumeBefore = clonePreset((await ed.state()).preset);
 await ed.setParam(11, 0, 68);

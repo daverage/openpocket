@@ -389,21 +389,10 @@ export function presetFromJSON(o, cat, base) {
   const byLabel = new Map(cat.blocks.map((b, i) => [b.label, i]));
   const MOVED = ["RANGEMASTER", "EP BOOST", "MAXIMIZER", "ENHANCE"];     // v75: SFX types that live in the BST (PRE / BOOST) block now
   const blocksIn = Array.isArray(o.blocks) ? o.blocks : [];
-  const old = !(o.v >= 99) && byLabel.has("DRV");                       // v99: a file of the DELAY / REVERB layout, for a pedal of the new one
-  let moves = [];
-  const list = old ? fromV98(blocksIn, byLabel, warn, (m) => moves.push(m)) : blocksIn;
-  for (let ob of list) {
+  for (let ob of blocksIn) {
     if (ob.block === "SFX" && MOVED.includes(ob.type) && byLabel.has("BST")) ob = { ...ob, block: "BST" };
     const i = byLabel.get(ob.block);
     if (i === undefined) { warn.push(`unknown block ${ob.block}`); continue; }
-    if (q.valveOn !== undefined && (ob.block === "CMP" || ob.block === "DYN") && (ob.type === "VALVE" || ob.type === 4)) {
-      q.valveOn = !!ob.on;
-      q.valveDrive = valveValue(ob.params?.[0] ?? VALVE_DEFAULT);
-      if (q.valveLevel !== undefined) q.valveLevel = VALVE_LEVEL_UNITY;
-      q.on[i] = 0;
-      q.type[i] = 0;
-      continue;
-    }
     q.on[i] = ob.on ? 1 : 0;
     let t = typeof ob.type === "number" ? ob.type : cat.blocks[i].types.findIndex((x) => x.name === ob.type);
     if (ob.block === "BST" && t < 0) {
@@ -418,9 +407,8 @@ export function presetFromJSON(o, cat, base) {
       if (Number.isFinite(v)) q.p[i][k] = Math.max(0, Math.min(100, Math.round(v)));
     }
   }
-  if (old && q.sceneData) q.sceneData = scenesFromV98(q.sceneData, moves, q.p.length, q.p[0].length);
   if (Array.isArray(o.order)) {
-    const ord = o.order.map((l) => typeof l === "number" ? l : byLabel.get(old ? (V98_ORDER[l] || l) : l));
+    const ord = o.order.map((l) => typeof l === "number" ? l : byLabel.get(l));
     if (ord.length === q.order.length && new Set(ord).size === ord.length && ord.every((x) => x !== undefined && x >= 0 && x < q.order.length)) q.order = ord;
     else if (ord.length < q.order.length && new Set(ord).size === ord.length && ord.every((x) => x !== undefined && x >= 0 && x < q.order.length)) {
       // a file from before a block existed (v75: BST): the new blocks come in after GT (BST's place in the default order), else at the end
@@ -429,50 +417,6 @@ export function presetFromJSON(o, cat, base) {
     } else warn.push("block order not usable: default order kept");
   }
   return { preset: q, warn };
-}
-// v99: the DELAY / REVERB layout's file blocks, by label and type name, as the new layout's (the firmware's px_preset_from_v98, the same rules):
-// COMP and OCTAVE are DYN and PIT; DELAY and REVERB are dropped; FUZZ FACE (BST), POLY OCT FUZZ (SYN) and ACOUSTIC DRIVE (SFX) go to DRV; FIXED WAH
-// (BST), ENVELOPE WAH and AUTO WAH (SFX) to FLT; SQUARE SYNTH (SFX) to SYN. When two land in one block the one that was on wins (else the first);
-// a SYNTH that plays keeps its place. moved(m): each move made, { from, to } (block indices), for the scene data.
-const V98_ALIAS = { CMP: "DYN", OCT: "PIT" };
-const V98_ORDER = { CMP: "DYN", OCT: "PIT", DLY: "DRV", REV: "FLT" };
-const V98_MOVES = [["BST", "FUZZ FACE", "DRV"], ["SYN", "POLY OCT FUZZ", "DRV"], ["SFX", "ACOUSTIC DRIVE", "DRV"],
-  ["BST", "FIXED WAH", "FLT"], ["SFX", "ENVELOPE WAH", "FLT"], ["SFX", "AUTO WAH", "FLT"], ["SFX", "SQUARE SYNTH", "SYN"]];
-function fromV98(blocks, byLabel, warn, moved) {
-  const out = [], taken = new Set();
-  let dropped = false;
-  const synPlays = blocks.some((b) => b.block === "SYN" && b.on && b.type !== "POLY OCT FUZZ");
-  const moving = [];
-  for (const b of blocks) {
-    if (b.block === "DLY" || b.block === "REV") { dropped = dropped || !!b.on; continue; }
-    const m = V98_MOVES.find(([f, t]) => f === b.block && t === b.type);
-    if (m) moving.push([b, m]); else out.push({ ...b, block: V98_ALIAS[b.block] || b.block });
-  }
-  for (const pass of [true, false]) for (const [b, [from, , to]] of moving) {
-    if (!!b.on !== pass || taken.has(to) || (to === "SYN" && synPlays)) continue;
-    taken.add(to);
-    const i = out.findIndex((x) => x.block === to); if (i >= 0) out.splice(i, 1);   // (a DRV / FLT / SYN entry of the file: none in an old file but SYN)
-    out.push({ ...b, block: to });
-    if (byLabel.has(from) && byLabel.has(to)) moved({ from: byLabel.get(from), to: byLabel.get(to) });
-  }
-  if (dropped) warn.push("the delay and reverb were removed (v99): this preset plays without them");
-  return out;
-}
-// the scene data (start, three names, two sounds: on bits, settings, valve, level) with the same moves; the old DELAY / REVERB settings cleared
-function scenesFromV98(data, moves, nblk, npar) {
-  const d = [...data], SOUND = 6 + nblk * npar, DRV = 7, FLT = 8;
-  for (let s = 0; s < 2; s++) {
-    const at = 31 + s * SOUND, onAt = at, pAt = at + 2;
-    const on = (b) => (d[onAt + Math.floor(b / 7)] >> (b % 7)) & 1;
-    const setOn = (b, v) => { const k = onAt + Math.floor(b / 7); d[k] = v ? d[k] | (1 << (b % 7)) : d[k] & ~(1 << (b % 7)); };
-    const src = d.slice(pAt, pAt + nblk * npar), was = Array.from({ length: nblk }, (_, b) => on(b));
-    for (const b of [DRV, FLT]) { setOn(b, 0); for (let k = 0; k < npar; k++) d[pAt + b * npar + k] = 50; }
-    for (const { from, to } of moves) {
-      for (let k = 0; k < npar; k++) d[pAt + to * npar + k] = src[from * npar + k];
-      setOn(to, was[from]); if (from !== to) setOn(from, 0);
-    }
-  }
-  return d;
 }
 export function parsePresetFile(text) {
   const o = JSON.parse(text);

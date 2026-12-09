@@ -1,11 +1,11 @@
 #!/bin/sh
-# OpenPocket PL-1: the pitch-quality regression harness (tools/research/pitch_qa.c) against a baseline. Host only, about 10 s.
+# OpenPocket PL-1: the pitch-quality regression harness (tests/pitch_qa/pitch_qa.c) against a baseline. Host only, about 10 s.
 #   tests/pitch_qa.sh                  this tree against the committed baselines tests/engine/pitch_qa_baseline*.json, at both
 #                                      PX_RUNS settings (the pedal's, and the Bluetooth image's PX_RUNS=0); two runs must be byte-identical
 #   tests/pitch_qa.sh REF              this tree against commit REF's engine (REF = any git revision: a hash, a branch, HEAD~3),
 #                                      same harness source on both sides, so a firmware revision that predates the harness can be judged too
 #   tests/pitch_qa.sh --update         rewrite the committed baselines from this tree (only after a change that was meant)
-# Extra arguments after "--" go to tools/research/pitch_qa_compare.py, e.g.
+# Extra arguments after "--" go to tests/pitch_qa/pitch_qa_compare.py, e.g.
 #   tests/pitch_qa.sh HEAD -- --bit-exact                       (PL-2 / PS-3: the output must not change at all)
 #   tests/pitch_qa.sh HEAD -- --tol 'lowest_hq*/dy_E2B2_unw_db=40' --config 'lowest*'
 #   tests/pitch_qa.sh HEAD -- --perf-tol 10                     (fail if the host time per block is >10 % worse; a proxy only)
@@ -34,7 +34,7 @@ baseline() { if [ "$1" = 1 ]; then echo tests/engine/pitch_qa_baseline.json; els
 # build_run ENGINE_DIR MATH_C RUNS TAG [perf]: build the harness against that engine and run it twice (determinism), results $B/TAG.json
 build_run() {
   eng=$1; mth=$2; runs=$3; tag=$4; perf=$5
-  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS="$runs" -I"$eng" tools/research/pitch_qa.c "$mth" -lm -o "$B/$tag" || { echo "pitch_qa: the harness does not build against $eng (a revision without the engine symbols it uses?)"; return 2; }
+  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS="$runs" -I"$eng" tests/pitch_qa/pitch_qa.c "$mth" -lm -o "$B/$tag" || { echo "pitch_qa: the harness does not build against $eng (a revision without the engine symbols it uses?)"; return 2; }
   "$B/$tag" --loops "$LOOPS" --out "$B/$tag.json" ${perf:+--perf "$B/$tag.perf.json"}
   "$B/$tag" --loops "$LOOPS" --out "$B/$tag.2.json"
   if ! cmp -s "$B/$tag.json" "$B/$tag.2.json"; then echo "pitch_qa: NOT DETERMINISTIC ($tag): two runs differ"; diff "$B/$tag.json" "$B/$tag.2.json" | head -6; return 1; fi
@@ -70,6 +70,6 @@ for r in $RUNS; do
     [ -f "$base" ] || { echo "pitch_qa: no baseline $base (tests/pitch_qa.sh --update)"; rc=1; continue; }
   fi
   # shellcheck disable=SC2086
-  python3 -I tools/research/pitch_qa_compare.py "$base" "$B/new$r.json" $pb $CMP_ARGS || { c=$?; [ "$c" -gt "$rc" ] && rc=$c; }
+  python3 -I tests/pitch_qa/pitch_qa_compare.py "$base" "$B/new$r.json" $pb $CMP_ARGS || { c=$?; [ "$c" -gt "$rc" ] && rc=$c; }
 done
 exit $rc

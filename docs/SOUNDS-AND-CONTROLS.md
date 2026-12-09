@@ -31,7 +31,7 @@ bends, slides, mutes and chords. The square-wave voices suit single-note lines.
 
 
 AMP opens Synth, CAB opens Pitch, DLY opens Drive / Fuzz and REV opens Filter on the physical pedal.
-The [v99 notes](WHATS-NEW-v99.md) describe migration from the earlier block layout.
+The [changelog](CHANGELOG.md) describes the v99 change of block layout.
 
 ### BST — BOOST / PREAMP
 
@@ -74,7 +74,7 @@ The pedal watches how much of each audio block's time the effects take. When it 
 
 ## Factory presets and your own sounds
 The factory presets are level-balanced to the dry guitar. Each preset’s **Patch volume** (Patch Settings,
--15..+15 dB) is set so that the mean loudness over the five bundled guitar loops (ITU-R BS.1770) is within 0.15 dB of the dry guitar (`tools/research/preset_levels.py`; `tests/engine/factory_test.c` keeps it
+-15..+15 dB) is set so that the mean loudness over the five bundled guitar loops (ITU-R BS.1770) is within 0.15 dB of the dry guitar (`tools/levels/preset_levels.py`; `tests/engine/factory_test.c` keeps it
 within 0.5 dB and the peaks under -3 dBFS). The estimated processor share of every preset is under 55 % (the editor's `docs/pxcost.js`).
 
 | Group | Slots |
@@ -296,7 +296,7 @@ models have no cabinet: keep a CAB after the AMP. All the factory presets use NA
 
 ### AMP — 8 amps, fitted to captures of the real ones (GAIN, BASS, MID, TREBLE, PRESENCE)
 Since v34 there are fewer amps, and each one is fitted by computer to a capture of the real amp (method and
-references: [FITTED-MODELS.md](FITTED-MODELS.md)). With the knobs at noon it sounds like the capture.
+references: [NAM.md](NAM.md)). With the knobs at noon it sounds like the capture.
 
 | Type | Style | Reference |
 |---|---|---|

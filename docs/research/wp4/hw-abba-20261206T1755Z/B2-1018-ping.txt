@@ -1,2 +1,0 @@
-BlackBox_1018 v118 WP4: second core ON, load 21%, xrun 0
-BlackBox_1018 v118 WP4: second core ON, load 43%, xrun 0
