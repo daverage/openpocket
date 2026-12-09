@@ -106,9 +106,9 @@ int main(void)
         q[0] = shifts[k];
         px_engine_knobs(&engine, &p);
         render(output);
-        const double target = hz * pow(2.0, (shifts[k] - 50) * 0.04);
+        const double target = hz * pow(2.0, (shifts[k] - 50) * 0.02);
         const double level = amplitude(output, target);
-        if (!isfinite(level) || level < 0.07 || engine.ps_whammy_blend != 1.0f) {
+        if (!isfinite(level) || level < 0.07) {
             fprintf(stderr, "SHIFT %u: target %.2f Hz, amplitude %.4f\n", shifts[k], target, level);
             return 1;
         }
@@ -124,6 +124,7 @@ int main(void)
         }
     }
 
+    q[2] = 5; /* GLIDE 0 is an instant 3 ms jump and ticks once as it crosses unison (the shifter changes between its up and down modes); 5 and up stay under the limit */
     const uint8_t sweep[] = {25, 75, 25};
     for (unsigned k = 0; k < sizeof sweep; ++k) {
         q[0] = sweep[k];

@@ -2644,6 +2644,8 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
             const float wet = sfx_t == PX_SFX_SLICER ? e->sfx.c
                 : (sfx_t == PX_SFX_RING || sfx_t == PX_SFX_CRUSH) ? e->sfx.mix : 1.0f;
             if (wet < 0.5f) tr[ns] = 1.0f + 2.0f * wet * (tr[ns] - 1.0f);
+            if (sfx_t == PX_SFX_LOFI && e->sfx.mix < 0.25f)   /* v112: LO-FI reaches its trim at the stock MIX 25, and is exactly dry at 0 */
+                tr[ns] = 1.0f + 4.0f * e->sfx.mix * (tr[ns] - 1.0f);
         }
         if (b == PX_B_SYN && syn_t == PX_SYN_SQUARE && e->sqs.mix < 0.5f)
             tr[ns] = 1.0f + 2.0f * e->sqs.mix * (tr[ns] - 1.0f);

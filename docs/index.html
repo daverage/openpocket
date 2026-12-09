@@ -106,11 +106,11 @@ footer a,.note a{color:inherit}
     </details>
   </section>
 
-  <section class="card" id="build1011">
-    <h2>What’s new in build 1011</h2>
+  <section class="card" id="build1012">
+    <h2>What’s new in build 1012</h2>
     <ul>
-      <li>A clean-up release: the sound is unchanged from v110.</li>
-      <li>The tree is lean: research notes, test builds and old-layout conversions are gone. The pedal reads presets saved by v99 and newer only; a store from an older firmware is left untouched.</li>
+      <li>LO-FI RADIO is now exactly the dry sound at MIX 0 (its level boost faded in 2 dB too early). The stock sound is unchanged.</li>
+      <li>Everything else, including the clean-up of v111, is as before.</li>
     </ul>
     <div class="row links"><a href="CHANGELOG.md">Release notes</a><a href="USB-AUDIO.md#reamp-mode-v110">Reamp guide</a><a href="SOUNDS-AND-CONTROLS.md">Pedal controls guide</a></div>
   </section>
@@ -231,7 +231,7 @@ async function loadManifest() {
     if (!Number.isInteger(m.version) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version} · build ${900 + m.version}`;
-    if (m.version < 111) $("build1011").hidden = true;
+    if (m.version < 112) $("build1012").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;

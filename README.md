@@ -14,7 +14,7 @@ This is a fork of [isod89/openpocket](https://github.com/isod89/openpocket) (v42
 further on, compared here against the original's latest `main`. The original is an amp-and-effects multi-effects.
 This fork is pitch, synth and boost firmware, so it gives up amps, cabinets, neural amp models, delay and reverb.
 
-| | Original (v42) | This fork (v111) |
+| | Original (v42) | This fork (v112) |
 | --- | --- | --- |
 | Blocks | 12, including amp, cab, delay, reverb | 10 reorderable, plus a Valve input stage |
 | Amps, cabs, NAM models | 8 amps, 7 cabs, user IRs, 12 + 16 NAM slots, TONE3000 | Removed |
@@ -71,10 +71,10 @@ your computer’s input. [Simulator guide](docs/SIMULATOR.md)
 1. Back up your presets and keep a copy of the official firmware for your pedal.
 2. Open the [web installer](https://daverage.github.io/openpocket/) in desktop Chrome or Edge. Connect the
    powered pedal with a USB data cable, click **Connect**, and allow MIDI access.
-3. Confirm your model and **v111 · build 1011** under **Available firmware**, then click **Install**. Leave the pedal
+3. Confirm your model and **v112 · build 1012** under **Available firmware**, then click **Install**. Leave the pedal
    powered and connected until the installer verifies it after restart.
 
-Use `PocketX_1011.fwsc` for Donner Pocket X or `BlackBox_1011.fwsc` for M-VAVE BlackBox.
+Use `PocketX_1012.fwsc` for Donner Pocket X or `BlackBox_1012.fwsc` for M-VAVE BlackBox.
 The current release adds reamp to the pedal's MIDI page, with REAMP IN and REAMP OUT levels to balance the
 playback and the recording, on top of v108–v109's calibrated Sixpence, on-pedal gesture editing and the SHED
 shortcut. [Full release notes](docs/CHANGELOG.md)
