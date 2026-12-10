@@ -12,6 +12,20 @@
  */
 #pragma once
 
+/* A block's TYPE changes to t (already in range): shared by MIDI (PXM_TYPE) and the editor (ED_SET), so both refuse
+ * the COMP valve type and keep the canonical type. defaults: a new type starts at its own settings (v76, the editor);
+ * MIDI keeps the settings, because a host mirroring a pedal sends TYPE and then only the settings that changed.
+ * Returns the type set. */
+static uint8_t pxm_set_type(px_preset_t *p, uint32_t b, uint32_t t, int defaults)
+{
+    const uint8_t was = p->type[b];
+    p->type[b] = (uint8_t)t;
+    if (b == PX_B_COMP && p->type[b] == PX_CMP_VALVE) p->type[b] = was;
+    px_block_canonical((int)b, &p->type[b], p->p[b]);
+    if (defaults && p->type[b] != was) px_type_defaults((int)b, p->type[b], p->p[b]);
+    return p->type[b];
+}
+
 /* ---- settings (one byte in the preset store's header, px_store.h): all-zero = the defaults ---- */
 typedef struct {
     uint8_t chan;          /* 0 = omni (receive any channel; send on 1), 1..16 = that channel */
@@ -38,13 +52,14 @@ static uint8_t px_ua_on;
 /* the pedal's MIDI state, shared by the screen (ui.h) and the glue (px_midi_io.h) */
 static px_midi_cfg_t mid_cfg;           /* all-zero until the store is read: omni, send on */
 static uint8_t mid_usb_up;              /* a USB host is connected */
-static uint8_t mid_last[3];
-static uint8_t mid_c1_off;              /* v41: the second core stopped: 1 misread, 2 late, 3 barred, 4 fault, 5 silent, 0xFF other; 0 runs */             /* the last message received: type (PXM_*), data 1, data 2 */
+static uint8_t mid_last[3];             /* the last message received: type (PXM_*), data 1, data 2 */
+static uint8_t mid_c1_off;              /* v41: the second core stopped: 1 misread, 2 late, 3 barred, 4 fault, 5 silent, 0xFF other; 0 runs */
 static uint32_t px_midi_tx_chan(const px_midi_cfg_t *c) { return c->chan ? (uint32_t)c->chan - 1u : 0u; }
 
 /* ---- the Control Change map (docs/MIDI.md) ---- */
 enum { PXM_NONE, PXM_ON, PXM_TOGGLE, PXM_TYPE, PXM_PARAM, PXM_MASTER };
 typedef struct { uint8_t kind, blk, k; } px_cc_t;
+#define PXM_CC_PATCH_VOL 3u                            /* the preset's patch volume */
 #define PXM_CC_MASTER 7u
 #define PXM_CC_TOGGLE0 8u                              /* 8..19: block b flips on value 0, in the block order of 20..31 */
 #define PXM_CC_ON0    20u                              /* 20..31: block b on/off */
@@ -120,7 +135,7 @@ static int px_midi_cc_apply(px_preset_t *p, uint32_t cc, uint32_t val, uint32_t 
     uint32_t v;
     px_cc_build();
     if (cc > 127u || val > 127u) return 0;
-    if (cc == 3u) { uint8_t volume = (uint8_t)pxm_from_cc(val);
+    if (cc == PXM_CC_PATCH_VOL) { uint8_t volume = (uint8_t)pxm_from_cc(val);
         int changed = p->patch_volume != volume; p->patch_volume = volume; return changed; }
     t = px_cc_tab[cc];
     switch (t.kind) {
@@ -136,7 +151,7 @@ static int px_midi_cc_apply(px_preset_t *p, uint32_t cc, uint32_t val, uint32_t 
     case PXM_TYPE:
         v = (uint32_t)px_live_type(t.blk, (int)pxm_type_from_cc(val, (uint32_t)px_nlive(t.blk)));   /* Synth2: the slices count the live types */
         if (p->type[t.blk] == v) return 0;
-        p->type[t.blk] = (uint8_t)v;
+        { const uint8_t old = p->type[t.blk]; if (pxm_set_type(p, t.blk, v, 0) == old) return 0; }
         return 1;
     case PXM_PARAM:
         v = pxm_from_cc(val);
@@ -169,6 +184,7 @@ static void px_midi_tx_sync(px_midi_tx_t *t, const px_preset_t *cur, uint32_t sl
 /* The next message to send as a USB-MIDI event packet (cable 0), 0 = nothing to say. A slot change is a Program
  * Change and tells the host the whole new sound at once (no CC burst); after that, each changed setting is one
  * Control Change, in the order on / model / settings of the blocks. Call again while the ring has room. */
+static uint32_t pxm_cc_pkt(uint32_t ch, uint32_t cc, uint32_t v) { return 0xBu | ((0xB0u | ch) << 8) | (cc << 16) | (v << 24); }
 static uint32_t px_midi_tx_next(px_midi_tx_t *t, const px_midi_cfg_t *cfg, const px_preset_t *cur, uint32_t slot)
 {
     uint32_t ch = px_midi_tx_chan(cfg), b, k;
@@ -181,26 +197,25 @@ static uint32_t px_midi_tx_next(px_midi_tx_t *t, const px_midi_cfg_t *cfg, const
     }
     if (cur->patch_volume != t->seen.patch_volume) {
         t->seen.patch_volume = cur->patch_volume;
-        return 0xBu | ((0xB0u | ch) << 8) | (3u << 16) | (pxm_to_cc(cur->patch_volume) << 24);
+        return pxm_cc_pkt(ch, PXM_CC_PATCH_VOL, pxm_to_cc(cur->patch_volume));
     }
     px_cc_build();
     for (b = 0; b < PX_NBLK; b++) {
         if (cur->on[b] != t->seen.on[b]) {
             t->seen.on[b] = cur->on[b];
             c.kind = PXM_ON; c.blk = (uint8_t)b; c.k = 0;
-            return 0xBu | ((0xB0u | ch) << 8) | (px_cc_of(&c) << 16) | ((cur->on[b] ? 127u : 0u) << 24);
+            return pxm_cc_pkt(ch, px_cc_of(&c), cur->on[b] ? 127u : 0u);
         }
         if (cur->type[b] != t->seen.type[b]) {
             t->seen.type[b] = cur->type[b];
             c.kind = PXM_TYPE; c.blk = (uint8_t)b; c.k = 0;
-            return 0xBu | ((0xB0u | ch) << 8) | (px_cc_of(&c) << 16) |
-                   (pxm_type_to_cc((uint32_t)px_live_index((int)b, cur->type[b]), (uint32_t)px_nlive((int)b)) << 24);
+            return pxm_cc_pkt(ch, px_cc_of(&c), pxm_type_to_cc((uint32_t)px_live_index((int)b, cur->type[b]), (uint32_t)px_nlive((int)b)));
         }
         for (k = 0; k < PX_NPAR; k++) {
             if (cur->p[b][k] != t->seen.p[b][k]) {
                 t->seen.p[b][k] = cur->p[b][k];
                 c.kind = PXM_PARAM; c.blk = (uint8_t)b; c.k = (uint8_t)k;
-                return 0xBu | ((0xB0u | ch) << 8) | (px_cc_of(&c) << 16) | (pxm_to_cc(cur->p[b][k]) << 24);
+                return pxm_cc_pkt(ch, px_cc_of(&c), pxm_to_cc(cur->p[b][k]));
             }
         }
     }

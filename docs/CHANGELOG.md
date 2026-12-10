@@ -4,6 +4,23 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX v114 · build 1014
+
+Fixes from a review of the firmware, and a BYPASS you can't miss. **The sound processing (engine) is unchanged; presets are kept.**
+
+- **BYPASS fills the screen.** When BYPASS is on (a STOMP footswitch, or a double tap / hold gesture in any footswitch mode), the play screen turns red with BYPASSED, the preset, and the footswitches (STOMP) or the scene (SCENE).
+- **Timing no longer misfires every 3 minutes.** The pedal's millisecond clock jumped back to zero every 178.9 s, so a button hold, the debounce or a USB retry could fire early around that moment.
+- **"SAVED" no longer freezes the pedal** for 0.7 s; the buttons and MIDI keep working while it shows.
+- **MIDI model changes** (Control Change) follow the editor's rules and keep the block's settings; a failed MIDI-settings save now says NOT SAVED.
+- **Store and editor:** a damaged stored HIGH-PASS value reads as off (it could wrap to 44 Hz); a failed slot write from the editor is undone in the pedal; the global settings are checked the same way by the editor and at power-on (a stored LIMITER above 24 now reads as 24).
+- The diagnostics page shows the real 85 % load limit on both cores.
+- Code clean-ups with no audible change (the output stage is bit-identical).
+
+| Pedal | Firmware file |
+|---|---|
+| Donner Pocket X | `PocketX_1014.fwsc` |
+| M-VAVE BlackBox | `BlackBox_1014.fwsc` |
+
 ## YAFX v113 · build 1013
 
 The firmware takes the Yet Another FX name. **Names and screens only: no DSP, preset format, SysEx header, USB VID/PID, flash layout or package marker changed.**

@@ -148,6 +148,13 @@ int main(void)
         CHECK(st_cfg.g.hpf == 0 && st_cfg.tn == 0 && st_saved(2), "global settings: a damaged block reads the defaults, the presets are kept");
         st_cfg.g.hpf = 25; CHECK(st_save(2, &gp) == 0, "(saved again)"); reboot();
         CHECK(st_cfg.g.hpf == 25, "global settings: a save writes a good block again");
+        {   /* a stored HIGH-PASS step past the range (with a matching check byte) reads as off, not as a wrapped 8-bit value */
+            uint8_t *r = &nor[st_cur + ST_CFG_OFF];
+            r[15] ^= (uint8_t)(r[3] ^ 60u); r[3] = 60u;   /* 60 * 5 = 300 used to wrap to 44 Hz */
+            reboot();
+            CHECK(st_cfg.g.hpf == 0, "global settings: an out-of-range HIGH-PASS reads as off (no 8-bit wrap)");
+            st_cfg.g.hpf = 25; CHECK(st_save(2, &gp) == 0, "(saved again)"); reboot();
+        }
         /* v110: the reamp levels ride in the block's spare bytes: 0 dB when never set, kept across a reboot, a stray value reads 0 dB */
         CHECK(px_ra_in == PX_RA_ZERO && px_ra_out == PX_RA_ZERO, "reamp levels: 0 dB in a store that never set them");
         st_cfg.ra_in = 30; st_cfg.ra_out = 5; CHECK(st_save(2, &gp) == 0, "(saved with reamp levels)"); reboot();

@@ -27,9 +27,17 @@
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 /* the app may only write the OTA staging area (its loader + update record), the preset store (px_store.h) and,
  * v37, the NAM user models (px_models.h) */
-#define FL_CK_OK(off, n) 0
-#define FL_RANGE_OK(off, n) (FL_IN(off, n, FL_OTA_LO, FL_OTA_HI) || FL_IN(off, n, 0xF0000u, 0xF4000u) || \
-                             FL_IN(off, n, 0xE8000u, 0xEC000u) || FL_IN(off, n, 0xC0000u, 0xE0000u) || FL_IN(off, n, 0xF4000u, 0xFC000u) || FL_CK_OK(off, n))
+#define PX_FL_STORE_LO 0xF0000u                 /* the preset store's two copies, px_store.h ST_A .. ST_B + its size (checked in openpocket.c) */
+#define PX_FL_STORE_HI 0xF4000u
+#define PX_FL_SCENE_LO 0xE8000u                 /* the store's scene areas, px_store.h ST_SCENE_A / ST_SCENE_B (checked in openpocket.c) */
+#define PX_FL_SCENE_HI 0xEC000u
+#define PX_FL_MODEL_LO 0xC0000u                 /* v37: the NAM user models */
+#define PX_FL_MODEL_HI 0xE0000u
+#define PX_FL_IR_LO    0xF4000u                 /* the cabinet IRs, after the store */
+#define PX_FL_IR_HI    0xFC000u
+#define FL_RANGE_OK(off, n) (FL_IN(off, n, FL_OTA_LO, FL_OTA_HI) || FL_IN(off, n, PX_FL_STORE_LO, PX_FL_STORE_HI) || \
+                             FL_IN(off, n, PX_FL_SCENE_LO, PX_FL_SCENE_HI) || FL_IN(off, n, PX_FL_MODEL_LO, PX_FL_MODEL_HI) || \
+                             FL_IN(off, n, PX_FL_IR_LO, PX_FL_IR_HI))
 
 /* the package identity, patched by pxpkg.py ("OP-PRODUCT:" + identity, 32 bytes, exactly once in the app) */
 #ifndef OP_BUILD_NUM                   /* the build number: 900 + the version ("9" + a two-digit version; openpocket.c sets it from v100) */
@@ -105,10 +113,11 @@ static void ota_show(uint32_t step, int32_t code)
         return;
     }
     {   /* v42: what happened and what to do, the code for a bug report */
-        char b[24] = "UPDATE FAILED (CODE ";
-        uint32_t k = 20, v = (uint32_t)(code < 0 ? -code : code);
-        if (v >= 10u) b[k++] = (char)('0' + v / 10u % 10u);
-        b[k++] = (char)('0' + v % 10u);
+        char b[28] = "UPDATE FAILED (CODE ";
+        uint32_t k = 20, v = code < 0 ? 0u - (uint32_t)code : (uint32_t)code, p = 1u;   /* (unsigned: no overflow at INT32_MIN) */
+        if (v > 9999u) v = 9999u;                /* up to 4 digits */
+        while (p * 10u <= v) p *= 10u;
+        for (; p; p /= 10u) b[k++] = (char)('0' + v / p % 10u);
         b[k++] = ')'; b[k] = 0;
         ft_box(0, 124, 240, b, &FT_SM, RED, UI_BG, 1);
         ft_box(0, 150, 240, "TRY AGAIN FROM THE INSTALLER", &FT_SM, UI_TXT, UI_BG, 1);

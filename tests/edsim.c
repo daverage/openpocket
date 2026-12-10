@@ -245,7 +245,7 @@ static void frame_draw(void)                           /* what the main loop doe
     ui_dg.cl[0] = dsp_load; ui_dg.cl[1] = dsp_load * 9u / 10u;
     ui_shed = (uint16_t)dsp_shed;
     ui_load_text(c, dsp_load, 0, dsp_bypass, 0);
-    ui_status(c, ui_load_kind(dsp_load, 0, dsp_bypass, 0, 0));
+    ui_status(c, ui_load_kind(dsp_load, 0, dsp_bypass, 0));
     if (ui_mode == M_TUNER) tuner_draw(tuner_hz);
     if (ui_mode == M_DIAG) diag_draw();
 }

@@ -26,7 +26,7 @@ $CC -c "$BSP/chip/fm1_vec.S" -o "$O/vec.o"
 $CC -c "$BSP/chip/fm1_isr.S" -o "$O/isr.o"
 # 2nd core (entry + stacks, Felucca): only if openpocket.c enables it (#define DSP_CPU1 1)
 CPU1OBJ=""
-if grep -q "^#define DSP_CPU1 1" "$HERE/openpocket.c"; then
+if grep -Eq '^#define[[:space:]]+DSP_CPU1[[:space:]]+1' "$HERE/openpocket.c"; then
   $CC -c "$BSP/chip/fm1_cpu1.S" -o "$O/cpu1.o"; CPU1OBJ="$O/cpu1.o"
 fi
 # AC791N hardware FPU (same options as the JieLi SDK for the WL82) + DSP engine at 44.1 kHz
@@ -50,10 +50,9 @@ RAM_DSP="px_engine_process px_engine_part px_wet_run px_wet_swap dly_block rv_bl
   bs_run bs_bank bs_chain organ_run hum_detect hum_input suppressor_detect
   pxp_ff_solve pxp_ff_core pxp_ff_block pxp_up pxp_down
   td_run td_whammy_run td_sample td_start td_job_run td_ujob_run td_align"   # v106 PITCH SHIFT / WHAMMY: the time-domain shifter's alignment search and voice start run from RAM too
-case "$OP_DSP_EXTRA" in *OP_WP4_ERB=0*) ;; *) RAM_DSP="$RAM_DSP erb_octaves_par erb_l_b1 erb_l_b2 erb_l_pass px_wp4_lane_b bs_chain_par bs_l_bands px_bs_lane_b eo_octaves_par eo_l_bands px_eo_lane_b";; esac   # WP4 design B (default ON since the WP8 freeze; -DOP_WP4_ERB=0 turns it off): the bank's passes run from RAM, as the audio path does
 RAM_FW="a_enc a_dec a_block a_send a_collect a_commit dsp_block dsp_out dsp_load dsp_job
   fm1_alnk0_irq tn_capture fm1_cpu1_run fm1_cpu1_wait fm1_cpu1_retire b_ticks memcpy memset"
-case "$OP_DSP_EXTRA" in *OP_WP4_ERB=0*) ;; *) RAM_FW="$RAM_FW wp4_fork wp4_join";; esac   # WP4 design B (default ON; -DOP_WP4_ERB=0 turns it off): the hooks the engine's passes call through
+case "$OP_DSP_EXTRA" in *OP_WP4_ERB=0*) ;; *) RAM_FW="$RAM_FW wp4_fork wp4_join"; RAM_DSP="$RAM_DSP erb_octaves_par erb_l_b1 erb_l_b2 erb_l_pass px_wp4_lane_b bs_chain_par bs_l_bands px_bs_lane_b eo_octaves_par eo_l_bands px_eo_lane_b";; esac   # WP4 design B (default ON since the WP8 freeze; -DOP_WP4_ERB=0 turns it off): the bank's passes run from RAM, as the audio path does, and so do the hooks the engine's passes call through
 python3 "$HERE/../tools/ramcode.py" "$O/px_dsp.o" --plain $RAM_DSP
 python3 "$HERE/../tools/ramcode.py" "$O/openpocket.o" $RAM_FW
 # a direct call between the flash code and the RAM code is out of the CPU's call range: refuse it with its name

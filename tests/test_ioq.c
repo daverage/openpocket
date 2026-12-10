@@ -25,6 +25,7 @@ static volatile uint32_t a_clip, a_sw1;
 static volatile uint8_t a_mute, a_tmute, a_swin, a_xft = 1, a_nan;
 static float a_mg = 1.0f, a_gv = 0.64f;
 static volatile float a_xf = 1.0f;
+#include "../firmware/px_knee.h"         /* (dsp_out's soft knee, from the real header too) */
 #include "dsp_out_new.inc"
 
 static float testsig(uint32_t n)                         /* a plucked saw and its fifth, walking notes (px_audio.h OP_TESTSIG), at -12 dBFS */

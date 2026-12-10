@@ -46,6 +46,7 @@ static void ed_begin(uint32_t cmd)
     ed_out[0] = 0xF0; ed_out[1] = ED_H0; ed_out[2] = ED_H1; ed_out[3] = ED_H2; ed_out[4] = (uint8_t)cmd;
     ed_n = 5;
 }
+/* a full ed_out drops the byte (no diag counter here): every reply fits, the largest (TEXTS, 101 strings of <= 8) under 1 KiB */
 static void ed_b(uint32_t v) { if (ed_n < sizeof ed_out - 1u) ed_out[ed_n++] = (uint8_t)(v & 0x7Fu); }
 static void ed_str(const char *s, uint32_t max)
 {
@@ -67,6 +68,9 @@ static void ed_scene_record(const px_scene_record *scene)
         for (unsigned i = 1; i < sizeof *scene; i++) ed_b(bytes[i]);
 }
 
+/* a name character from the editor: printable ASCII kept, anything else '?' (preset, rename and scene names alike) */
+static char ed_name_char(uint32_t c) { return (char)(c >= 32u && c <= 126u ? c : '?'); }
+
 static int ed_take_scene(px_scene_record *scene, const uint8_t *bytes, uint32_t n)
 {
     memset(scene, 0, sizeof *scene);
@@ -74,8 +78,11 @@ static int ed_take_scene(px_scene_record *scene, const uint8_t *bytes, uint32_t 
     if (n != sizeof *scene || !bytes[0] || !px_scene_start_valid(bytes[0])) return 0;
     memcpy(scene, bytes, sizeof *scene);
     for (unsigned i = 0; i < PX_SCENES; i++) {
-        for (unsigned j = 0; j < PX_SCENE_NAME - 1u; j++)
-            if ((uint8_t)scene->name[i][j] < 32u && scene->name[i][j]) return 0;
+        for (unsigned j = 0; j < PX_SCENE_NAME - 1u; j++) {
+            const uint8_t c = (uint8_t)scene->name[i][j];
+            if (c < 32u && c) return 0;              /* (a control character: not a name) */
+            if (c) scene->name[i][j] = ed_name_char(c);
+        }
         scene->name[i][PX_SCENE_NAME - 1u] = 0;
     }
     for (unsigned i = 0; i < PX_SCENES - 1u; i++) {
@@ -100,7 +107,7 @@ static int ed_take_preset(const uint8_t *a, uint32_t n, px_preset_t *q)
     for (i = 0; i < 14u; i++) {
         uint8_t c = (uint8_t)q->name[i];
         if (i >= ED_NAME_MAX || !c) { for (; i < 14u; i++) q->name[i] = 0; break; }
-        if (c < 32u || c > 126u) q->name[i] = '?';
+        q->name[i] = ed_name_char(c);
     }
     for (i = 0; i < PX_NBLK; i++) {
         if (q->on[i] > 1u || q->type[i] >= (uint8_t)px_ntypes((int)i)) return 0;
@@ -120,7 +127,7 @@ static uint32_t ed_state_hash(void)
     h = (h ^ cur_preset) * 16777619u;
     h = (h ^ ui_blk) * 16777619u;
     h = (h ^ (ui_fs | (uint32_t)ui_stomp << 8 | (uint32_t)ui_byp << 9)) * 16777619u;   /* v48: footswitches, STOMP, BYPASS */
-    for (uint32_t i = 0; i < 4u; i++) h = (h ^ ui_gs[i]) * 16777619u;                  /* v75: their gestures */
+    for (i = 0; i < 4u; i++) h = (h ^ ui_gs[i]) * 16777619u;                  /* v75: their gestures */
     h = (h ^ (ui_scene_start | ui_scene << 2 | ui_scene_mode << 4)) * 16777619u;
     h = (h ^ ui_scene_revision) * 16777619u;
     return (h ^ st_gen) * 16777619u;
@@ -141,6 +148,145 @@ static void ed_ui_fix(void)                       /* the block page after a type
 {
     if (ui_mode == M_EDIT && ui_item >= 2u + (uint32_t)px_nparams((int)ui_blk, PRESET.type[ui_blk])) ui_mode = M_BLOCK;
     if (ui_item >= 2u + (uint32_t)px_nparams((int)ui_blk, PRESET.type[ui_blk])) ui_item = 0;
+}
+
+/* 0..100, as every setting */
+static uint8_t ed_pct(uint32_t v) { return (uint8_t)(v > 100u ? 100u : v); }
+
+/* SET: one setting of PRESET (a block's value, on, type; the valve; the patch volume); 0 = no reply */
+static int ed_set(const uint8_t *a, uint32_t n)
+{
+    if (n < 4u || a[0] > PX_PATCH_ACTION) return 0;
+    const uint32_t b = a[0];
+    uint32_t v = a[3];
+    if (b == PX_PATCH_ACTION) {
+        if (a[1] || a[2]) return 0;
+        v = PRESET.patch_volume = ed_pct(v);
+    } else if (b == PX_VALVE_ACTION) {
+        if (a[1] == 0u && a[2] == 0u) v = PRESET.valve_drive = ed_pct(v);
+        else if (a[1] == 0u && a[2] == 1u) v = PRESET.valve_level = (uint8_t)(v > PX_VALVE_LEVEL_MAX ? PX_VALVE_LEVEL_MAX : v);
+        else if (a[1] == 1u) v = PRESET.valve_on = v != 0u;
+        else return 0;
+    } else if (a[1] == 0u) {
+        if (a[2] >= PX_NPAR) return 0;
+        v = PRESET.p[b][a[2]] = ed_pct(v);
+    } else if (a[1] == 1u) {
+        v = PRESET.on[b] = (uint8_t)(v ? 1u : 0u);
+    } else if (a[1] == 2u) {
+        const uint32_t nt = (uint32_t)px_ntypes((int)b);
+        v = pxm_set_type(&PRESET, b, v < nt ? v : nt - 1u, 1);   /* (px_midi.h) */
+        ed_ui_fix();
+    } else return 0;
+    ed_b(b); ed_b(a[1]); ed_b(a[2]); ed_b(v);
+    return 1;
+}
+
+/* SLOT_PUT: a slot of the store, a preset (bit 0) or the factory one, written now (bit 1) or at COMMIT; 0 = no reply */
+static int ed_slot_put(const uint8_t *a, uint32_t n)
+{
+    if (n < 2u || a[0] >= ST_NSLOT) return 0;
+    const uint32_t s = a[0];
+    int rc = 0;
+    px_preset_t q;
+    uint8_t old_slot[ST_SLOT];
+    const px_scene_record old_scene = st_scene[s];
+    memcpy(old_slot, st_slot[s], sizeof old_slot);
+    if (a[1] & 1u) {
+        if (n < 2u + ED_P_SIZE || !ed_take_preset(a + 2, n - 2u, &q)) rc = 1;
+        else {
+            px_scene_record scene;
+            const uint32_t base = 2u + sizeof q;
+            if (!ed_take_scene(&scene, n > base ? a + base : a, n > base ? n - base : 0u)) rc = 1;
+            else {
+                st_pack_preset(s, &q);
+                st_scene[s] = scene;
+            }
+        }
+    } else {
+        memset(st_slot[s], 0xFF, ST_SLOT);
+        memset(&st_scene[s], 0, sizeof st_scene[s]);
+    }
+    if (!rc && (a[1] & 2u) && st_commit()) {    /* not written: RAM keeps what flash holds */
+        rc = 2;
+        memcpy(st_slot[s], old_slot, sizeof old_slot);
+        st_scene[s] = old_scene;
+    }
+    st_gen++;
+    ed_b(s); ed_b((uint32_t)rc);
+    return 1;
+}
+
+/* v42: USB_AUDIO, the USB AUDIO setting (no argument: read), its streams; v110: the reamp levels */
+static void ed_usb_audio(const uint8_t *a, uint32_t n)
+{
+#if OP_UAUDIO
+    int rc = 0;
+    uint32_t i = n >= 1u && (a[0] & 0x1Fu) ? 1u : 0u, k;
+    if (n >= 1u) ua_reamp = (uint8_t)(i && (a[0] & 0x20u));   /* v102 prototype: reamp (bit 5), only with USB audio on */
+    if (n >= 1u && i != px_ua_on) {
+        px_ua_on = (uint8_t)i;                     /* (px_usb.h presents the USB device anew, after this reply) */
+        st_usb = (uint8_t)((st_usb & ~1u) | px_ua_on);
+        rc = st_commit() ? 2 : 0;
+    }
+    if (n >= 3u && a[1] <= PX_RA_MAX && a[2] <= PX_RA_MAX && (a[1] != px_ra_in || a[2] != px_ra_out)) {   /* v110: the reamp levels (stored) */
+        px_ra_in = (uint8_t)a[1]; px_ra_out = (uint8_t)a[2];
+        st_cfg.ra_in = px_ra_in; st_cfg.ra_out = px_ra_out;
+        if (st_commit()) rc = 2;
+    }
+    ed_b(px_ua_on); ed_b((uint32_t)rc); ed_b(ed_ua_stat(0));
+    ed_b(ED_UA_STATS);
+    for (k = 1; k <= ED_UA_STATS; k++) { i = ed_ua_stat(k); ed_b(i); ed_b(i >> 7); ed_b(i >> 14); ed_b(i >> 21); }
+    ed_b(px_ra_in); ed_b(px_ra_out);               /* v110 (protocol 18): REAMP IN and OUT, after the counts */
+#else
+    (void)a; (void)n;
+    ed_b(0); ed_b(1); ed_b(0); ed_b(0);            /* (this image has no USB audio) */
+#endif
+}
+
+/* SCENE: an action on the scenes (enable, select, default, copy, name, switches, count), or none: read them */
+static void ed_scene(const uint8_t *a, uint32_t n)
+{
+    int rc = 0;
+    if (n) {
+        if (a[0] == 1u && n == 2u) {
+            ui_scene_enable(a[1] != 0u);
+        } else if (a[0] == 7u && n == 2u && ui_scene_start && (a[1] == 2u || a[1] == 3u)) {
+            ui_scene_set_count(a[1]);
+        } else if (ui_scene_start && n >= 2u && (a[0] == 6u || a[1] < ui_scene_count)) {
+            if (a[0] == 2u && n == 2u) ui_scene_select(a[1]);
+            else if (a[0] == 3u && n == 2u) ui_scene_default(a[1]);
+            else if (a[0] == 4u && n == 2u)
+                ui_scene_copy(a[1]);
+            else if (a[0] == 5u && n <= 2u + PX_SCENE_NAME - 1u) {
+                char name[PX_SCENE_NAME] = {0};
+                for (uint32_t k = 2; k < n; k++)
+                    name[k - 2] = ed_name_char(a[k]);
+                ui_scene_name(a[1], name);
+            } else if (a[0] == 6u && n == 2u && a[1] <= 1u) {
+                ui_scene_switches(a[1]);
+            } else rc = 1;
+        } else rc = 1;
+    }
+    ed_b((unsigned)rc);
+    if (!n) {
+        px_preset_t q;
+        px_scene_record scene;
+        ui_scene_pack(&q, &scene);
+        ed_preset(&q);
+        ed_scene_record(&scene);
+    }
+}
+
+/* v75 (protocol 9): GLOBAL, the global settings; 11 values to set them (in RAM: COMMIT writes them with the store), none to read */
+static void ed_global(const uint8_t *a, uint32_t n)
+{
+    if (n >= 11u) {
+        st_cfg_sanitize(a, 1);                     /* (px_store.h: the store's rules; a high-pass past 140 Hz: 140) */
+        audio_globals(&st_cfg.g); ui_tn_ref = st_tn_hz();
+    }
+    ed_b(st_cfg.tn); ed_b(st_cfg.g.hpf / 5u);
+    for (uint32_t k = 0; k < 5u; k++) ed_b(st_cfg.g.eq[k]);
+    ed_b(st_cfg.g.lim); ed_b(0); ed_b(st_cfg.g.lvl); ed_b(st_cfg.lights);
 }
 
 static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the command byte */
@@ -184,42 +330,9 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
     case ED_STATE:
         ed_state_frame();
         break;
-    case ED_SET: {
-        if (n < 4u || a[0] > PX_PATCH_ACTION) return;
-        uint32_t b = a[0], v = a[3];
-        if (b == PX_PATCH_ACTION) {
-            if (a[1] || a[2]) return;
-            v = PRESET.patch_volume = (uint8_t)(v > 100u ? 100u : v);
-            ed_b(b); ed_b(a[1]); ed_b(a[2]); ed_b(v);
-            break;
-        } else if (b == PX_VALVE_ACTION) {
-            if (a[1] == 0u && a[2] == 0u) v = PRESET.valve_drive = (uint8_t)(v > 100u ? 100u : v);
-            else if (a[1] == 0u && a[2] == 1u) v = PRESET.valve_level = (uint8_t)(v > PX_VALVE_LEVEL_MAX ? PX_VALVE_LEVEL_MAX : v);
-            else if (a[1] == 1u) v = PRESET.valve_on = v != 0u;
-            else return;
-            ed_b(b); ed_b(a[1]); ed_b(a[2]); ed_b(v);
-            break;
-        }
-        if (a[1] == 0u) {
-            if (a[2] >= PX_NPAR) return;
-            PRESET.p[b][a[2]] = (uint8_t)(v > 100u ? 100u : v);
-            v = PRESET.p[b][a[2]];
-        } else if (a[1] == 1u) {
-            PRESET.on[b] = (uint8_t)(v ? 1u : 0u);
-            v = PRESET.on[b];
-        } else if (a[1] == 2u) {
-            uint32_t nt = (uint32_t)px_ntypes((int)b);
-            const uint8_t was_t = PRESET.type[b];
-            PRESET.type[b] = (uint8_t)(v < nt ? v : nt - 1u);
-            if (b == PX_B_COMP && PRESET.type[b] == PX_CMP_VALVE) PRESET.type[b] = was_t;
-            px_block_canonical((int)b, &PRESET.type[b], PRESET.p[b]);
-            if (PRESET.type[b] != was_t) px_type_defaults((int)b, PRESET.type[b], PRESET.p[b]);   /* v76: a new type starts at its own settings */
-            v = PRESET.type[b];
-            ed_ui_fix();
-        } else return;
-        ed_b(b); ed_b(a[1]); ed_b(a[2]); ed_b(v);
+    case ED_SET:
+        if (!ed_set(a, n)) return;
         break;
-    }
     case ED_ORDER:
         if (n < PX_NBLK) return;
         rc = px_order_valid(a) ? 0 : 1;
@@ -228,7 +341,7 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
         break;
     case ED_NAME:
         for (i = 0; i < 14u; i++) q.name[i] = 0;
-        for (i = 0; i < n && a[i] && i < ED_NAME_MAX; i++) q.name[i] = (char)(a[i] >= 32u && a[i] <= 126u ? a[i] : '?');
+        for (i = 0; i < n && a[i] && i < ED_NAME_MAX; i++) q.name[i] = ed_name_char(a[i]);
         memcpy(PRESET.name, q.name, 14);
         ed_str(PRESET.name, 14);
         break;
@@ -280,29 +393,9 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
         ed_scene_record(&scene);
         break;
     }
-    case ED_SLOT_PUT: {
-        if (n < 2u || a[0] >= ST_NSLOT) return;
-        rc = 0;
-        if (a[1] & 1u) {
-            if (n < 2u + ED_P_SIZE || !ed_take_preset(a + 2, n - 2u, &q)) rc = 1;
-            else {
-                px_scene_record scene;
-                const uint32_t base = 2u + sizeof q;
-                if (!ed_take_scene(&scene, n > base ? a + base : a, n > base ? n - base : 0u)) rc = 1;
-                else {
-                    st_pack_preset(a[0], &q);
-                    st_scene[a[0]] = scene;
-                }
-            }
-        } else {
-            memset(st_slot[a[0]], 0xFF, ST_SLOT);
-            memset(&st_scene[a[0]], 0, sizeof st_scene[a[0]]);
-        }
-        if (!rc && (a[1] & 2u)) rc = st_commit() ? 2 : 0;
-        st_gen++;
-        ed_b(a[0]); ed_b((uint32_t)rc);
+    case ED_SLOT_PUT:
+        if (!ed_slot_put(a, n)) return;
         break;
-    }
     case ED_COMMIT:
         rc = st_commit() ? 2 : 0;
         st_gen++;
@@ -320,38 +413,20 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
         ed_w.on = n >= 1u && a[0] ? 1u : 0u;
         ed_b(ed_w.on);
         break;
-    case ED_PING:
-        ed_b(ed_load() > 127u ? 127u : ed_load()); ed_b(ed_flags());
-        for (k = 0; k < 2u; k++) ed_b(ed_stat(k) > 127u ? 127u : ed_stat(k));   /* v40.1: the peaks, the late blocks, the clips */
-        for (k = 2; k < 4u; k++) { ed_b(ed_stat(k)); ed_b(ed_stat(k) >> 7); }
-        for (k = 4; k < ED_STATS; k++) { ed_b(ed_stat(k) >> 2); ed_b(ed_stat(k) >> 9); }   /* free bytes / 4: the stacks (BLE image: its heap, its tasks) */
+    case ED_PING: {
+        const uint32_t ld = ed_load();                 /* (each read once: a second read could see a new value past the clamp) */
+        ed_b(ld > 127u ? 127u : ld); ed_b(ed_flags());
+        for (k = 0; k < 2u; k++) { const uint32_t s = ed_stat(k); ed_b(s > 127u ? 127u : s); }   /* v40.1: the peaks, the late blocks, the clips */
+        for (k = 2; k < 4u; k++) { const uint32_t s = ed_stat(k); ed_b(s); ed_b(s >> 7); }
+        for (k = 4; k < ED_STATS; k++) { const uint32_t s = ed_stat(k); ed_b(s >> 2); ed_b(s >> 9); }   /* free bytes / 4: the stacks (BLE image: its heap, its tasks) */
 #ifdef ED_PROF
         ed_b(ED_PROF);                                 /* v40.2: where the DSP time goes (ed_prof), after their count */
         for (k = 0; k < ED_PROF; k++) { ed_b(ed_prof(k)); ed_b(ed_prof(k) >> 7); }
 #endif
         break;
-    case ED_USB_AUDIO:                                 /* v42: the USB AUDIO setting (no argument: read), its streams */
-#if OP_UAUDIO
-        rc = 0;
-        i = n >= 1u && (a[0] & 0x1Fu) ? 1u : 0u;
-        if (n >= 1u) ua_reamp = (uint8_t)(i && (a[0] & 0x20u));   /* v102 prototype: reamp (bit 5), only with USB audio on */
-        if (n >= 1u && i != px_ua_on) {
-            px_ua_on = (uint8_t)i;                     /* (px_usb.h presents the USB device anew, after this reply) */
-            st_usb = (uint8_t)((st_usb & ~1u) | px_ua_on);
-            rc = st_commit() ? 2 : 0;
-        }
-        if (n >= 3u && a[1] <= PX_RA_MAX && a[2] <= PX_RA_MAX && (a[1] != px_ra_in || a[2] != px_ra_out)) {   /* v110: the reamp levels (stored) */
-            px_ra_in = (uint8_t)a[1]; px_ra_out = (uint8_t)a[2];
-            st_cfg.ra_in = px_ra_in; st_cfg.ra_out = px_ra_out;
-            if (st_commit()) rc = 2;
-        }
-        ed_b(px_ua_on); ed_b((uint32_t)rc); ed_b(ed_ua_stat(0));
-        ed_b(ED_UA_STATS);
-        for (k = 1; k <= ED_UA_STATS; k++) { i = ed_ua_stat(k); ed_b(i); ed_b(i >> 7); ed_b(i >> 14); ed_b(i >> 21); }
-        ed_b(px_ra_in); ed_b(px_ra_out);               /* v110 (protocol 18): REAMP IN and OUT, after the counts */
-#else
-        ed_b(0); ed_b(1); ed_b(0); ed_b(0);            /* (this image has no USB audio) */
-#endif
+    }
+    case ED_USB_AUDIO:
+        ed_usb_audio(a, n);
         break;
     case ED_FOOTSWITCH:                                /* v48: the current preset's footswitches, STOMP mode, BYPASS */
         if (n >= 3u) {                                 /* (each: a value to set, or 127 to leave it) */
@@ -366,54 +441,15 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
         ed_b(ui_fs_get(0)); ed_b(ui_fs_get(1)); ed_b(ui_stomp); ed_b(ui_byp);
         for (k = 0; k < 4u; k++) ed_b(ui_ga_resolve(k, ui_gs[k]));
         break;
-    case ED_SCENE: {
-        rc = 0;
-        if (n) {
-            if (a[0] == 1u && n == 2u) {
-                ui_scene_enable(a[1] != 0u);
-            } else if (a[0] == 7u && n == 2u && ui_scene_start && (a[1] == 2u || a[1] == 3u)) {
-                ui_scene_set_count(a[1]);
-            } else if (ui_scene_start && n >= 2u && (a[0] == 6u || a[1] < ui_scene_count)) {
-                if (a[0] == 2u && n == 2u) ui_scene_select(a[1]);
-                else if (a[0] == 3u && n == 2u) ui_scene_default(a[1]);
-                else if (a[0] == 4u && n == 2u)
-                    ui_scene_copy(a[1]);
-                else if (a[0] == 5u && n <= 2u + PX_SCENE_NAME - 1u) {
-                    char name[PX_SCENE_NAME] = {0};
-                    for (k = 2; k < n; k++)
-                        name[k - 2] = a[k] >= 32u && a[k] <= 126u ? (char)a[k] : '?';
-                    ui_scene_name(a[1], name);
-                } else if (a[0] == 6u && n == 2u && a[1] <= 1u) {
-                    ui_scene_switches(a[1]);
-                } else rc = 1;
-            } else rc = 1;
-        }
-        ed_b((unsigned)rc);
-        if (!n) {
-            px_scene_record scene;
-            ui_scene_pack(&q, &scene);
-            ed_preset(&q);
-            ed_scene_record(&scene);
-        }
+    case ED_SCENE:
+        ed_scene(a, n);
         break;
-    }
     case ED_SHED:                                      /* v75 (protocol 8): the blocks the load safeguard switched off (px_shed.h) */
         if (n >= 1u && a[0] == 1u) ui_restore_shed();    /* 1: bring them back (they fade in at the next block) */
         { const uint32_t m = ed_shed_mask(), c = ed_shed_count(); ed_b(m); ed_b(m >> 7); ed_b(c); ed_b(c >> 7); }
         break;
-    case ED_GLOBAL:                                    /* v75 (protocol 9): the global settings; 11 values to set them (in RAM: COMMIT writes them with the store), none to read */
-        if (n >= 11u) {
-            st_cfg.tn = a[0] > 52u ? 0u : a[0];
-            st_cfg.g.hpf = (uint8_t)(a[1] * 5u > 140u ? 140u : a[1] * 5u);
-            for (k = 0; k < 5u; k++) st_cfg.g.eq[k] = a[2 + k] > 48u ? 24u : a[2 + k];
-            st_cfg.g.lim = a[7] > 24u ? 24u : a[7];   /* (a[8]: TAILS until v98, ignored) */
-            st_cfg.g.lvl = a[9] > 13u ? 0u : a[9];   /* v107: the leveller (a[9] was sent as 0: off) */
-            st_cfg.lights = (a[10] > 7u || (a[10] & 3u) == 3u) ? 0u : a[10];
-            audio_globals(&st_cfg.g); ui_tn_ref = st_tn_hz();
-        }
-        ed_b(st_cfg.tn); ed_b(st_cfg.g.hpf / 5u);
-        for (k = 0; k < 5u; k++) ed_b(st_cfg.g.eq[k]);
-        ed_b(st_cfg.g.lim); ed_b(0); ed_b(st_cfg.g.lvl); ed_b(st_cfg.lights);
+    case ED_GLOBAL:
+        ed_global(a, n);
         break;
     case ED_TUNER: {                                   /* v75: what the tuner hears now, for the editor's stage view: the frequency in 0.01 Hz (21 bits in three 7-bit values) and whether the pedal's tuner page is open;
                                                           1 opens the pedal's tuner page (the output is muted, as from the pedal), 0 closes it */
@@ -421,7 +457,8 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
             if (a[0] == 1u && (ui_mode == M_CHAIN || ui_mode == M_BLOCK || ui_mode == M_EDIT || ui_mode == M_LIST)) tuner_open();
             else if (a[0] == 0u && ui_mode == M_TUNER) tuner_close();
         }
-        const uint32_t f = (uint32_t)(ed_tuner_hz() * 100.0f + 0.5f);
+        const float hz = ed_tuner_hz();                /* (NaN, negative or past 21 bits: 0, never an undefined conversion) */
+        const uint32_t f = hz > 0.0f && hz < 20000.0f ? (uint32_t)(hz * 100.0f + 0.5f) : 0u;
         ed_b(f); ed_b(f >> 7); ed_b(f >> 14); ed_b(ui_mode == M_TUNER ? 1u : 0u); ed_b(st_cfg.tn);
         break;
     }
@@ -454,7 +491,7 @@ static void ed_service(uint32_t now)
         return;
     {
         static uint8_t f[4u + 2u + sizeof(px_preset_t) + sizeof(px_scene_record)]; /* SLOT_PUT with scenes */
-        uint32_t k = n > sizeof f ? 0u : n, i;
+        uint32_t k = n > sizeof f ? 0u : n, i;   /* a frame too long for any command: dropped, no reply (no diag counter) */
         for (i = 0; i < k; i++) f[i] = p[i];
         ota_frame_done();                              /* free the frame buffer before replying */
         ed_w.last_ms = now;

@@ -74,6 +74,7 @@ static void dsp_out_ref(void)                              /* a_out -> a_res: sa
     if (clip) a_clip++;
 }
 /* ---- the function under test ---- */
+#include "../firmware/px_knee.h"         /* (dsp_out's soft knee, from the real header too) */
 #include "dsp_out_new.inc"
 
 typedef struct { float out[A_FR]; int32_t res[A_FR]; float gain, mg, gv, xf; uint32_t clip, sw1; uint8_t mute, tmute, swin, xft, nan; } st_t;

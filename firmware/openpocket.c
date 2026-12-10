@@ -57,7 +57,17 @@ extern uint32_t _rt_start[], _rt_end[], _rt_load[], _bss_hi_start[], _bss_hi_end
                 _bss_lo_start[], _bss_lo_end[];
 static volatile struct { uint32_t magic, pending, failed; } guard __attribute__((section(".noinit")));
 
-static uint32_t ms_now(void) { return (uint32_t)(fm1_ticks() / (FM1_TICKS_PER_US * 1000u)); }
+/* Milliseconds since boot, wrapping at 2^32 like any unsigned clock. TIMER4 wraps every 178.9 s, and dividing it
+ * directly gave a clock that jumped from 178956 back to 0, so 'now - t' checks fired early across the jump; this
+ * accumulates tick differences instead. Main loop only (not reentrant); must run at least once per 178 s. */
+static uint32_t ms_now(void)
+{
+    static uint32_t last, rem, ms;
+    const uint32_t t = fm1_ticks(), per = FM1_TICKS_PER_US * 1000u;
+    rem += t - last; last = t;
+    ms += rem / per; rem %= per;
+    return ms;
+}
 
 /* ---- screen link: HARDWARE SPI1 + DMA (LCD_HW 1) or software SPI (LCD_HW 0, the old code, fallback) ----
  * PB6 = SPI1_CLK(A), PB7 = SPI1_DO(A) per the AC791x datasheets in the JieLi SDK; IOMAP_CON1 bit 4 = 0 -> group A
@@ -179,8 +189,8 @@ static uint32_t lb_n;
 static void lcd_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t rgb)
 {
     if (w == 0u || h == 0u || x >= 240u || y >= 240u) return;   /* v23: a negative size (huge unsigned) used to */
-    if (x + w > 240u) w = 240u - x;                            /* stream 4 billion pixels = black screen forever */
-    if (y + h > 240u) h = 240u - y;
+    if (w > 240u - x) w = 240u - x;                            /* stream 4 billion pixels = black screen forever */
+    if (h > 240u - y) h = 240u - y;                            /* (not x + w > 240: that sum can wrap) */
     uint8_t a[4]; uint32_t i, yo = y + PX_ROW_OFFSET, x1 = x + w - 1u, y1 = yo + h - 1u, px = w * h;
     uint16_t sw = rgb;   /* sent high byte first, no swap */
     a[0]=(uint8_t)(x>>8);  a[1]=(uint8_t)x;  a[2]=(uint8_t)(x1>>8); a[3]=(uint8_t)x1;  lcd_cmd(0x2A,a,4);
@@ -305,7 +315,6 @@ static void fm1_fault(const fm1_crash_t *c)
 #define PB_DIE  (*(volatile uint32_t *)0x5004Cu)
 #define PB_PU   (*(volatile uint32_t *)0x50050u)
 #define PC_IN   (*(volatile uint32_t *)0x50084u)
-#define PC_DIR  (*(volatile uint32_t *)0x50088u)
 #define PC_DIE  (*(volatile uint32_t *)0x5008Cu)
 #define PC_PU   (*(volatile uint32_t *)0x50090u)
 #define PC_PD   (*(volatile uint32_t *)0x50094u)
@@ -316,8 +325,8 @@ static void fm1_fault(const fm1_crash_t *c)
 #define PH_DIR  (*(volatile uint32_t *)0x501C8u)
 #define ENC_MASK 0x3u      /* PC0=A, PC1=B */
 #ifndef OP_VERSION_NUM                  /* a test channel build (firmware/build.sh, OP_CHANNEL) sets its own number and tag */
-#define OP_VERSION_NUM "113"  /* YAFX rebrand: names and screens only, no DSP change */
-#define OP_BUILD_NUM "1013"   /* the build is 900 + the version (tests/test_version_sync.mjs checks it; it read "1007" by mistake from v108 to v112) */
+#define OP_VERSION_NUM "114"  /* firmware review: fixes, full-screen BYPASS */
+#define OP_BUILD_NUM "1014"   /* the build is 900 + the version (tests/test_version_sync.mjs checks it; it read "1007" by mistake from v108 to v112) */
 #endif
 #ifndef OP_TAG
 #define OP_TAG ""
@@ -445,25 +454,26 @@ static void bat_read(void)
     bat_mv = r * 6600 / 1023;                           /* the cell, roughly (3.3 V reference, 1:2): for the tuner page */
 }
 #define KEY_DEBUG 0          /* 1 = shows the raw value of channel 9 at the bottom right (K####) */
-/* identifies the analog keypad button by the nearest value (±42 window),
+static const int32_t KEY_REF[3] = { 617, 706, 788 };   /* the analog keypad's readings: CAB, DLY, REV */
+#define KEY_WIN      42      /* keys_decode: a button within this of its reading */
+#define KEY_IDLE_WIN 45      /* keys_capture_idle: an idle reading this close to a button's is a button held at boot */
+/* identifies the analog keypad button by the nearest value (±KEY_WIN window),
  * independent of the idle state */
 static int keys_decode(int32_t v)
 {
-    static const int32_t REF[3] = { 617, 706, 788 };   /* CAB, DLY, REV */
     if (v < 0) return KEY_NONE;
     int best = -1; int32_t bd = 100000;
-    for (int i = 0; i < 3; i++) { int32_t e = v - REF[i]; if (e < 0) e = -e; if (e < bd) { bd = e; best = i; } }
-    return (bd <= 42) ? best + 1 : KEY_NONE;
+    for (int i = 0; i < 3; i++) { int32_t e = v - KEY_REF[i]; if (e < 0) e = -e; if (e < bd) { bd = e; best = i; } }
+    return (bd <= KEY_WIN) ? best + 1 : KEY_NONE;
 }
 static void keys_capture_idle(void)
 {
     fm1_delay_ms(20);
     keys_idle = fm1_adc_read(ADC_CH_KEYS);
     /* if a button was held at boot (value close to a button's), assume idle is 1023 */
-    static const int32_t REF[3] = { 617, 706, 788 };
     for (int i = 0; i < 3 && keys_idle >= 0; i++) {
-        int32_t e = keys_idle - REF[i]; if (e < 0) e = -e;
-        if (e <= 45) { keys_idle = 1023; break; }
+        int32_t e = keys_idle - KEY_REF[i]; if (e < 0) e = -e;
+        if (e <= KEY_IDLE_WIN) { keys_idle = 1023; break; }
     }
 }
 #if ADC_PROBE
@@ -526,12 +536,11 @@ static const char *const ST_NAME[ST_N] = {"?", "INPUTS", "PRESET", "ENGINE INIT"
                                           "UI DRAW", "FIRST 6 S", "OK"};
 volatile struct { uint32_t magic, stage, blocks, load, peak, nans, c1, loops, crash_seen, safe; } op_diag
     __attribute__((section(".noinit")));
-static struct { uint8_t vdc0, vdc1, sys0, sys1, dcdc, rst, pinr; } op_pwr;   /* supplies, reset source, pin reset (fm1_cstart) */
-static void op_stage(uint32_t s, const char *txt)
+static struct { uint8_t vdc0, vdc1, sys0, sys1, rst, pinr; } op_pwr;   /* supplies, reset source, pin reset (fm1_cstart) */
+static void op_stage(uint32_t s)
 {
     op_diag.stage = s;
     fm1_wdt_feed();
-    (void)txt;
 }
 
 /* standard quadrature table: index = (old<<2)|new -> -1/0/+1 */
@@ -556,6 +565,10 @@ static void load_preset(uint32_t i)
 #define PX_LIGHTS_OFF() lights_off()
 #include "px_usb.h"         /* USB-MIDI + update entry (web installer) */
 #include "px_store.h"       /* the user's presets in flash */
+/* px_usb.h's flash write ranges (FL_RANGE_OK) hold the store's regions exactly */
+typedef char px_fl_store_check[(ST_A == PX_FL_STORE_LO && ST_B - ST_A == 0x2000u && ST_B + 0x2000u == PX_FL_STORE_HI &&
+                                ST_SCENE_A == PX_FL_SCENE_LO && ST_SCENE_B - ST_SCENE_A == 0x2000u &&
+                                ST_SCENE_B + 0x2000u == PX_FL_SCENE_HI) ? 1 : -1];
 #include "ui_global.h"
 static uint32_t ed_load(void) { return a_bypass ? a_peak : a_load; }   /* PING: the DSP load, as at the bottom right */
 static uint32_t ed_flags(void) { return (a_bypass ? 1u : 0u) | (a_c1 ? 2u : 0u) | (a_shed ? 4u : 0u); }   /* v75: bit 2: a block is switched off for the load */
@@ -601,12 +614,107 @@ static void rst_names(char *l, uint32_t r)
 }
 
 
+#define OP_CPU1_BUILD 403u   /* fm1_cpu1_bar_build's build id: a new value gives a 2nd core barred by an earlier build another chance */
+#define OP_DSP_HOLD_MS 1500u /* the DSP held off (a_hold) this long after boot */
+#define OP_BOOT_OK_MS 6000u  /* the boot counts as good (the boot guard cleared) after this: 4.5 s of DSP first */
+#define MASTER_ADC_LO 12     /* the MASTER knob's reading at its ends (volume 0 at or below, 100 at or above) */
+#define MASTER_ADC_HI 1010
+/* the report of the previous boot, if it did not finish (or crashed): returns 1 for safe mode (this boot: DSP bypassed) */
+static int boot_report(void)
+{
+    int safe = 0;
+    uint32_t cc = (fm1_crash.magic == FM1_CRASH_MAGIC) ? fm1_crash.count : 0u;
+    if (op_diag.magic != OPD_MAGIC) {
+        op_diag.magic = OPD_MAGIC; op_diag.stage = ST_OK; op_diag.crash_seen = 0; op_diag.safe = 0;   /* a crash left by an older build is shown once */
+    }
+    int crashed = cc != op_diag.crash_seen;
+    uint32_t st = op_diag.stage < ST_N ? op_diag.stage : 0u;
+    if ((st != ST_OK || crashed) && !op_diag.safe) {
+        char l[48], h[9];
+        safe = 1;                    /* this boot: DSP bypassed, so the pedal stays usable */
+        lcd_rect(0, 0, 240, 240, UI_BG);   /* v42: what happened and what to do first, the numbers for a bug report below */
+        ft_box(0, 6, 240, "LAST START FAILED", &FT_MD, RED, UI_BG, 1);
+        ft_box(0, 34, 240, "THE EFFECTS ARE OFF FOR THIS START", &FT_SM, UI_TXT, UI_BG, 1);
+        ft_box(0, 52, 240, "SWITCH OFF AND ON TO TRY AGAIN", &FT_SM, UI_TXT, UI_BG, 1);
+        l[0] = 0; b_str(l, "STOPPED AT: "); b_str(l, ST_NAME[st]);
+        ft_box(0, 78, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+        if (!crashed) {
+            l[0] = 0; b_str(l, "RESET BY: "); rst_names(l, op_pwr.rst);
+            ft_box(0, 96, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+        }
+        if (crashed) {
+            l[0] = 0; b_str(l, "CRASH  PC "); hex8(h, fm1_crash.pc); b_str(l, h);
+            ft_box(0, 96, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+            l[0] = 0; b_str(l, "RETS "); hex8(h, fm1_crash.rets); b_str(l, h); b_str(l, "  VEC "); b_num(l, fm1_crash.vec);
+            ft_box(0, 114, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+            l[0] = 0; b_str(l, "DSP CODE AT "); hex8(h, (uint32_t)(uintptr_t)px_block_label); b_str(l, h);
+            ft_box(0, 132, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+            l[0] = 0; b_str(l, "UPTIME "); b_num(l, fm1_crash.uptime_ms); b_str(l, " MS  DBG "); hex8(h, fm1_crash.dbg); b_str(l, h);
+            ft_box(0, 150, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+        }
+        l[0] = 0; b_str(l, "BLOCKS "); b_num(l, op_diag.blocks); b_str(l, "  LOAD "); b_num(l, op_diag.load);
+        b_str(l, "%  PEAK "); b_num(l, op_diag.peak); b_str(l, "%");
+        ft_box(0, 168, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+        l[0] = 0; b_str(l, "NAN "); b_num(l, op_diag.nans); b_str(l, "  CPU1 "); b_num(l, op_diag.c1);
+        b_str(l, "  LOOPS "); b_num(l, op_diag.loops);
+        ft_box(0, 186, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+        ft_box(0, 212, 240, "PHOTO THIS FOR A BUG REPORT", &FT_SM, UI_ACC, UI_BG, 1);
+        for (int i = 0; i < 120; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }   /* 12 s */
+        lcd_rect(0, 0, 240, 240, UI_BG);
+        ft_box(0, 98, 240, "YAFX", &FT_MD, UI_ACC, UI_BG, 1);
+        ft_box(0, 126, 240, OP_VERSION " SAFE MODE", &FT_SM, UI_DIM, UI_BG, 1);
+    }
+    op_diag.crash_seen = cc; op_diag.safe = (uint32_t)safe;
+    op_diag.blocks = op_diag.load = op_diag.peak = op_diag.nans = op_diag.c1 = op_diag.loops = 0;
+    return safe;
+}
+enum { B_PUSH, B_FSUP, B_FSDN, B_FX, B_MOD, B_AMP, B_CAB, B_DLY, B_REV, NBTN };   /* app_main's debounced buttons */
+static uint32_t btn_mask(const dbn_t *btn, const dbn_t *bhome)   /* what is held, for ui_buttons (UB_* bits) */
+{
+    return (uint32_t)(btn[B_FSUP].stab != 0) << UB_FSUP | (uint32_t)(btn[B_FSDN].stab != 0) << UB_FSDN |
+           (uint32_t)(btn[B_PUSH].stab != 0) << UB_PUSH | (uint32_t)(bhome->stab != 0) << UB_HOME |
+           (uint32_t)(btn[B_FX].stab != 0) << UB_FX | (uint32_t)(btn[B_MOD].stab != 0) << UB_MOD |
+           (uint32_t)(btn[B_AMP].stab != 0) << UB_AMP | (uint32_t)(btn[B_CAB].stab != 0) << UB_CAB |
+           (uint32_t)(btn[B_DLY].stab != 0) << UB_DLY | (uint32_t)(btn[B_REV].stab != 0) << UB_REV;
+}
+static void master_read(int32_t mv, int32_t *master_raw)   /* the MASTER knob's reading -> master_vol */
+{
+    /* smoothing (x16 moving average, ~160 ms) then hysteresis of 2 on the 0..100 volume */
+    *master_raw = (*master_raw < 0) ? mv * 16 : *master_raw + mv - *master_raw / 16;
+    int32_t avg = *master_raw / 16;
+    uint32_t nv;
+    if (avg <= MASTER_ADC_LO) nv = 0u;
+    else if (avg >= MASTER_ADC_HI) nv = 100u;
+    else nv = (uint32_t)(avg - MASTER_ADC_LO) * 100u / (uint32_t)(MASTER_ADC_HI - MASTER_ADC_LO);
+    int32_t dv = (int32_t)nv - (int32_t)master_vol; if (dv < 0) dv = -dv;
+    if (dv >= 2 || (nv == 0u && master_vol != 0u) || (nv == 100u && master_vol != 100u)) master_vol = nv;
+}
+/* the DSP load in the status corner: "DSP 42%", "PEAK 150%" (bypassed), "SAFE 42%"; the diagnostics page's figures */
+static void status_corner(uint32_t now, int safe)
+{
+    static uint32_t t_cpu;
+    if (now - t_cpu >= 500u) {
+        t_cpu = now;
+        mid_c1_off = a_c1 ? 0u : (fm1_cpu1_gave_up ? fm1_cpu1_gave_up : 0xFFu);   /* v41: why the 2nd core stopped (MIDI page) */
+        char c[16];
+        int late = a_xrun && a_blocks - a_xrun_at < 700u * A_QX;   /* a block ran late in the last 2 s: "DSP 88%!" in red */
+        uint32_t ld = a_bypass ? a_peak : a_load;
+        ui_dg.load = ld; ui_dg.peak = a_peak; ui_dg.cl[0] = ui_dg.cl[1] = 0u;   /* (v42: the diagnostics page) */
+        ui_dg.cores = (uint8_t)(a_c1 ? 1u : 0u);
+        ui_dg.split = 0u; ui_dg.guard = (uint8_t)A_LOAD_LIMIT;   /* (px_audio.h's dsp_load limit) */
+        ui_dg.late = (uint8_t)late; ui_dg.bypass = a_bypass;
+        ui_shed = a_shed;                              /* v75: SHED while a block is off for the load */
+        ui_load_text(c, ld, safe, a_bypass, late);
+        int kind = ui_load_kind(ld, safe, a_bypass, late);   /* v42: amber when high */
+        bat_raw[2] = (int32_t)a_xrun; bat_raw[3] = (int32_t)a_clip; bat_raw[4] = (int32_t)a_peak_all;   /* diagnostics page */
+        ui_status(c, kind);
+    }
+}
 static void app_main(void)
 {
     uint32_t boots_ok = 0;
     int32_t accum = 0;
     uint8_t enc_last;
-    enum { B_PUSH, B_FSUP, B_FSDN, B_FX, B_MOD, B_AMP, B_CAB, B_DLY, B_REV, NBTN };
     dbn_t btn[NBTN] = {{0,0,0}};
     dbn_t bhome = {0,0,0};
     uint32_t adc_tick = 0, t_knob = 0, t_tuner = 0;
@@ -616,7 +724,7 @@ static void app_main(void)
         f();
     }
 #if DSP_CPU1
-    fm1_cpu1_bar_build(403u);            /* a new build gives the 2nd core another chance (v40.4: its job and the blocks' loops changed) */
+    fm1_cpu1_bar_build(OP_CPU1_BUILD);   /* a new build gives the 2nd core another chance (v40.4: its job and the blocks' loops changed) */
     fm1_cpu1_start();                    /* at boot, before audio and interrupts (Felucca) */
 #endif
     lcd_init();
@@ -635,58 +743,13 @@ static void app_main(void)
     }
     for (int i = 0; i < 6; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }
     /* --- report of the previous boot, if it did not finish (or crashed) --- */
-    int safe = 0;
-    {
-        uint32_t cc = (fm1_crash.magic == FM1_CRASH_MAGIC) ? fm1_crash.count : 0u;
-        if (op_diag.magic != OPD_MAGIC) {
-            op_diag.magic = OPD_MAGIC; op_diag.stage = ST_OK; op_diag.crash_seen = 0; op_diag.safe = 0;   /* a crash left by an older build is shown once */
-        }
-        int crashed = cc != op_diag.crash_seen;
-        uint32_t st = op_diag.stage < ST_N ? op_diag.stage : 0u;
-        if ((st != ST_OK || crashed) && !op_diag.safe) {
-            char l[48], h[9];
-            safe = 1;                    /* this boot: DSP bypassed, so the pedal stays usable */
-            lcd_rect(0, 0, 240, 240, UI_BG);   /* v42: what happened and what to do first, the numbers for a bug report below */
-            ft_box(0, 6, 240, "LAST START FAILED", &FT_MD, RED, UI_BG, 1);
-            ft_box(0, 34, 240, "THE EFFECTS ARE OFF FOR THIS START", &FT_SM, UI_TXT, UI_BG, 1);
-            ft_box(0, 52, 240, "SWITCH OFF AND ON TO TRY AGAIN", &FT_SM, UI_TXT, UI_BG, 1);
-            l[0] = 0; b_str(l, "STOPPED AT: "); b_str(l, ST_NAME[st]);
-            ft_box(0, 78, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
-            if (!crashed) {
-                l[0] = 0; b_str(l, "RESET BY: "); rst_names(l, op_pwr.rst);
-                ft_box(0, 96, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
-            }
-            if (crashed) {
-                l[0] = 0; b_str(l, "CRASH  PC "); hex8(h, fm1_crash.pc); b_str(l, h);
-                ft_box(0, 96, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
-                l[0] = 0; b_str(l, "RETS "); hex8(h, fm1_crash.rets); b_str(l, h); b_str(l, "  VEC "); b_num(l, fm1_crash.vec);
-                ft_box(0, 114, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
-                l[0] = 0; b_str(l, "DSP CODE AT "); hex8(h, (uint32_t)(uintptr_t)px_block_label); b_str(l, h);
-                ft_box(0, 132, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
-                l[0] = 0; b_str(l, "UPTIME "); b_num(l, fm1_crash.uptime_ms); b_str(l, " MS  DBG "); hex8(h, fm1_crash.dbg); b_str(l, h);
-                ft_box(0, 150, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
-            }
-            l[0] = 0; b_str(l, "BLOCKS "); b_num(l, op_diag.blocks); b_str(l, "  LOAD "); b_num(l, op_diag.load);
-            b_str(l, "%  PEAK "); b_num(l, op_diag.peak); b_str(l, "%");
-            ft_box(0, 168, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
-            l[0] = 0; b_str(l, "NAN "); b_num(l, op_diag.nans); b_str(l, "  CPU1 "); b_num(l, op_diag.c1);
-            b_str(l, "  LOOPS "); b_num(l, op_diag.loops);
-            ft_box(0, 186, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
-            ft_box(0, 212, 240, "PHOTO THIS FOR A BUG REPORT", &FT_SM, UI_ACC, UI_BG, 1);
-            for (int i = 0; i < 120; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }   /* 12 s */
-            lcd_rect(0, 0, 240, 240, UI_BG);
-            ft_box(0, 98, 240, "YAFX", &FT_MD, UI_ACC, UI_BG, 1);
-            ft_box(0, 126, 240, OP_VERSION " SAFE MODE", &FT_SM, UI_DIM, UI_BG, 1);
-        }
-        op_diag.crash_seen = cc; op_diag.safe = (uint32_t)safe;
-        op_diag.blocks = op_diag.load = op_diag.peak = op_diag.nans = op_diag.c1 = op_diag.loops = 0;
-    }
-    op_stage(ST_INPUTS, "INPUTS...");
+    const int safe = boot_report();
+    op_stage(ST_INPUTS);
     input_init();
     adc_pins_analog();
     input_baseline();
     keys_capture_idle();
-    op_stage(ST_PRESET, "PRESET...");
+    op_stage(ST_PRESET);
     load_preset(cur_preset);
     a_hold = 1;                          /* DSP bypassed until the UI is up and 1.5 s have passed */
     px_flash_boot();                     /* the flash's size; a staging area an update left */
@@ -698,11 +761,11 @@ static void app_main(void)
     px_usb_start();                      /* USB-MIDI device + update entry (web installer); v42: USB audio when set */
     audio_start();                       /* guitar -> DSP engine -> output, amp enabled */
     leds_init();                         /* the button lights: all off loaded, then on (PC7 low), as stock */
-    op_stage(ST_UI, "SCREEN...");
+    op_stage(ST_UI);
     lcd_rect(0, 0, 240, 240, UI_BG);
     ui_invalidate();
     ui_render();
-    op_stage(ST_RUN, 0);
+    op_stage(ST_RUN);
     enc_last = (uint8_t)(PC_IN & ENC_MASK);
     for (;;) {
         uint32_t now = ms_now();
@@ -711,26 +774,7 @@ static void app_main(void)
         px_midi_service();               /* USB-MIDI: Program / Control Change in, the pedal's own changes out */
         lt_style = st_cfg.lights & 3u; lt_off = (st_cfg.lights >> 2) & 1u; lt_c = ui_tn_c; lt_have = ui_tn_have;   /* v75 */
         lights_update(&PRESET, ui_mode == M_TUNER, ui_byp, now);   /* the button lights follow the blocks */
-        if (ui_mode != M_TUNER) {        /* DSP load in the status corner: "DSP 42%", "PEAK 150%" (bypassed), "SAFE 42%" */
-            static uint32_t t_cpu;
-            static uint8_t ld_shown;
-            if (now - t_cpu >= 500u || a_ld != ld_shown) {   /* (LOADING on and off at once) */
-                t_cpu = now; ld_shown = a_ld;
-                mid_c1_off = a_c1 ? 0u : (fm1_cpu1_gave_up ? fm1_cpu1_gave_up : 0xFFu);   /* v41: why the 2nd core stopped (MIDI page) */
-                char c[16];
-                int late = a_xrun && a_blocks - a_xrun_at < 700u * A_QX;   /* a block ran late in the last 2 s: "DSP 88%!" in red */
-                uint32_t ld = a_bypass ? a_peak : a_load;
-                ui_dg.load = ld; ui_dg.peak = a_peak; ui_dg.cl[0] = ui_dg.cl[1] = 0u;   /* (v42: the diagnostics page) */
-                ui_dg.cores = (uint8_t)(a_c1 ? 1u : 0u);
-                ui_dg.split = 0u; ui_dg.guard = (uint8_t)(a_c1 ? 93u : 85u);   /* (px_audio.h's dsp_load limits) */
-                ui_dg.late = (uint8_t)late; ui_dg.bypass = a_bypass;
-                ui_shed = a_shed;                              /* v75: SHED while a block is off for the load */
-                ui_load_text(c, ld, safe, a_bypass, late);
-                int kind = ui_load_kind(ld, safe, a_bypass, late, a_ld);   /* v40.3: LOADING a NAM model; v42: amber when high */
-                bat_raw[2] = (int32_t)a_xrun; bat_raw[3] = (int32_t)a_clip; bat_raw[4] = (int32_t)a_peak_all;   /* diagnostics page */
-                ui_status(c, kind);
-            }
-        }
+        if (ui_mode != M_TUNER) status_corner(now, safe);   /* DSP load in the status corner */
         if (ui_tn_dirty) {                               /* v75: the knob moved the tuner's A: kept with the next save */
             ui_tn_dirty = 0;
             const int hz = (int)(ui_tn_ref + 0.5f);
@@ -744,8 +788,8 @@ static void app_main(void)
                 tuner_draw(tn_smooth(&tn_sm, tuner_estimate()));
             } else diag_draw();
         }
-        if (!boots_ok && now > 6000u) {   /* 4.5 s of DSP first: a pedal that resets under load is caught */ boots_ok = 1; guard.pending = 0; guard.failed = 0; op_diag.stage = ST_OK; }
-        if (a_hold && !safe && now > 1500u) a_hold = 0;   /* DSP on */
+        if (!boots_ok && now > OP_BOOT_OK_MS) {   /* 4.5 s of DSP first: a pedal that resets under load is caught */ boots_ok = 1; guard.pending = 0; guard.failed = 0; op_diag.stage = ST_OK; }
+        if (a_hold && !safe && now > OP_DSP_HOLD_MS) a_hold = 0;   /* DSP on */
         {
             static uint32_t t_diag;
             op_diag.loops++;
@@ -793,24 +837,10 @@ static void app_main(void)
             dbn_press(&btn[B_REV], k == KEY_REV);
             mv = adc_read2(ADC_CH_MASTER);
         }
-        ui_buttons(now, (uint32_t)(btn[B_FSUP].stab != 0) << UB_FSUP | (uint32_t)(btn[B_FSDN].stab != 0) << UB_FSDN |
-                        (uint32_t)(btn[B_PUSH].stab != 0) << UB_PUSH | (uint32_t)(bhome.stab != 0) << UB_HOME |
-                        (uint32_t)(btn[B_FX].stab != 0) << UB_FX | (uint32_t)(btn[B_MOD].stab != 0) << UB_MOD |
-                        (uint32_t)(btn[B_AMP].stab != 0) << UB_AMP | (uint32_t)(btn[B_CAB].stab != 0) << UB_CAB |
-                        (uint32_t)(btn[B_DLY].stab != 0) << UB_DLY | (uint32_t)(btn[B_REV].stab != 0) << UB_REV);
+        ui_buttons(now, btn_mask(btn, &bhome));
         a_ubyp = ui_byp;                 /* v48: BYPASS on a footswitch: the dry guitar */
         st_ui = (uint8_t)((st_ui & ~3u) | ui_stomp | (uint32_t)ui_scene_mode << 1);   /* v48: STOMP mode goes into the store with the next save */
-        if (mv >= 0) {
-            /* smoothing (x16 moving average, ~160 ms) then hysteresis of 2 on the 0..100 volume */
-            master_raw = (master_raw < 0) ? mv * 16 : master_raw + mv - master_raw / 16;
-            int32_t avg = master_raw / 16;
-            uint32_t nv;
-            if (avg <= 12) nv = 0u;
-            else if (avg >= 1010) nv = 100u;
-            else nv = (uint32_t)(avg - 12) * 100u / (1010u - 12u);
-            int32_t dv = (int32_t)nv - (int32_t)master_vol; if (dv < 0) dv = -dv;
-            if (dv >= 2 || (nv == 0u && master_vol != 0u) || (nv == 100u && master_vol != 100u)) master_vol = nv;
-        }
+        if (mv >= 0) master_read(mv, &master_raw);
         audio_poll(now, preset_new || ui_scene_recall);     /* the sound follows the UI (preset, settings, volume), before the screen redraws */
         preset_new = ui_scene_recall = 0;
         ui_render();                     /* redraws only what changed */
@@ -820,7 +850,7 @@ static void app_main(void)
 void fm1_cstart(void)
 {
     uint32_t *s, *d;
-    uint32_t vdc0, sys0, dcdc, rst0, pinr0;
+    uint32_t vdc0, sys0, rst0, pinr0;
     {   /* v40.1: paint the stacks (interrupts are still off), for their deepest use (ed_stat) */
         volatile uint32_t here;
         for (d = (uint32_t *)(void *)_ustack_lo; (char *)d < (char *)&here - 256; d++) *d = OP_PAINT;
@@ -841,7 +871,6 @@ void fm1_cstart(void)
      * crackled. Only read, for the boot screen. */
     vdc0 = fm1_vdc14();
     sys0 = fm1_sysvdd();
-    dcdc = 0;
     fm1_wdt_feed();
     if (guard.magic != 0x48575431u || guard.pending > 1u || guard.failed > 1u) {
         guard.magic = 0x48575431u; guard.failed = 0; guard.pending = 0;
@@ -857,7 +886,7 @@ void fm1_cstart(void)
     for (s = _data_load, d = _data_start; d < _data_end; s++, d++) *d = *s;
     for (s = _rt_load, d = _rt_start; d < _rt_end; s++, d++) *d = *s;
     op_pwr.vdc0 = (uint8_t)vdc0; op_pwr.vdc1 = (uint8_t)fm1_vdc14();
-    op_pwr.sys0 = (uint8_t)sys0; op_pwr.sys1 = (uint8_t)fm1_sysvdd(); op_pwr.dcdc = (uint8_t)dcdc;
+    op_pwr.sys0 = (uint8_t)sys0; op_pwr.sys1 = (uint8_t)fm1_sysvdd();
     op_pwr.rst = (uint8_t)rst0; op_pwr.pinr = (uint8_t)pinr0;
     fm1_guard_enable((OP_GUARD_STACK ? FM1_GUARD_STACK : 0) | FM1_GUARD_WRITE | FM1_GUARD_BUS | FM1_GUARD_PC);
     app_main();

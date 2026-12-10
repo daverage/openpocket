@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Global settings page. Shares the store and live audio settings with the USB editor. */
 #pragma once
+#ifdef ST_NSLOT
+typedef char sv_n_check[SV_FACTORY == ST_NSLOT ? 1 : -1];   /* SAVE's FACTORY entry (ui.h) comes right after the last slot */
+#endif
 
 enum { GL_EQ, GL_HPF, GL_LIMITER, GL_LEVELLER, GL_TUNER_LIGHTS, GL_BUTTON_LIGHTS, GL_DIAG, GL_ROWS };
 static uint8_t gl_row, gl_eq_page, gl_edit, gl_dirty, gl_redraw;
@@ -17,15 +20,6 @@ static unsigned global_value(unsigned row)
     case GL_BUTTON_LIGHTS: return (st_cfg.lights & 4u) == 0;
     default: return 0;
     }
-}
-
-static void global_db(char *s, int steps)
-{
-    unsigned magnitude = (unsigned)(steps < 0 ? -steps : steps);
-    if (steps) b_str(s, steps < 0 ? "-" : "+");
-    b_num(s, magnitude / 2u);
-    if (magnitude & 1u) b_str(s, ".5");
-    b_str(s, " DB");
 }
 
 static void global_text(char *s, unsigned row, unsigned value)
@@ -119,25 +113,26 @@ static void global_turn(int dd, int fast)
     }
 }
 
-static void global_save(void)
+static int global_save(void (*then)(void))   /* 1: it failed, the message is up and then() follows it (ui_msg_hold) */
 {
-    if (!gl_dirty) return;
-    if (!st_commit()) { gl_dirty = 0; return; }
+    if (!gl_dirty) return 0;
+    if (!st_commit()) { gl_dirty = 0; return 0; }
     ft_box(0, F_Y + 3u, 240, "GLOBAL SAVE FAILED", &FT_SM, WHT, RED, 1);
-    for (int i = 0; i < 7; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }
+    ui_msg_hold(then);
+    return 1;
 }
 
 static void global_push(void)
 {
     if (!gl_eq_page && gl_row == GL_EQ) { gl_eq_page = gl_redraw = 1; gl_row = 0; }
-    else if (!gl_eq_page && gl_row == GL_DIAG) { global_save(); diag_open(); }
+    else if (!gl_eq_page && gl_row == GL_DIAG) { if (!global_save(diag_open)) diag_open(); }
     else gl_edit ^= 1u;
 }
 
 static void global_back(void)
 {
     if (gl_eq_page) { gl_eq_page = gl_edit = 0; gl_row = GL_EQ; gl_redraw = 1; return; }
-    global_save();
+    global_save(0);
     ui_home();
     uc.screen = -1;
     ui_invalidate();

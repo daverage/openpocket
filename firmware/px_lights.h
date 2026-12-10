@@ -19,6 +19,7 @@
 #include "px_leds.h"
 
 enum { LT_HOME, LT_FX, LT_AMP, LT_MOD, LT_DLY, LT_REV, LT_CAB };      /* the light on each bit */
+enum { LT_BLINK, LT_NEEDLE, LT_STROBE };                             /* lt_style */
 #define LT_BLINK_MS 250u                                             /* the tuner's HOME blink: half a period */
 static uint8_t lt_style;               /* v75: the tuner's lights: 0 HOME blinks, 1 needle, 2 strobe */
 static uint8_t lt_off;                 /* v75: 1: dark outside the tuner */
@@ -33,7 +34,7 @@ static uint8_t lights_of(const px_preset_t *p, int tuner, int bypass, uint32_t n
     if (tuner && lt_have && lt_style) {                               /* v75: the row as a needle or a strobe */
         const int c = lt_c, a = c < 0 ? -c : c;
         if (a < 4) return (uint8_t)(1u << LT_AMP | 1u << LT_MOD | 1u << LT_DLY);
-        if (lt_style == 1) { int i = 3 + (c + (c >= 0 ? 6 : -6)) / 12; if (i < 0) i = 0; if (i > 6) i = 6; return (uint8_t)(1u << i); }
+        if (lt_style == LT_NEEDLE) { int i = 3 + (c + (c >= 0 ? 6 : -6)) / 12; if (i < 0) i = 0; if (i > 6) i = 6; return (uint8_t)(1u << i); }
         const uint32_t period = 500u - 9u * (uint32_t)(a > 50 ? 50 : a);                             /* 500 .. 50 ms a step */
         int pos = (int)((now / period) % 7u); if (c < 0) pos = 6 - pos;
         return (uint8_t)(1u << pos);

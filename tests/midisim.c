@@ -264,6 +264,18 @@ int main(void)
         ok(px_midi_cc_apply(&p, 0, 0, &mv, &ms) == 0 && px_midi_cc_apply(&p, 7 + 0, 0, &mv, &ms) == 0 && !memcmp(&p, &q, sizeof p), "CC 0 (bank select) still does nothing");
     }
 
+    {   /* a model change over MIDI goes through the editor's rules (pxm_set_type), but keeps the settings */
+        px_preset_t p; px_preset_base(&p);
+        uint32_t mv = 0, v, valve = 0; int ms = 0;
+        px_cc_t t = {PXM_TYPE, PX_B_COMP, 0};
+        for (v = 0; v < 128u; v++) { px_midi_cc_apply(&p, px_cc_of(&t), v, &mv, &ms); valve |= p.type[PX_B_COMP] == PX_CMP_VALVE; }
+        ok(!valve, "no COMP CC value selects the VALVE compressor (the valve has its own path)");
+        px_cc_t o = {PXM_TYPE, PX_B_PITCH, 0};
+        px_midi_cc_apply(&p, px_cc_of(&o), 0, &mv, &ms);
+        p.p[PX_B_PITCH][0] = 7; p.p[PX_B_PITCH][1] = 93;
+        px_midi_cc_apply(&p, px_cc_of(&o), 127, &mv, &ms);
+        ok(p.p[PX_B_PITCH][0] == 7 && p.p[PX_B_PITCH][1] == 93, "a MIDI model change keeps the settings (a mirroring host sends only what changed)");
+    }
     {
         px_preset_t p; px_preset_base(&p);
         uint32_t master = 72; int master_set = 0;

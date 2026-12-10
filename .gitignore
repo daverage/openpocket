@@ -45,3 +45,4 @@ docs/firmware/k6/
 docs/firmware/k6irqoff/
 docs/firmware/k6irqon/
 docs/firmware/k6fault/
+.agent-state/

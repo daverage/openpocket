@@ -15,6 +15,7 @@
  * and a_swaps (px_audio.h) and px_ua_on (px_midi.h); tests/test_usb_audio.c runs this file and usb.c on a PC.
  */
 #pragma once
+#include "px_knee.h"                     /* the output's soft knee (dsp_out's) */
 
 
 /* REAMP (v102 prototype): the computer's playback is the guitar. USB_AUDIO's first argument bit 5 (px_editor.h) sets
@@ -48,8 +49,9 @@ static void px_ua_reamp_in(float *x)
 {
     uint32_t i, r, fill, k = 0;
     float pos, step, e, ra_kp, ra_ki;
-    const float ra_g = px_ra_gain[px_ra_in > PX_RA_MAX ? PX_RA_ZERO : px_ra_in] * (0.5f / 32768.0f);   /* v110: REAMP IN */
+    float ra_g;
     if (!ua_reamp || !a_ua) return;
+    ra_g = px_ra_gain[px_ra_in > PX_RA_MAX ? PX_RA_ZERO : px_ra_in] * (0.5f / 32768.0f);   /* v110: REAMP IN */
     for (i = 0; i < HALF_FRAMES; i++) x[i] = 0.0f;       /* (never the live guitar: nothing plays, nothing is heard) */
     if (!uo.alt || !usb.config) { uo.go = 0; return; }
     r = uo_r; fill = uo_w - r;
@@ -107,14 +109,9 @@ static void px_ua_block(int32_t *d, uint32_t n)
         if (UA_N - (w - ua_r) < n) uac.overruns++;   /* (nobody reads: the block is dropped) */
         else {
             for (i = 0; i < n; i++) {
-                float v = a_out[i], m = v < 0.0f ? -v : v;
-                if (m > 0.8f) {                 /* (dsp_out's knee) */
-                    const float t = (m - 0.8f) * 5.0f;
-                    m = 0.8f + 0.2f * t / (1.0f + t);
-                    v = v < 0.0f ? -m : m;
-                }
-                ua_ring[(w + i) & (UA_N - 1u)] = (uint32_t)(uint16_t)(int16_t)(v * 32767.0f) * 0x10001u;
-                if (ua_reamp) {                 /* wet left (v110: REAMP OUT), dry (a_in, back to the file's level) right */
+                float v = px_knee(a_out[i]);   /* (px_knee.h, dsp_out's knee) */
+                if (!ua_reamp) ua_ring[(w + i) & (UA_N - 1u)] = (uint32_t)(uint16_t)(int16_t)(v * 32767.0f) * 0x10001u;
+                else {                 /* wet left (v110: REAMP OUT), dry (a_in, back to the file's level) right */
                     float d = a_in[i] * 2.0f;
                     v *= px_ra_gain[px_ra_out > PX_RA_MAX ? PX_RA_ZERO : px_ra_out];
                     v = v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v;

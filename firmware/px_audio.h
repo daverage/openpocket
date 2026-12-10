@@ -21,13 +21,13 @@
 #include <stdint.h>
 #include <math.h>
 #include "px_dsp.h"
-/* WP7 (docs/research/WP7-AUDIO-SCHEDULING.md): the I/O and DSP quantum. 128 = the release (a service every 2.9 ms). 64 = a research flag: a service every
- * 1.45 ms, the engine's own 64-frame call per service, digital latency 2 x 64 frames instead of 2 x 128. Everything counted in blocks keeps its time (A_QX). */
+/* WP7 (docs/research/WP7-AUDIO-SCHEDULING.md): the I/O and DSP quantum. 64 = the default since the WP8 freeze: a service every
+ * 1.45 ms, the engine's own 64-frame call per service, digital latency 2 x 64 frames instead of 2 x 128. 128 = the pre-WP8 release (a service every 2.9 ms). Everything counted in blocks keeps its time (A_QX). */
 #ifndef OP_IOQ
 #define OP_IOQ 64
 #endif
 #if OP_IOQ != 128 && OP_IOQ != 64
-#error "OP_IOQ must be 128 (the release) or 64 (WP7 research)"
+#error "OP_IOQ must be 64 (the default) or 128 (the pre-WP8 release)"
 #endif
 #define A_QX (128u / OP_IOQ)                                   /* blocks per 128 frames: 1 or 2 */
 #include "px_shed.h"
@@ -82,7 +82,7 @@ int gpio_set_pull_down(uint32_t g, int on)   { jl_rmw(g, 0x14, on); return 0; }
 /* ===================== engine + interrupt-time processing ===================== */
 #define PX_U_(x) x##u
 #define PX_U(x) PX_U_(x)
-#define A_FR     PX_U(OP_IOQ)                          /* frames per I2S block (OP_IOQ: 128u in the release; a plain constant, the preprocessor reads it too) */
+#define A_FR     PX_U(OP_IOQ)                          /* frames per I2S block (OP_IOQ: 64u by default, 128u before WP8; a plain constant, the preprocessor reads it too) */
 #define A_BUDGET (A_FR * 1000000u / 44100u * FM1_TICKS_PER_US)   /* ticks available per block (~2.9 ms) */
 #define G_AMP_EN 9u                                    /* PA9: SGM8905 amp enable */
 
@@ -140,12 +140,14 @@ static void a_commit(void)
 }
 /* v38: where the time goes, per block, over the last second: % of an audio block's time */
 static uint8_t a_pf[PX_NBLK];
+static uint32_t a_pf_last[PX_NBLK];                    /* g_eng.pf as audio_prof last read it (0 after px_engine_init, which zeroes pf) */
 static volatile uint8_t a_nan;                         /* engine output a NaN/Inf: needs a reset */
 /* v42: USB audio (px_usb.h, docs/USB-AUDIO.md). While the USB AUDIO setting is on, each output block goes through
  * px_ua_block in a_send (CPU0, the I2S interrupt): the block to the computer, the computer's playback into the output.
  * a_uat: the ticks it took, part of CPU0's work in a block (0 while the setting is off: the loads are then as before) */
 static volatile uint8_t a_ua;
 static volatile uint8_t ua_reamp;                      /* v102 prototype: the playback is the input (px_uaudio.h), not stored */
+#include "px_knee.h"                                   /* the output's soft knee (dsp_out and USB audio) */
 static uint32_t a_uat;
 static void px_ua_block(int32_t *d, uint32_t n);
 static void px_ua_reamp_in(float *x);
@@ -156,6 +158,7 @@ static int a_running;
  * when available, otherwise on CPU0 in the interrupt. */
 static void dsp_out(void);
 static void dsp_load(uint32_t t0, uint32_t lim);
+#define A_LOAD_LIMIT 85u                               /* dsp_load's limit: shedding, then the safety bypass, over this % (the diagnostics page shows it) */
 static void dsp_block(void)
 {
     uint32_t t0 = fm1_ticks();
@@ -167,7 +170,7 @@ static void dsp_block(void)
         for (uint32_t i = 0; i < A_FR; i++) a_out[i] = a_in[i];
     }
     dsp_out();
-    dsp_load(t0, 85u);
+    dsp_load(t0, A_LOAD_LIMIT);
 }
 static void dsp_out(void)                              /* a_out -> a_res: safety net, mutes, volume */
 {
@@ -203,17 +206,11 @@ static void dsp_out(void)                              /* a_out -> a_res: safety
     }
     for (uint32_t i = 0; i < A_FR; i++) {
         const float o = a_out[i];
-        /* the output: a soft knee from 0.8 of full scale (the same slope there, then bending towards full scale, which
-         * it never reaches) instead of a hard clip, whose corners crackle on the loudest notes */
+        /* the output: through the soft knee (px_knee) */
         gv += (g - gv) * 0.008f;
-        float v = o * gv, m = v < 0.0f ? -v : v;
-        if (m > 0.8f) {
-            float t = (m - 0.8f) * 5.0f;
-            m = 0.8f + 0.2f * t / (1.0f + t);
-            v = v < 0.0f ? -m : m;
-            clip = 1;
-        }
-        a_res[i] = (int32_t)(v * 8388607.0f);
+        const float v = o * gv;
+        if ((v < 0.0f ? -v : v) > 0.8f) clip = 1;
+        a_res[i] = (int32_t)(px_knee(v) * 8388607.0f);
     }
     if (mramp) { if (mtg > 0.5f ? mg > 0.999f : mg < 0.0005f) mg = mtg; a_mg = mg; }
     if (xramp) {
@@ -314,9 +311,7 @@ static void a_testsig(void)
     }
 }
 #endif
-#if !OP_WP4_ERB
-#define wp4_chk_wait() ((void)0)
-#endif
+#define wp4_chk_wait() ((void)0)                       /* (a hook of the WP4 parity image; nothing to wait for in either build) */
 #if OP_WP4_ERB                                         /* WP4 design B (research flag; docs/research/WP4-IMPLEMENTATION.md) */
 #define PX_WP4_CHK_DISCARD_V 0xFFFFFFFFu
 #if !DSP_CPU1
@@ -342,17 +337,14 @@ static int wp4_join(void)
 /* the split's adaptation: every 16 blocks the helper's finish is compared with the master's (both passes summed, ticks from the master's post):
  * a helper later than the master by one band's cost moves a band to the master, and the other way round. Bounds 2..34: both cores always work. */
 static uint32_t wp4_dsum, wp4_csum, wp4_nblk;
-static inline __attribute__((always_inline)) void wp4_after(uint32_t t0, uint32_t fell0)
+static inline __attribute__((always_inline)) void wp4_after(void)
 {
-    const uint32_t t1 = fm1_ticks();
     const px_wp4_stat_t *const w = &px_wp4_stat;
-    uint32_t tm = 0, th = 0, wj[2];
+    uint32_t tm = 0, th = 0;
     for (uint32_t k = 0; k < 2u; k++) {
         tm += w->a1[k] - w->a0[k];
         th += (w->b1[k] ? w->b1[k] : w->j1[k]) - w->a0[k];
-        wj[k] = w->j1[k] - w->a1[k];
     }
-    (void)t1; (void)wj; (void)fell0;
     const uint32_t m = px_wp4_m;
     wp4_dsum += th - tm;                                     /* (signed: a helper earlier than the master adds a negative) */
     wp4_csum += tm / m + th / (PX_WP4_BANDS - m);           /* what one band moved changes it by: both sides' cost per band */
@@ -365,7 +357,6 @@ static inline __attribute__((always_inline)) void wp4_after(uint32_t t0, uint32_
         wp4_dsum = wp4_csum = wp4_nblk = 0;
     }
 }
-#define wp4_chk_wait() ((void)0)
 #endif
 static void a_block(const uint8_t *data, int len)      /* a guitar block: its DSP started, or run */
 {
@@ -404,11 +395,10 @@ static void a_block(const uint8_t *data, int len)      /* a guitar block: its DS
         a_commit();
 #if OP_WP4_ERB
         if (!a_bypass && !a_hold && !a_ubyp && px_engine_wp4_wants(&g_eng)) {   /* a bank the two cores can share: CPU0 runs the chain here, CPU1 its half of the bank's bands */
-            const uint32_t w_t0 = fm1_ticks(), w_f0 = px_wp4_stat.fell;
             px_wp4_on = 1;
             dsp_block();
             px_wp4_on = 0;
-            if (px_wp4_stat.end) wp4_after(w_t0, w_f0);
+            if (px_wp4_stat.end) wp4_after();
             px_wp4_stat.end = 0;                       /* (a block the bank did not take, the engine's own idle path: no figures) */
             return;                                    /* (a_job stays 0: the output is made; a_send collects nothing) */
         }
@@ -507,10 +497,12 @@ static void audio_reset(void)                          /* after a NaN: engine re
     wp4_chk_wait();
     a_collect();
     px_engine_init(&g_eng, 44100.0f);
+    for (int i = 0; i < PX_NBLK; i++) a_pf_last[i] = 0;   /* (the init zeroed g_eng.pf) */
     px_engine_globals(&g_eng, &a_gl);                  /* v75 (the init cleared them) */
     px_engine_set(&g_eng, &pp);
     a_kpend = 0; a_xf = 0.0f; a_xft = 1;               /* (back from silence) */
     a_nan = 0; a_nan_count++;
+    a_bypass = 0; px_shed_reset(&a_sh); a_peak = 0; a_unshed = 0;   /* the overload's state, as audio_apply (the user's BYPASS is a_ubyp: kept) */
     if (a_running) fm1_irq_unmask(FM1_IRQ_ALNK0);
 }
 static void audio_volume(uint32_t vol)                 /* 0..100 -> gain (quadratic curve, ~logarithmic) */
@@ -534,17 +526,11 @@ static uint32_t b_engine(const px_preset_t *pp)        /* % of the real-time bud
 {
     px_engine_set(&g_eng, pp);
     for (uint32_t i = 0; i < A_FR; i++) a_in[i] = 0.3f * sinf((float)i * 0.0157f) + 0.05f * sinf((float)i * 0.11f);
-#if OP_IOQ == 128
-    for (int w = 0; w < 4; w++) { px_engine_process(&g_eng, a_in, a_out, 64); px_engine_process(&g_eng, a_in + 64, a_out + 64, 64); }
+    const uint32_t h = A_FR - 64u;                     /* the second 64-frame call: the buffer's second half at 128, the one buffer again at 64 (the same 128 frames' work) */
+    for (int w = 0; w < 4; w++) { px_engine_process(&g_eng, a_in, a_out, 64); px_engine_process(&g_eng, a_in + h, a_out + h, 64); }
     fm1_wdt_feed();
     uint32_t t0 = fm1_ticks();
-    for (int r = 0; r < 8; r++) { px_engine_process(&g_eng, a_in, a_out, 64); px_engine_process(&g_eng, a_in + 64, a_out + 64, 64); }
-#else                                                          /* (the same 128 frames' work, two 64-frame calls on the one buffer) */
-    for (int w = 0; w < 4; w++) { px_engine_process(&g_eng, a_in, a_out, 64); px_engine_process(&g_eng, a_in, a_out, 64); }
-    fm1_wdt_feed();
-    uint32_t t0 = fm1_ticks();
-    for (int r = 0; r < 8; r++) { px_engine_process(&g_eng, a_in, a_out, 64); px_engine_process(&g_eng, a_in, a_out, 64); }
-#endif
+    for (int r = 0; r < 8; r++) { px_engine_process(&g_eng, a_in, a_out, 64); px_engine_process(&g_eng, a_in + h, a_out + h, 64); }
     uint32_t dt = (fm1_ticks() - t0) / 8u;
     fm1_wdt_feed();
     return dt * 100u / (A_BUDGET * A_QX);
@@ -560,20 +546,20 @@ static uint32_t b_ticks(void) { return fm1_ticks(); }
 static struct iis_platform_data a_pd;
 static void audio_start(void)
 {
-    op_stage(ST_ENG_INIT, "ENGINE INIT...");
+    op_stage(ST_ENG_INIT);
     px_engine_init(&g_eng, 44100.0f);
     px_engine_globals(&g_eng, &a_gl);                  /* v75: the global settings, loaded with the store before this */
     px_clock = b_ticks;                                /* v38: each block's time (the tuner page shows it) */
 #if OP_WP4_ERB
     px_wp4_fork = wp4_fork; px_wp4_join = wp4_join;    /* WP4 design B: the bank's passes over the mailbox (the engine runs as the master only in a_block's wants path) */
 #endif
-    op_stage(ST_ENG_SET, "ENGINE SET...");
+    op_stage(ST_ENG_SET);
 #if DSP_CPU1
     a_c1 = fm1_cpu1_on;                                /* started by app_main at the very start (fm1_cpu1_start) */
 #endif
     audio_volume(master_vol);
     audio_apply();
-    op_stage(ST_I2S, "AUDIO START...");
+    op_stage(ST_I2S);
     a_pd.channel_in = 1u << 1;                         /* DAT1 = PA8: guitar */
     a_pd.channel_out = 1u << 0;                        /* DAT0 = PA7: output */
     a_pd.port_sel = IIS_PORTA;
@@ -599,8 +585,8 @@ static void audio_prof(uint32_t now)                    /* (main loop) once a se
     const uint32_t nb = a_blocks - b_last;
     t_last = now; b_last = a_blocks;
     for (int i = 0; i < PX_NBLK; i++) {
-        uint32_t t = g_eng.pf[i];
-        g_eng.pf[i] = 0;
+        const uint32_t raw = g_eng.pf[i], t = raw - a_pf_last[i];   /* (never zeroed here: CPU1's increments meanwhile stay counted; modular, so a wrap is fine) */
+        a_pf_last[i] = raw;
         const uint32_t den = A_BUDGET * nb / 100u;      /* (32-bit: the pedal has no 64-bit division) */
         const uint32_t pc = den ? t / den : 0u;
         a_pf[i] = (uint8_t)(pc > 255u ? 255u : pc);

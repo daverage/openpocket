@@ -266,8 +266,8 @@ static int overhaul(const char *d)
     CHECK(restore_count == 2 && ui_mode == M_CHAIN, "PLAY: FX+PUSH restores without either button opening a page");
     full();
     /* F11: the load figure in plain words, amber when high, red when a block ran late */
-    CHECK(ui_load_kind(85, 0, 0, 0, 0) == UI_ST_HIGH && ui_load_kind(80, 0, 0, 0, 0) == UI_ST_NORM && ui_load_kind(85, 1, 0, 0, 0) == UI_ST_NORM
-          && ui_load_kind(85, 0, 0, 1, 0) == UI_ST_LATE && ui_load_kind(85, 0, 1, 1, 0) == UI_ST_BYPASS && ui_load_kind(5, 0, 1, 1, 1) == UI_ST_LOADING,
+    CHECK(ui_load_kind(85, 0, 0, 0) == UI_ST_HIGH && ui_load_kind(80, 0, 0, 0) == UI_ST_NORM && ui_load_kind(85, 1, 0, 0) == UI_ST_NORM
+          && ui_load_kind(85, 0, 0, 1) == UI_ST_LATE && ui_load_kind(85, 0, 1, 1) == UI_ST_BYPASS,
           "F11: the load's kind");
     ui_load_text(c, 42, 0, 0, 0); CHECK(!strcmp(c, "DSP 42%"), "F11: the load reads DSP 42%");
     ui_status("DSP 85%", UI_ST_HIGH); ui_render(); shot(d, "play_dsp_high");

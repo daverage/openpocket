@@ -47,16 +47,19 @@ static px_preset_t PRESET;
 static uint32_t cur_preset, master_vol = 80, ui_mode = M_CHAIN, ui_item;
 static uint8_t st_midi, st_usb, st_ok = 1;
 static struct { uint8_t ra_in, ra_out; } st_cfg;   /* v110: the store's reamp levels */
-static int commits;
+static int commits, commit_rc, shown_fail;
 static int ui_nitems(void) { return 2 + px_nparams(PX_B_SYN, PRESET.type[PX_B_SYN]); }
 static void load_preset(uint32_t i) { px_preset_factory(&PRESET, (int)i); }
-static int st_commit(void) { commits++; return 0; }
+static int st_commit(void) { commits++; return commit_rc; }
 typedef struct { int dummy; } op_font;
 static op_font FT_MD;
 static uint32_t ft_box(uint32_t x, uint32_t y, uint32_t w, const char *s, const op_font *f, uint16_t fg, uint16_t bg, int a)
-{ (void)x; (void)y; (void)w; (void)s; (void)f; (void)fg; (void)bg; (void)a; return 0; }
+{ (void)x; (void)y; (void)w; (void)f; (void)fg; (void)bg; (void)a; if (!strcmp(s, "NOT SAVED")) shown_fail++; return 0; }
 #define UI_ACC 0
 #define UI_BG 0
+#define RED 0
+static void fm1_wdt_feed(void) { }
+static void fm1_delay_ms(int ms) { (void)ms; }
 static uint32_t ms_now(void) { return 0; }
 #include "px_midi_io.h"
 
@@ -184,6 +187,9 @@ int main(void)
         ok(st_cfg.ra_in == 30 && st_cfg.ra_out == 12, "leaving the MIDI page writes the reamp levels to the store");
         px_ra_in = px_ra_out = PX_RA_ZERO;
         st_usb = 0;
+        ok(!shown_fail, "a good save shows no failure");
+        commit_rc = -3; midi_persist(); commit_rc = 0;
+        ok(shown_fail == 1, "a failed save says NOT SAVED");
     }
     printf("\n%s\n", failed ? "MIDI glue tests FAILED" : "all MIDI glue tests passed");
     return failed ? 1 : 0;

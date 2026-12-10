@@ -9,6 +9,7 @@
 #include "fonts.h"
 static int ft_glyph(const op_font *f, char c)
 {
+    if (f->n == 95 && c >= ' ' && c <= '~') return c - ' ';   /* (the full fonts hold 0x20..0x7E in order, fonts.h) */
     for (int i = 0; i < f->n; i++) if (f->chars[i] == c) return i;
     return 0;                                          /* unknown -> 1st character (space) */
 }

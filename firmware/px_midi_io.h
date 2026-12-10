@@ -20,14 +20,16 @@ static void midi_persist(void)                  /* the page's HOME: save the set
     st_cfg.ra_in = px_ra_in; st_cfg.ra_out = px_ra_out;     /* v110: the reamp levels */
     st_usb = (uint8_t)((st_usb & ~1u) | (px_ua_on & 1u));   /* v42: USB AUDIO (px_usb.h then presents the device anew) */
     ft_box(0, 186, 240, "SAVING...", &FT_MD, UI_ACC, UI_BG, 1);
-    if (st_ok) (void)st_commit();
+    if (!st_ok || st_commit()) {                /* not written: say so (the settings stay in RAM until the next save) */
+        ft_box(0, 186, 240, "NOT SAVED", &FT_MD, RED, UI_BG, 1);
+        for (int i = 0; i < 7; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }
+    }
 }
 
 
 /* one received event packet, from either road; *touched: the sound changed */
-static void px_midi_in(uint32_t pkt, uint32_t ms, int free_ui, int *touched)
+static void px_midi_in(uint32_t pkt, int free_ui, int *touched)
 {
-    (void)ms;
     px_midi_msg_t m = px_midi_decode(&mid_cfg, pkt);
     if (m.type == PXM_IGNORE) return;
     mid_last[0] = m.type; mid_last[1] = m.d1; mid_last[2] = m.d2;
@@ -55,10 +57,10 @@ static void px_midi_service(void)
     int touched = 0;
     mid_usb_up = (uint8_t)usb_midi_out_ready();
     while (mi_r != mi_w) {                      /* usb.c's timer interrupt is the only writer */
-        uint32_t at = mi_r % MQ, pkt = midi_in_q[at], ms = midi_in_ms[at];
+        const uint32_t pkt = midi_in_q[mi_r % MQ];
         RING_PUBLISH();
         mi_r++;
-        px_midi_in(pkt, ms, free_ui, &touched);
+        px_midi_in(pkt, free_ui, &touched);
     }
     if (midi_in_overflow && mi_r == mi_w) midi_in_overflow = 0;   /* usb.c stopped queueing on overflow: start over */
     if (touched) px_midi_tx_sync(&mid_tx, &PRESET, cur_preset);   /* what the host sent is not sent back */
