@@ -8,6 +8,7 @@
 #   make shell      a shell in the build container
 #   make image      (re)build the container image
 #   make serve      the installer and editor on http://localhost:8765/ (offline install)
+#   make publish ARGS="--dry-run"  build and publish on GitHub from macOS / Linux (PUBLISH-GITHUB.sh)
 #   make flash ARGS="--dry-run"   write a built package to a connected pedal (ARGS="--confirm-flash" to really write)
 #   make flash-rescue ARGS="--confirm-flash"   wait for a pedal that restarts in a loop and install (docs/BUILDING.md)
 #   make sim [ARGS="--port 9000 --reset"]   the hosted simulated pedal on http://127.0.0.1:8766/ (docs/SIMULATOR.md)
@@ -18,7 +19,7 @@
 #   make rescue-write [ARGS=..]   the same, writing the official firmware back (run `make rescue` first)
 #   make rescue-check   the UBOOT rescue tool (tools/uboot_rescue.py) against a simulated pedal; needs only Python 3
 # `make NATIVE=1 build` skips Docker (toolchain installed with firmware/setup.sh).
-.PHONY: doctor build test package clean shell image serve wasm render appimage flash flash-rescue rescue rescue-write rescue-check sim
+.PHONY: publish doctor build test package clean shell image serve wasm render appimage flash flash-rescue rescue rescue-write rescue-check sim
 doctor build test package clean shell image serve wasm rescue-check:
 	@node tools/op.mjs $@
 render:
@@ -35,3 +36,6 @@ flash-rescue:
 	@node tools/op.mjs flash --rescue $(ARGS)
 sim:
 	@node tools/op.mjs sim $(ARGS)
+
+publish:
+	./PUBLISH-GITHUB.sh $(ARGS)
