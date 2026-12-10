@@ -108,8 +108,8 @@ for ln in sys.stdin:
 
 python3 "$HERE/../tools/mkloader.py" "$L/loader.bin" "$L/ota.bin"
 
-# ---- update packages for the web installer -> docs/firmware/ (PocketX_9NN.fwsc, BlackBox_9NN.fwsc, manifest.json) ----
-VER=$(sed -n 's/^#define OP_VERSION_NUM "\([0-9]*\)".*/\1/p' "$HERE/openpocket.c")
+# ---- update packages for the web installer -> docs/firmware/ (PocketX_X.Y.Z.fwsc, BlackBox_X.Y.Z.fwsc, manifest.json) ----
+VER=$(sed -n 's/^#define OP_VERSION_NUM "\([0-9.]*\)".*/\1/p' "$HERE/openpocket.c")
 mkdir -p "$PKG"
 python3 "$HERE/../tools/pxpkg.py" "$APP" "$L/ota.bin" "$PKG" --version "$VER" \
     --sdk-files "$HERE/sdk/packager"

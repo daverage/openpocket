@@ -15,8 +15,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const MODELS = ["PocketX", "BlackBox"];
 export const IS_OTA = (id) => /^ota-/i.test(id.model);
 export const OUR_LOADER = (id) => /^ota-(OpenPocket|YAFX)_9\d\d$/i.test(id.text);
-export const IS_OPENPOCKET = (id) => MODELS.includes(id.model) && id.version >= 900;
-export const IS_OFFICIAL = (id) => MODELS.includes(id.model) && id.version < 900;
+// id.version: a string "X.Y.Z" for YAFX from 0.9.0, a number for the older builds (900 + version) and the official firmware (< 900)
+export const IS_OPENPOCKET = (id) => MODELS.includes(id.model) && (typeof id.version === "string" || id.version >= 900);
+export const IS_OFFICIAL = (id) => MODELS.includes(id.model) && typeof id.version === "number" && id.version < 900;
+export const SEMVER_RE = /^\d+\.\d+\.\d+$/;
+// the release a YAFX identity names: "0.9.0", or "115" for an older build (PocketX_1015)
+export const releaseOf = (id) => typeof id.version === "string" ? id.version : String(id.version - 900);
+// compare two releases "X.Y.Z" (-1, 0, 1)
+export function cmpVersion(a, b) {
+  const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0) ? -1 : 1;
+  return 0;
+}
 // the MIDI ports the page may probe: OpenPocket and its loader, and the names the official firmware's USB device gets
 // (its descriptors say "USB Composite Device" / "USB-Midi" / "Jieli Technology"; the system may add its own words)
 export const PORT_RE = /yafx|yet another fx|openpocket|pocket|blackbox|black.?box|ota|usb.?midi|composite|jieli|sinco|m-?vave|donner/i;
@@ -70,8 +80,8 @@ export function parseIdentity(pkt) {
   const d = unpack7(pkt.slice(1, -1));
   if (d.length !== 34 || d[0] !== 0 || d[1] !== 0x59 || d[2] !== 0x11) return null;
   const txt = String.fromCharCode(...d.slice(6, 33)).replace(/\0[\s\S]*$/, "");
-  const m = /^([^_]+)_(\d+)$/.exec(txt);
-  return m ? { text: txt, model: m[1], version: parseInt(m[2], 10) } : null;
+  const m = /^([^_]+)_(\d+(?:\.\d+\.\d+)?)$/.exec(txt);   // PocketX_0.9.0, or the older PocketX_1015 / official PocketX_016
+  return m ? { text: txt, model: m[1], version: m[2].includes(".") ? m[2] : parseInt(m[2], 10) } : null;
 }
 
 // one MIDI in/out pair with a SysEx queue

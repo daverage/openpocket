@@ -20,6 +20,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import struct
 from pathlib import Path
 
@@ -222,7 +223,7 @@ def build(app, ota, outdir, version, sdk, flat=None):
     files = sdk_files(sdk, flat)
     man = {"version": version, "packages": []}
     for model in MODELS:
-        product = f"{model}_{900 + version}"
+        product = f"{model}_{version}" if isinstance(version, str) else f"{model}_{900 + version}"   # 0.9.0 on: X.Y.Z (a number: the old 900 + version)
         pkg = ufw(flash_image(with_product(app, product), files), ota, product)
         name = f"{product}.fwsc"
         (outdir / name).write_bytes(pkg)
@@ -238,12 +239,12 @@ def main():
     ap.add_argument("app", type=Path)
     ap.add_argument("ota", type=Path)
     ap.add_argument("outdir", type=Path)
-    ap.add_argument("--version", type=int, required=True, help="OpenPocket version number (24 -> PocketX_924)")
+    ap.add_argument("--version", required=True, help="the release, major.minor.patch (0.9.0 -> PocketX_0.9.0)")
     ap.add_argument("--sdk", help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
     ap.add_argument("--sdk-files", help="directory holding uboot.boot, cfg_tool.bin, eq_cfg_hw.bin")
     a = ap.parse_args()
-    if not 1 <= a.version <= 999:
-        raise SystemExit("pxpkg: --version 1..999")
+    if not re.fullmatch(r"\d+\.\d+\.\d+", a.version):
+        raise SystemExit("pxpkg: --version major.minor.patch, e.g. 0.9.0")
     build(a.app.read_bytes(), a.ota.read_bytes(), a.outdir, a.version, a.sdk, a.sdk_files)
 
 

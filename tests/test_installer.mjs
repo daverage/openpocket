@@ -208,6 +208,7 @@ if (off && existsSync(off)) {
 for (const n of ["YAFX", "YAFX Update", "OpenPocket", "OpenPocket Update", "Yet Another FX", "USB-Midi", "Pocket X"]) ok(PORT_RE.test(n), `port name "${n}" is probed`);
 for (const t of ["ota-OpenPocket_900", "ota-YAFX_900"]) ok(OUR_LOADER({ text: t }), `loader ${t} is ours (finish / recover an install)`);
 ok(!OUR_LOADER({ text: "ota-PocketX_016" }), "the official loader is not ours");
+ok(IS_OPENPOCKET({ model: "PocketX", version: "0.9.0" }) && !IS_OPENPOCKET({ model: "PocketX", version: 16 }), "PocketX_0.9.0 is ours, the official PocketX_016 is not");
 ok(IS_OPENPOCKET({ model: "PocketX", version: 1013 }) && IS_OPENPOCKET({ model: "BlackBox", version: 1013 }), "PocketX_1013 / BlackBox_1013 identities are ours");
 
 console.log(failed ? `\n${failed} FAILED` : "\nall installer tests passed");

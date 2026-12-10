@@ -51,13 +51,13 @@ Numerical rule: the pedal has no hardware sqrt and does not fuse multiply-add. T
 
 ## Version bump (do ALL of these; `node tests/test_version_sync.mjs` fails if one is missed)
 
-Build = 900 + version (v113 = build 1013). When the version changes:
-1. `firmware/openpocket.c`: `OP_VERSION_NUM` and `OP_BUILD_NUM` (the build number the pedal reports as `PocketX_NNNN`; it sat at "1007" for v108-v112).
-2. `docs/CHANGELOG.md`: a new top entry `## YAFX vNNN · build NNNN`.
-3. `docs/install.html`: the "What's new" card (`id="buildNNNN"`, heading, bullets) and its gate `m.version < NNN`.
-4. Baseline labels in `docs/compare.html`, `docs/sounds.html`, `docs/DIFFERENCES-FROM-UPSTREAM.md` (the version, and the build where given), and the file name in `docs/firmware/README.md`.
-5. `tests/browser/test_page.mjs`: the manifest fixture (`version`, `_NNNN`, card id, notes text).
-6. Rebuild: `make package` regenerates `manifest.json` and the `.fwsc` names; publish to gh-pages and the release only when asked.
+Versions are major.minor.patch from 0.9.0 (it was v115 / build 1015). The pedal reports `PocketX_X.Y.Z` / `BlackBox_X.Y.Z`, the packages are `PocketX_X.Y.Z.fwsc`, and the manifest's `version` is the string `"X.Y.Z"`. The installer (`docs/pxota.js` `parseIdentity`, `IS_OPENPOCKET`) still accepts the older numeric identities (`PocketX_1015`, 900 + version) and tells the official firmware apart (a number under 900). When the version changes:
+1. `firmware/openpocket.c`: `OP_VERSION_NUM` (e.g. "0.9.1"). There is no separate build number.
+2. `docs/CHANGELOG.md`: a new top entry `## YAFX X.Y.Z`.
+3. `docs/install.html`: the "What's new" card (`id="whatsnew" data-version="X.Y.Z"`, heading `What’s new in X.Y.Z`, bullets) and its gate `cmpVersion(m.version, "X.Y.Z") < 0`.
+4. Baseline labels in `docs/compare.html`, `docs/sounds.html`, `docs/DIFFERENCES-FROM-UPSTREAM.md`, and the file name in `docs/firmware/README.md`.
+5. `tests/browser/test_page.mjs`: the manifest fixture (`version: "X.Y.Z"`, `_X.Y.Z`, notes text).
+6. Rebuild: `make package` regenerates `manifest.json` and the `.fwsc` names; publish to gh-pages and the release only when asked (the tag is `vX.Y.Z`).
 Never change the loader identity `ota-OpenPocket_900` or the SysEx/VID/PID for a version bump.
 
 ## Build and verify

@@ -36,7 +36,7 @@ set VER=?
 for /f "tokens=3" %%v in ('findstr /c:"define OP_VERSION_NUM" firmware\openpocket.c') do set VER=%%~v
 echo.
 echo SUCCESS: OpenPocket v%VER%
-echo   - installer packages: docs\firmware\  (PocketX_9%VER%.fwsc, BlackBox_9%VER%.fwsc)
+echo   - installer packages: docs\firmware\  (PocketX_%VER%.fwsc, BlackBox_%VER%.fwsc)
 echo   - SD-card image: makeimage.bat (needs your fm1-1.bin backup)
 if not defined NOPAUSE pause
 exit /b 0

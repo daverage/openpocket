@@ -49,10 +49,10 @@ git fetch -q origin
 if git rev-parse -q --verify origin/main >/dev/null; then
   git merge-base --is-ancestor origin/main HEAD || fail "GitHub's main has commits this folder does not: pull (git pull --rebase) first; nothing is ever forced"
 fi
-VER="$(sed -nE 's/^#define OP_VERSION_NUM "([0-9]+)".*/\1/p' firmware/openpocket.c | head -1)"
+VER="$(sed -nE 's/^#define OP_VERSION_NUM "([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' firmware/openpocket.c | head -1)"
 [ -n "$VER" ] || fail "OP_VERSION_NUM not found in firmware/openpocket.c"
-BUILD=$((900 + VER)); TAG="v$VER"
-echo "repository $REPO, version $TAG (build $BUILD), commit $(git rev-parse --short HEAD)"
+BUILD="$VER"; TAG="v$VER"   # the packages are PocketX_X.Y.Z.fwsc (0.9.0 on)
+echo "repository $REPO, version $TAG, commit $(git rev-parse --short HEAD)"
 remote_tag="$(git ls-remote --tags origin "refs/tags/$TAG^{}" | cut -f1)"
 [ -n "$remote_tag" ] || remote_tag="$(git ls-remote --tags origin "refs/tags/$TAG" | cut -f1)"
 if [ -n "$remote_tag" ] && [ "$remote_tag" != "$(git rev-parse HEAD)" ]; then

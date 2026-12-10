@@ -83,7 +83,7 @@ within 0.5 dB and the peaks under -3 dBFS). The estimated processor share of eve
 | Drive and fuzz | 06 FUZZ FACE, 07 SILICON FUZZ, 08 POLY FUZZ (POLY OCT FUZZ) |
 | Wah | 09 ENV WAH (with SQUASH), 10 LFO WAH (AUTO WAH), 11 FUZZ + WAH |
 | Modulation | 12 CE CHORUS, 13 JET FLANGER, 14 PHASE 90, 15 UNI-VIBE, 16 SURF TREM (BIAS TREMOLO), 17 ROTARY |
-| Pitch | 18 POLY OCTAVES (POLY OCTAVE 2), 19 WHAMMY +12, 20 DROP D (PITCH SHIFT −2) |
+| Pitch | 18 POLY OCTAVES (POLY OCTAVE 2), 19 WHAMMY +12, 20 -1 STEP (PITCH SHIFT −2) |
 | Synths | 21 SQUARE LEAD, 22 JAZZ ORGAN (BANK ORGAN + ROTARY), 23 STRING PAD, 24 SQ BRASS |
 | Special effects and utility | 25 SLICER, 26 NOISY ROOM (Noise Suppressor with AUTO hum removal, studio compressor) |
 | Your presets (v99) | 27..52: blank (INIT 27..INIT 52: the gate only, LEVEL 0 dB), for your own sounds |

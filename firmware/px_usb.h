@@ -40,8 +40,8 @@
                              FL_IN(off, n, PX_FL_IR_LO, PX_FL_IR_HI))
 
 /* the package identity, patched by pxpkg.py ("OP-PRODUCT:" + identity, 32 bytes, exactly once in the app) */
-#ifndef OP_BUILD_NUM                   /* the build number: 900 + the version ("9" + a two-digit version; openpocket.c sets it from v100) */
-#define OP_BUILD_NUM "9" OP_VERSION_NUM
+#ifndef OP_BUILD_NUM                   /* the identity's version: from 0.9.0 the release's major.minor.patch (it was 900 + the version: PocketX_1015) */
+#define OP_BUILD_NUM OP_VERSION_NUM
 #endif
 static const volatile char OP_PRODUCT[32] __attribute__((used, aligned(4))) = "OP-PRODUCT:PocketX_" OP_BUILD_NUM;
 #define FELUCCA_ID_PTR ((const char *)OP_PRODUCT + 11)

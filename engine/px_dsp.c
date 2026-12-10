@@ -707,7 +707,7 @@ static const fact_spec FACT[] = {
     /* 18..20 pitch */
     {"POLY OCTAVES",  54, {FB(PX_B_PITCH, PX_PIT_POLYOCT_HQ, 55, 60, 45, 100, 40)}},
     {"WHAMMY +12",    48, {FB(PX_B_PITCH, PX_PIT_WHAMMY, 100, 50, 35, 0, 0)}},   /* (v106: on the time-domain voice, SHIFT -12..+12) */
-    {"DROP D",        50, {FB(PX_B_PITCH, PX_PIT_PROPITCH, 42, 50, 100, 0, 0)}},   /* v106: PITCH SHIFT -2 semitones, fully wet (was DETUNE) */
+    {"-1 STEP",       50, {FB(PX_B_PITCH, PX_PIT_PROPITCH, 42, 50, 100, 0, 0)}},   /* v106: PITCH SHIFT -2 semitones, fully wet (was DETUNE); 0.9.0: named -1 STEP (was DROP D) */
     /* 21..24 synths */
     {"SQUARE LEAD",   32, {FB(PX_B_SYN, PX_SYN_SQUARE, 60, 40, 55, 100, 0)}},
     {"JAZZ ORGAN",    52, {FB(PX_B_SYN, PX_SYN_ORGAN, 10, 50, 25, 50, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 50, 0, 0)}},

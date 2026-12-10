@@ -5,7 +5,7 @@ contributors for the chip research, the installer, the update path and the first
 gone in different directions. This page says exactly where, so you can choose which firmware you want.
 
 **What was compared:** `isod89/openpocket` `main` at commit `995c84b` (v42, the latest at the time of writing) against this
-repository at v115 (build 1015). Both projects share the original OpenPocket history; the comparison baseline is not necessarily the fork point.
+repository at 0.9.0. Both projects share the original OpenPocket history; the comparison baseline is not necessarily the fork point.
 Counts below come from the two source trees; where something is only read from source and not tested on a pedal, it
 says so.
 
@@ -18,7 +18,7 @@ control. If you want amps, cabs, delay and reverb on the pedal, use the original
 
 ## At a glance
 
-| | Original (v42) | YAFX (v115) |
+| | Original (v42) | YAFX (0.9.0) |
 |---|---|---|
 | Focus | Amps, cabinets, drives, delay, reverb, modulation, pitch | Pitch, synths, boosts, filters, modulation |
 | Effect blocks | 12: gate, comp, pitch, special FX, synth, drive, amp, cab, EQ, mod, delay, reverb | 10 reorderable: gate, boost / preamp, dynamics, pitch, synth, filter, drive / fuzz, special FX, EQ, modulation. A separate Valve input stage sits ahead of them |
@@ -73,7 +73,7 @@ rescue routes, USB MIDI and USB audio, the host-side tests and the build in a pi
 ## Before you switch from the original
 
 - **Original OpenPocket presets are not compatible with YAFX.** Back up your presets from the original editor and rebuild your sounds in YAFX. The reverse direction is also incompatible.
-- **Technical storage note:** upstream v42 stores presets in format 5; YAFX v115 reads formats 10 and 11 only. The current source leaves older stores unread and unwritten (`st_ok = 0`). Direct on-device migration and recovery of the old store have not been verified. This does not change the confirmed preset incompatibility.
+- **Technical storage note:** upstream v42 stores presets in format 5; YAFX 0.9.0 reads formats 10 and 11 only. The current source leaves older stores unread and unwritten (`st_ok = 0`). Direct on-device migration and recovery of the old store have not been verified. This does not change the confirmed preset incompatibility.
 - **Keep the official firmware file** for your pedal. The installer takes the pedal back to it. See
   [RESCUE.md](RESCUE.md) if a pedal will not boot.
 - **Going back to the original** is also an install from the original's installer page. Your presets from this

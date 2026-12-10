@@ -13,7 +13,7 @@ Set-Location (Split-Path $PSScriptRoot)
 function Fail([string]$m) { Write-Host ""; Write-Host "ERROR: $m" -ForegroundColor Red; exit 1 }
 function Step([string]$m) { Write-Host "== $m" -ForegroundColor Cyan }
 
-$ver = (Select-String -Path "firmware\openpocket.c" -Pattern '#define OP_VERSION_NUM "(\d+)"').Matches[0].Groups[1].Value
+$ver = (Select-String -Path "firmware\openpocket.c" -Pattern '#define OP_VERSION_NUM "(\d+\.\d+\.\d+)"').Matches[0].Groups[1].Value
 if (-not $ver) { Fail "OP_VERSION_NUM not found in firmware\openpocket.c" }
 $Tag = "v$ver"
 Write-Host ""
@@ -152,7 +152,7 @@ if ($SourceOnly) { Write-Host ""; Write-Host "Source only: no release, no instal
 $pk = @(Get-ChildItem "docs\firmware\*.fwsc" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
 if ($pk.Count -eq 0) { Fail "no package in docs\firmware: run build.bat first" }
 $notes = Join-Path $work "notes.md"
-$text = "Yet Another FX (OpenPocket fork) $Tag`n`nInstall from the browser (Chrome / Edge): ${pages}install.html`nPreset editor (v32 and newer): ${pages}editor.html`nWithout internet: INSTALL-OFFLINE.bat in the source.`n`nPackages: PocketX_$(900 + [int]$ver).fwsc (Donner Pocket X), BlackBox_$(900 + [int]$ver).fwsc (M-VAVE BlackBox).`nSource: https://github.com/$full/tree/$Tag"
+$text = "Yet Another FX (OpenPocket fork) $Tag`n`nInstall from the browser (Chrome / Edge): ${pages}install.html`nPreset editor (v32 and newer): ${pages}editor.html`nWithout internet: INSTALL-OFFLINE.bat in the source.`n`nPackages: PocketX_$ver.fwsc (Donner Pocket X), BlackBox_$ver.fwsc (M-VAVE BlackBox).`nSource: https://github.com/$full/tree/$Tag"
 $cl = "docs\CHANGELOG.md"
 if (Test-Path $cl) { $secs = [IO.File]::ReadAllText((Resolve-Path $cl)) -split "(?m)^## "; if ($secs.Count -gt 1) { $text += "`n`n## " + $secs[1] } }
 [IO.File]::WriteAllText($notes, $text, (New-Object Text.UTF8Encoding $false))

@@ -60,9 +60,11 @@
     </details>
   </section>
 
-  <section class="card" id="build1015">
-    <h2>What’s new in build 1015</h2>
+  <section class="card" id="whatsnew" data-version="0.9.0">
+    <h2>What’s new in 0.9.0</h2>
     <ul>
+      <li>Version numbers are now major.minor.patch: this release is 0.9.0 (it was v115, build 1015).</li>
+      <li>Factory preset 20 is now called -1 STEP (it was DROP D; same sound: PITCH SHIFT −2 semitones).</li>
       <li>PITCH SHIFT and WHAMMY no longer turn harsh after a few minutes of playing.</li>
       <li>PHASE 90 reworked: a smooth sweep that no longer follows your picking, over the whole DEPTH range.</li>
       <li>Also: no aliasing burst on PITCH SHIFT, no click on the ACOUSTIC PRE notch, and the tuner reads true. Presets are kept.</li>
@@ -113,7 +115,7 @@
 <footer class="footer"><div class="container footgrid"><div><a class="wordmark" href="index.html" aria-label="Yet Another FX home">YA<span>FX</span><small>YET ANOTHER FX</small></a><p>Built on <a href="https://github.com/isod89/openpocket">OpenPocket</a>. Evolved in a different direction.</p><p>Independent of Donner and M-VAVE. GPL-3.0-only; component licences apply.</p></div><div><a href="https://github.com/daverage/yafx">GitHub source</a><a href="history.html">Project history &amp; credits</a><a href="https://github.com/daverage/yafx/blob/main/NOTICE.md">Licences &amp; notices</a></div><div><a href="guide.html?doc=CHANGELOG">Release notes</a><a href="guide.html?doc=RESCUE">Recovery &amp; stock firmware</a><a href="https://github.com/daverage/yafx/issues">Report an issue</a></div></div></footer>
 
 <script type="module">
-import { Updater, IS_OTA, IS_OPENPOCKET, OUR_LOADER, MODELS } from "./pxota.js";
+import { Updater, IS_OTA, IS_OPENPOCKET, OUR_LOADER, MODELS, SEMVER_RE, releaseOf, cmpVersion } from "./pxota.js";
 import { productOf, logicalImage, checkOfficial } from "./pxpkg.js";
 import { BLACKBOX_V21, verifyFactorySounds } from "./pxfactory.js";
 
@@ -181,10 +183,10 @@ async function loadManifest() {
     const r = await fetch(FW + "manifest.json", { cache: "no-store" });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const m = await r.json();
-    if (!Number.isInteger(m.version) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
+    if (!SEMVER_RE.test(String(m.version)) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
-    $("pkgver").textContent = `v${m.version} · build ${900 + m.version}`;
-    if (m.version < 115) $("build1015").hidden = true;
+    $("pkgver").textContent = `v${m.version}`;
+    if (cmpVersion(m.version, "0.9.0") < 0) $("whatsnew").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;
@@ -214,7 +216,7 @@ function showDev(d) {
   const id = d.id;
   const ota = IS_OTA(id);
   $("d-model").textContent = ota ? "—" : (id.model === "PocketX" ? "Donner Pocket X" : "M-VAVE BlackBox");
-  $("d-fw").textContent = ota ? `${t("loader")} (${id.text})` : IS_OPENPOCKET(id) ? `${t("opfw")} v${id.version - 900} (${id.text})` : `${t("official")} ${String(id.version).padStart(3, "0")} (${id.text})`;
+  $("d-fw").textContent = ota ? `${t("loader")} (${id.text})` : IS_OPENPOCKET(id) ? `${t("opfw")} v${releaseOf(id)} (${id.text})` : `${t("official")} ${String(id.version).padStart(3, "0")} (${id.text})`;
   $("d-port").textContent = d.name;
 }
 
