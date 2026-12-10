@@ -46,7 +46,7 @@ enum { PX_DRV_FUZZFACE, PX_DRV_OCTFUZZ, PX_DRV_ACOUSTIC, PX_DRV_CONTINUUM, PX_DR
 enum { PX_FLT_VOXWAH, PX_FLT_ENVWAH, PX_FLT_AUTOWAH, PX_FLT_COUNT };      /* v99 FILTER: FIXED WAH (was BST), ENVELOPE WAH, AUTO WAH (were SFX) */
 #define PX_NPAR 5
 
-enum { PX_GATE_NORMAL, PX_GATE_SUPPRESSOR, PX_GATE_COUNT };
+enum { PX_GATE_NORMAL, PX_GATE_SUPPRESSOR, PX_GATE_NR, PX_GATE_COUNT };   /* 0.10.0: NOISE REDUCER (engine/px_nr.h), appended */
 enum { PX_CMP_SQUASH, PX_CMP_STUDIO, PX_CMP_OPTO, PX_CMP_SWELL, PX_CMP_VALVE, PX_CMP_COUNT };
 enum { PX_PIT_OCTAVER, PX_PIT_WHAMMY, PX_PIT_HARMONY, PX_PIT_DETUNE, PX_PIT_POLYOCT_HQ,
        PX_PIT_LOWEST_HQ,
@@ -183,6 +183,14 @@ typedef struct {
     float model_gain, model_step;
 } px_as;
 typedef struct { float x[6], y[6]; } px_hb;           /* v38: a half-band filter's all-pass sections (x2 up or down) */
+/* GATE NOISE REDUCER (engine/px_nr.h): two six-band splits (the clean input, the signal), the bands' power, the noise floor by minimum statistics, the gains */
+#define NR_B 6
+typedef struct {
+    px_bq dh[NR_B - 1], dl[NR_B - 1], au[NR_B - 1];
+    float p[NR_B], pd[NR_B], ps[NR_B], cmin[NR_B], cmax[NR_B], ring[NR_B][8], noise[NR_B], g[NR_B], t[NR_B];
+    float a, gmin, katt, krel, kp, kpl, ks, kd;
+    unsigned sub, cnt; int ri, ready, off, active; uint8_t flat[NR_B];
+} px_nr;
 /* DRIVE CONTINUUM (engine/px_continuum.h): the oversampling filters, four stages, the tone stack and power stage, the glides; about 600 bytes */
 #ifndef CN_OS
 #define CN_OS 2                                       /* the preamp's oversampling (2 or 4: 4 is -36 dB of aliasing against -29, for 1.6x the time) */
@@ -334,6 +342,7 @@ typedef struct px_engine_s {
     px_as as;                                          /* v101 SFX ACOUSTIC SIM (engine/px_acsim.h) */
     px_ad ad;                                          /* SFX ACOUSTIC DRIVE (v76): four biquads and the oversampling filter, about 450 bytes */
     px_cn cn;                                          /* DRIVE CONTINUUM (engine/px_continuum.h) */
+    px_nr nr;                                          /* GATE NOISE REDUCER (engine/px_nr.h) */
     px_ff ff;                                          /* BST FUZZ FACE: the two-transistor circuit, solved per sample (engine/px_pedals.h) */
     px_range_master range_master;
     px_sixpence sixpence;

@@ -4,6 +4,19 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.11.0
+
+A noise reducer in the GATE block, a tighter low end on CONTINUUM's high-gain end, and an editor fix. **Presets are kept.** CONTINUUM sounds different above GAIN 50; everything else is unchanged.
+
+- **GATE NOISE REDUCER: hiss taken out band by band, not the guitar switched off.** Six bands (split at 250, 700, 1500, 3000 and 6000 Hz) each find their own noise floor by minimum statistics, the method of speech and studio noise reduction, and each is turned down only when it holds nothing but hiss, so the hiss above a held low note goes too, and a note rings out until it reaches the hiss. It learns your rig's noise by itself (a steady floor in about 2 s) and never takes a decaying note or steady playing for noise. No added latency. Short quiet bursts (a button's click, USB interference) are reduced with the hiss instead of opening a band; with REDUCTION 0 the signal is untouched. Controls: STRENGTH (how far above the noise a band must be to stay open), REDUCTION (the most a band is turned down, to −60 dB), RELEASE (20 to 500 ms), HUM (as the suppressor's).
+- **DRIVE CONTINUUM: a tighter 5150.** Its low end built up past the JCM900 (about 8 dB more below 90 Hz at GAIN 100): the 5150's input high-pass is now 150 Hz (was 96) and its resonance +3 dB (was +6.2), about 4 dB less bass at full GAIN. GAIN 0 to 50 is unchanged and the loudness stays matched.
+- **Editor: a name still being typed is saved.** Typing a new name in the name box and then pressing Save, Save as or Ctrl/⌘+S without leaving the box saved the old name (and said so). The name in the box is now applied first, and Save is available as soon as a new name is typed.
+
+| Pedal | Firmware file |
+|---|---|
+| Donner Pocket X | `PocketX_0.11.0.fwsc` |
+| M-VAVE BlackBox | `BlackBox_0.11.0.fwsc` |
+
 ## YAFX 0.10.0
 
 A new amp in the DRIVE block. **Presets are kept; every other sound is unchanged.**

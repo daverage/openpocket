@@ -60,12 +60,13 @@
     </details>
   </section>
 
-  <section class="card" id="whatsnew" data-version="0.10.0">
-    <h2>What’s new in 0.10.0</h2>
+  <section class="card" id="whatsnew" data-version="0.11.0">
+    <h2>What’s new in 0.11.0</h2>
     <ul>
-      <li>DRIVE CONTINUUM: one amp whose GAIN moves from a fitted AC15 Top Boost (chime) through a JCM900 (crunch) to a 5150 (high gain), at the same loudness over the whole knob.</li>
-      <li>Controls: GAIN, BASS, MID, TREBLE, LEVEL. Use a cab sim after the pedal.</li>
-      <li>Presets are kept; every other sound is unchanged.</li>
+      <li>GATE NOISE REDUCER: takes the hiss out band by band, also while you play, instead of switching the guitar off; it learns your rig's noise by itself and ignores button clicks and USB interference.</li>
+      <li>DRIVE CONTINUUM: a tighter low end at the 5150 end of GAIN (GAIN 0 to 50 unchanged).</li>
+      <li>Editor: a name still being typed in the name box is now saved.</li>
+      <li>Presets are kept.</li>
     </ul>
     <div class="row links"><a href="guide.html?doc=CHANGELOG">Release notes</a><a href="guide.html?doc=USB-AUDIO#reamp-mode-v110">Reamp guide</a><a href="guide.html?doc=SOUNDS-AND-CONTROLS">Pedal controls guide</a></div>
   </section>
@@ -184,7 +185,7 @@ async function loadManifest() {
     if (!SEMVER_RE.test(String(m.version)) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version}`;
-    if (cmpVersion(m.version, "0.10.0") < 0) $("whatsnew").hidden = true;
+    if (cmpVersion(m.version, "0.11.0") < 0) $("whatsnew").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;

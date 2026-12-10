@@ -128,6 +128,7 @@ int main(int argc, char **argv)
             if (z == PX_B_COMP) types = 4;  /* the reference build predates VALVE */
             if (z == PX_B_PITCH) types = 7; /* (the 7 PITCH types of the stored hashes: DROP TUNE and later ones do not move the random choices) */
             if (z == PX_B_BST) types = PX_BST_RANGEMASTER; /* keep the previous eight random boost choices */
+            if (z == PX_B_GATE) types = 2;   /* (NOISE REDUCER appended: keep the two gate choices) */
             if (z == PX_B_DRIVE) types = 3;  /* (CONTINUUM appended: keep the three DRIVE choices; a number, the reference build has no PX_DRV_CONTINUUM) */
             const uint32_t choice = rnd();
             if (z != PX_B_SYN) p.type[z] = (uint8_t)(choice % types);

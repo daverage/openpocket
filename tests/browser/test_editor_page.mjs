@@ -297,6 +297,15 @@ ok((await pedalState()).amp[1] === editedGain && await text("#star") === "Edited
 await page.click("#revert");
 await sleep(300);
 ok((await pedalState()).amp[1] === savedGain && await text("#star") === "", "Revert: the saved preset again");
+// a name still in the box (no Enter, no click away) is saved with the sound
+await page.fill("#name", "AMPS");
+await clearToasts();
+await page.keyboard.press("Control+s");
+ok(await toast(/Saved as 01 AMPS/) && (await pedalState()).name === "AMPS", "Ctrl + S with the name still being typed saves it under that name");
+await page.fill("#name", "MY BIG TONE");
+await clearToasts();
+await page.click("#save");
+ok(await toast(/Saved as 01 MY BIG TONE/), "Save with the name still being typed saves it under that name");
 
 // ---- presets: load, follow the pedal, unsaved changes ----
 await row(6).click();

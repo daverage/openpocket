@@ -5,7 +5,7 @@
 import { app, $, h, icon, on, emit, blk, typeOf, choices, act, menu, slotName, toast } from "./edcore.js";
 import { costPct } from "./pxcost.js";
 import { PATCH_ACTION, VALVE_ACTION, VALVE_LEVEL_UNITY, WHAMMY_ACTION } from "./pxedit.js";
-import { save, saveAs, revert, exportOne, setCompare, comparing, duplicate, moveTo, restoreFactory } from "./edpresets.js";
+import { save, saveAs, typedName, revert, exportOne, setCompare, comparing, duplicate, moveTo, restoreFactory } from "./edpresets.js";
 
 let dragging = null;
 // v75: the footswitches in STOMP mode (protocol 5): the pedal's own state, read after every change that reaches us (its state frames carry a hash of it)
@@ -396,6 +396,7 @@ export function initSound() {
   $("mvl").onclick = () => moveBlock(app.focus, -1);
   $("mvr").onclick = () => moveBlock(app.focus, 1);
   $("name").onchange = () => act(async () => { app.st.preset.name = await app.ed.name($("name").value); $("name").value = app.st.preset.name; await sync(); });
+  $("name").oninput = () => { if (!app.st.dirty) $("save").disabled = typedName() === null; };   // a new name being typed can be saved
   $("name").onkeydown = (e) => { if (e.key === "Enter") $("name").blur(); else if (e.key === "Escape") { $("name").value = app.st.preset.name; $("name").blur(); } };
   $("save").onclick = () => save();
   $("saveas").onclick = () => saveAs();

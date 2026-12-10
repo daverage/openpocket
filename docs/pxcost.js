@@ -60,6 +60,7 @@ export const COST = {
   "BST:SIGNATURE": 11.4,
   "BST:RANGE MASTER": 24.2,
   "BST:SIXPENCE": 4.9,
+  "GT:NOISE REDUCER": 14.0,   // 0.10.0: host time (about 1.1 ms over the suppressor) x POLY OCT FUZZ's reading; not yet read on a pedal
 };
 // the estimate for a block's type (0 for one that is not listed: the gate, a retired type)
 export const costPct = (blockLabel, typeName) => COST[`${blockLabel}:${typeName}`] || 0;

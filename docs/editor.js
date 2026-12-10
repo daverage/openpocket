@@ -4,7 +4,7 @@
 
 import { app, $, h, icon, on, emit, say, busy, toast, act } from "./edcore.js";
 import { Editor } from "./pxedit.js";
-import { initPresets, loadBank, refreshState, refreshSlots, refreshBank, stepPreset, save, comparing, compareSlotChanged, compareBeforeUnload } from "./edpresets.js";
+import { initPresets, loadBank, refreshState, refreshSlots, refreshBank, stepPreset, save, typedName, comparing, compareSlotChanged, compareBeforeUnload } from "./edpresets.js";
 import { initSound } from "./edsound.js";
 import { initMidi } from "./edmidi.js";
 import { initGlobal } from "./edglobal.js";
@@ -305,7 +305,7 @@ addEventListener("beforeunload", (e) => { if (busy()) e.preventDefault(); });
 addEventListener("keydown", (e) => {
   if (app.conn !== "ready" || $("dlg").open) return;
   const typing = e.target.matches("input:not([type=range]), select, textarea");
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (app.st.dirty) save(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (app.st.dirty || typedName() !== null) save(); return; }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "/") { e.preventDefault(); if (matchMedia("(max-width: 899px)").matches) setView("presets"); $("psearch").focus(); }
   else if (e.key === "[") stepPreset(-1);

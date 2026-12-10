@@ -244,7 +244,8 @@ typedef struct { const char *name; uint8_t np; const char *const *pn; } tdef;
 
 static const char *const PN_GATE[] = {"THRESH", "RELEASE"};
 static const char *const PN_SUPPRESSOR[] = {"THRESH", "RELEASE", "HUM", "HUSH"};
-static const tdef T_GATE[] = {{"NOISE GATE", 2, PN_GATE}, {"NOISE SUPPRESSOR", 4, PN_SUPPRESSOR}};
+static const char *const PN_NR[] = {"STRENGTH", "REDUCTION", "RELEASE", "HUM"};
+static const tdef T_GATE[] = {{"NOISE GATE", 2, PN_GATE}, {"NOISE SUPPRESSOR", 4, PN_SUPPRESSOR}, {"NOISE REDUCER", 4, PN_NR}};
 
 static const char *const PN_CMP[] = {"SUSTAIN", "ATTACK", "LEVEL", "MIX"};
 static const char *const PN_OPTO[] = {"COMPRESS", "LEVEL", "MIX"};
@@ -572,7 +573,7 @@ int px_param_text(int b, int t, int k, int v, char *buf)
     float x = (float)v * 0.01f;
     switch (b) {
     case PX_B_GATE:
-        if (t == PX_GATE_SUPPRESSOR && k == 2) {
+        if ((t == PX_GATE_SUPPRESSOR && k == 2) || (t == PX_GATE_NR && k == 3)) {
             static const char *const names[] = {"OFF", "50 HZ", "60 HZ", "AUTO"};
             put_str(buf, names[v / 26]); return 1;
         }
@@ -753,6 +754,7 @@ static void triode_reset(px_engine *e)
     e->triode.dc_step = onepole_k(2.0f * e->sr, 0.022f);
 }
 
+#include "px_nr.h"                                /* GATE NOISE REDUCER: hiss turned down band by band */
 static void rc_dyn(px_engine *e)
 {
     const px_preset_t *p = &e->cur;
@@ -783,6 +785,8 @@ static void rc_dyn(px_engine *e)
         if (p->order[i] == PX_B_PITCH && p->on[PX_B_PITCH]) e->suppressor.hold += (unsigned)(0.100f * sr);
     }
     e->hum_mode = active && p->on[PX_B_GATE] ? (q[2] < 78 ? q[2] / 26 : 3) : 0;   /* v115: clamped (a value over 103 was mode 4: off) */
+    if (p->type[PX_B_GATE] == PX_GATE_NR) { nr_setup(e, q); if (p->on[PX_B_GATE]) e->hum_mode = q[3] < 78 ? q[3] / 26 : 3; }   /* 0.10.0 NOISE REDUCER: its HUM is the suppressor's */
+    e->nr.active = p->type[PX_B_GATE] == PX_GATE_NR;
 
     q = p->p[PX_B_COMP];
     const int t = cmp_type(p->type[PX_B_COMP]);
@@ -2496,6 +2500,8 @@ static __attribute__((noinline)) void gate_run(px_engine *e, int on, float *xb, 
     int open = e->gate_open;
     if (on && e->suppressor.active)                   /* v98: the mode chosen once for the block */
         for (int k = 0; k < n; k++) xb[k] = (suppressor_sample(e, xb[k], sg[k], hf[k]) + ((k & 1) ? 1e-15f : -1e-15f)) * strim;
+    else if (on && e->nr.active)
+        for (int k = 0; k < n; k++) xb[k] = (nr_sample(e, xb[k], k) + ((k & 1) ? 1e-15f : -1e-15f)) * strim;
     else if (on)
         for (int k = 0; k < n; k++) {
             float x = xb[k];
@@ -2688,6 +2694,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     static float lvin[PX_MAX_BLOCK];                   /* v107: the guitar as the leveller hears it (static: CPU1's stack is small) */
     if (e->lv_on) for (int k = 0; k < n; k++) lvin[k] = xb[k];
     if (e->suppressor.active && p->on[PX_B_GATE]) for (int k = 0; k < n; ++k) suppressor_detect(e, xb[k], &sg[k], &hf[k]);
+    if (e->nr.active && p->on[PX_B_GATE]) nr_detect(e, xb, n);
     if (p->valve_on || e->triode.mix > 0.0f) triode_block(e, xb, n);
     for (int s = 0; s < ns; s++) {
         const int sblk = st[s];
@@ -2751,6 +2758,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         case PX_B_GATE:
             /* ---- gate ---- */
             if (p->on[PX_B_GATE] && e->suppressor.active) x = suppressor_sample(e, x, sg[k], hf[k]);
+            else if (p->on[PX_B_GATE] && e->nr.active) x = nr_sample(e, x, k);
             else if (p->on[PX_B_GATE]) {
                 e->gate_g = noise_gate_gain(x, &e->gate_env, e->gate_g, &e->gate_open,
                     e->gate_thr, e->gate_close, e->gate_open_step, e->gate_rel);

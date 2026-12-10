@@ -25,7 +25,7 @@ typedef struct {
 static const cn_amp CN_AMPS[3] = {
   {3, {9.42f,9.975f,1.816f,0}, {0.06444f,-0.4316f,3.31e-07f,0}, {2544.0f,4256.0f,5172.0f,0}, {67.75f,71.05f,114.9f,0}, 92.86f,1343.0f,19.65f, 77.92f,878.4f,7.153f,703.2f, 9.0f,8.0f,11.0f,-10.72f, 1731.0f,40.08f,0.8217f, 4552.0f,12.52f, 196.4f,6.342f},  /* AC15 TB: Phillipe P VOXAC15-TopBoost */
   {3, {2.21f,3.039f,2.231f,0}, {0.04791f,0.3043f,-0.1265f,0}, {2.094e+04f,2.089e+04f,2.085e+04f,0}, {145.2f,170.2f,173.3f,0}, 53.37f,4123.0f,12.42f, 50.09f,567.8f,2.264f,833.8f, 11.0f,10.0f,10.0f,-16.09f, 9891.0f,107.4f,3.579f, 2480.0f,2.732f, 16.73f,50.37f},  /* JCM900: Tim R JCM90050WDualVerbCHAG6 */
-  {4, {7.122f,7.229f,11.68f,10.45f}, {0.001611f,-0.02376f,0.1732f,-0.0003214f}, {8118.0f,8207.0f,8905.0f,1.582e+04f}, {35.27f,46.39f,56.44f,38.31f}, 95.85f,1282.0f,5.8f, 494.3f,603.4f,3.356f,4957.0f, 12.0f,11.0f,11.0f,-8.117f, 7287.0f,136.9f,6.174f, 7286.0f,-1.026f, 16.01f,9.421f},  /* 5150: Helga B 5150 BlockLetter - NoBoost */
+  {4, {7.122f,7.229f,11.68f,10.45f}, {0.001611f,-0.02376f,0.1732f,-0.0003214f}, {8118.0f,8207.0f,8905.0f,1.582e+04f}, {35.27f,46.39f,56.44f,38.31f}, 150.0f,1282.0f,5.8f, 494.3f,603.4f,3.356f,4957.0f, 12.0f,11.0f,11.0f,-8.117f, 7287.0f,136.9f,3.0f, 7286.0f,-1.026f, 16.01f,9.421f},  /* 5150: Helga B 5150 BlockLetter - NoBoost; 0.10.0: input high-pass 96 -> 150 Hz, resonance 6.2 -> 3 dB (the low end built up past the JCM900) */
 };
 /* ln(the preamp gain) over GAIN 0, 10, ..., 100: the fitted rows were captured at different settings (the AC15 cranked, the JCM900
  * far lower), so the gain is fitted per step to an even rise of the distortion (tests/engine/continuum_test.c --fit-gain) up to GAIN
@@ -35,7 +35,7 @@ static const float CN_UG[11] = {-1.906f, -1.312f, -0.824f, -0.443f, 0.023f, 0.61
 static float cn_fit_ug = -1.0f;
 #endif
 /* the loudness correction (dB) over GAIN 0, 10, ..., 100, measured with tests/engine/continuum_test.c (--fit) */
-static const float CN_COMP[11] = {7.76f, -5.42f, -14.51f, -19.86f, -25.01f, -28.68f, -24.31f, -25.47f, -27.19f, -27.86f, -28.81f};
+static const float CN_COMP[11] = {7.75f, -5.44f, -14.52f, -19.87f, -25.02f, -28.71f, -24.36f, -25.63f, -27.78f, -28.47f, -29.23f};
 
 static inline float cn_triode(float u)                 /* v34: grid current (u > 0) limits earlier and harder than cutoff */
 {

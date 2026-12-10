@@ -119,9 +119,16 @@ export async function writeSlots(changes, sound = "follow") {
 }
 const undo = (what, restore, sound) => ({ label: "Undo", run: () => task(`Undoing ${what}`, async () => { await writeSlots(restore, sound); return `Undone: ${what}.`; }) });
 
+// a name still being typed in the name box (its change event comes only when the box loses focus): what save applies first
+export const typedName = () => {
+  const el = $("name");
+  return el && cleanName(el.value, app.ed.info.nameMax) !== app.st.preset.name ? el.value : null;
+};
 export function save(slot = app.st.slot) {
   return task("Saving", async () => {
     await setCompare(false);
+    const typed = typedName();
+    if (typed !== null) { app.st.preset.name = await app.ed.name(typed); $("name").value = app.st.preset.name; }
     const prev = await entry(slot);
     if (await app.ed.save(slot)) throw new Error("the pedal could not write its memory");
     await refreshState(); await refreshSlots(); await refreshBank([slot]);
@@ -146,7 +153,7 @@ function replaces(slot, verb) {
 export async function saveAs() {
   const cur = app.st.slot;
   const to = await pickDialog({
-    title: `Save ${app.st.preset.name} as…`, intro: "Choose the preset number it is saved under.", items: slotItems(-1), initial: cur,
+    title: `Save ${typedName() !== null ? cleanName(typedName(), app.ed.info.nameMax) : app.st.preset.name} as…`, intro: "Choose the preset number it is saved under.", items: slotItems(-1), initial: cur,
     consequence: (it) => it.value === cur ? { text: "Its own number: the same as Save.", confirm: `Save as ${slotName(cur)}` } : replaces(it.value, "Save as"),
   });
   if (to !== null) await save(to);
