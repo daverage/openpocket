@@ -111,7 +111,7 @@ typedef struct {
 
 static inline float pxrm_curve(float position, const float values[5], const float slopes[5])
 {
-    const float p = position * .04f;
+    const float p = (position > 100.0f ? 100.0f : position < 0.0f ? 0.0f : position) * .04f;   /* v115: clamped, as px6_curve is */
     const unsigned i = p >= 4 ? 3 : (unsigned)p;
     const float t = p - (float)i, u = 1 - t;
     return values[i] * u * u * (1 + 2 * t) + values[i + 1] * t * t * (1 + 2 * u)
@@ -190,7 +190,7 @@ static inline void pxrm_set(px_range_master *r, float sr, const uint8_t *q, uint
     static const float volume_lp[5] = {1.3366f, 1.3366f, 1, 1.2088f, 2.4423f};
     static const float brightness[5] = {.03566f, .03566f, 0, .02890f, .05235f};
     static const float no_slopes[5] = {0};
-    const int initial = !r->sr;
+    const int initial = r->sr != sr;   /* v115: also on a new sample rate (was !r->sr), as px6_set does */
     if (initial) {
         r->sr = sr;
         r->pickup = 255;

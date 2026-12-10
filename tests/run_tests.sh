@@ -51,6 +51,8 @@ run_summary() {
 echo "== engine"
 $CC -O2 -Iengine tests/engine/sweep2.c engine/px_dsp.c firmware/px_math.c -lm -o build/sweep
 run_summary 1 build/sweep
+# v115: PITCH SHIFT / WHAMMY stay clean past 2^24 samples (the shifter's write counter is rebased; it went harsh after 6.3 min)
+$CC -O2 -Iengine tests/engine/tdshift_long.c -lm -o build/tdshift_long && build/tdshift_long | awk '{split($2,a,"="); v=a[2]+0; print; if (v > 0.002) bad=1} END {if (bad) {print "FAIL tdshift_long"; exit 1} else print "PASS tdshift_long"}'
 $CC -O2 -Iengine tests/engine/long.c engine/px_dsp.c firmware/px_math.c -lm -o build/long
 run_summary 1 build/long
 $CC -O2 -Iengine -Ifirmware tests/engine/change_test.c firmware/px_math.c -lm -o build/change_test

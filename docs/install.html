@@ -60,11 +60,12 @@
     </details>
   </section>
 
-  <section class="card" id="build1014">
-    <h2>What’s new in build 1014</h2>
+  <section class="card" id="build1015">
+    <h2>What’s new in build 1015</h2>
     <ul>
-      <li>BYPASS now fills the screen in red, in every footswitch mode, so you can't miss it on stage.</li>
-      <li>Fixes: button holds no longer misfire every few minutes, "SAVED" no longer freezes the pedal, and MIDI model changes keep your settings. The sound is unchanged; presets are kept.</li>
+      <li>PITCH SHIFT and WHAMMY no longer turn harsh after a few minutes of playing.</li>
+      <li>PHASE 90 reworked: a smooth sweep that no longer follows your picking, over the whole DEPTH range.</li>
+      <li>Also: no aliasing burst on PITCH SHIFT, no click on the ACOUSTIC PRE notch, and the tuner reads true. Presets are kept.</li>
     </ul>
     <div class="row links"><a href="guide.html?doc=CHANGELOG">Release notes</a><a href="guide.html?doc=USB-AUDIO#reamp-mode-v110">Reamp guide</a><a href="guide.html?doc=SOUNDS-AND-CONTROLS">Pedal controls guide</a></div>
   </section>
@@ -183,7 +184,7 @@ async function loadManifest() {
     if (!Number.isInteger(m.version) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version} · build ${900 + m.version}`;
-    if (m.version < 114) $("build1014").hidden = true;
+    if (m.version < 115) $("build1015").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;

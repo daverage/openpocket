@@ -58,6 +58,14 @@ static inline float td_read(const td_t *t, float D)       /* D >= 3 */
     if (!t->o.herm) return t->buf[i & m] + (t->buf[(i + 1) & m] - t->buf[i & m]) * f;
     return td_herm(t->buf[(i - 1) & m], t->buf[i & m], t->buf[(i + 1) & m], t->buf[(i + 2) & m], f);
 }
+/* v115: keep the write counter small. td_read turns w into a float, which has no fractional bits left past 2^24
+ * (6.3 min at 44.1 kHz): the read then stepped 2, 4, 8 samples and the shift turned harsh. Every buffer index is
+ * masked, so moving w and the job positions stored from it back by TD_N together changes nothing else. */
+static inline void td_rebase(td_t *t)
+{
+    if (t->w < 2 * TD_N) return;
+    t->w -= TD_N; t->job.R0 -= TD_N; t->uj.w0 -= TD_N; t->uj.ref0 -= TD_N;
+}
 static void td_defaults(td_opt_t *o)
 {
     o->W = 1024; o->L = 512; o->Lon = 48; o->d0 = 4; o->omin = 0; o->omax = 512; o->cl = 64; o->js = 4; o->cs = 8; o->herm = 0; o->refine = 0; o->onset = 0; o->aa = 0; o->mode = 0; o->ucl = o->ujs = o->ucs = o->uomax = 0; o->ulead = 256; o->uL = 0;
@@ -192,7 +200,7 @@ static __attribute__((noinline)) float td_sample(td_t *t, float xin)
     if (t->aaz[0] != 0.0f || t->aab[0] != 0.0f) {         /* transposed direct form II */
         const float y = t->aab[0] * xin + t->aaz[0]; t->aaz[0] = t->aab[1] * xin - t->aab[3] * y + t->aaz[1]; t->aaz[1] = t->aab[2] * xin - t->aab[4] * y; xin = y;
     }
-    t->buf[t->w & m] = xin; t->w++;
+    t->buf[t->w & m] = xin; t->w++; td_rebase(t);
     float y = 0.0f;
     for (int i = 0; i < TD_NV; i++) {
         td_voice_t *v = &t->v[i]; if (!v->on) continue;
@@ -289,7 +297,7 @@ static inline void td_relax(td_t *t)
 }
 static inline float td_feed(td_t *t, float x)
 {
-    t->buf[t->w & (TD_N - 1)] = x; t->w++;
+    t->buf[t->w & (TD_N - 1)] = x; t->w++; td_rebase(t);
     return t->buf[(t->w - t->o.d0) & (TD_N - 1)];
 }
 /* ---- lab hooks (tools/research/wp10/ps_lab.c) ---- */

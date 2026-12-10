@@ -18,6 +18,9 @@
 #define TN_TMIN 7u                                      /* 1 575 Hz */
 #define TN_TMAX 420u                                    /* 26 Hz */
 #define TN_FIR  24u
+#ifndef TN_FS
+#define TN_FS   11029.412f                              /* v115: the pedal's I2S runs at 44 117.6 Hz (px_uaudio.h RA_NOM), not 44 100: 11 025 read 0.7 cents flat */
+#endif
 #define TN_Q    16384.0f                                /* v98: the ring is 16-bit, TN_Q a unit (+-2.0): 4 KB, was 8 */
 static int16_t tn_buf[TN_N] TN_MEM;
 static inline float tn_at(uint32_t i) { return (float)tn_buf[i & (TN_N - 1u)] * (1.0f / TN_Q); }
@@ -77,7 +80,7 @@ static float tn_atan2(float y, float x)                 /* |error| < 1e-5 rad (t
 }
 static float tn_refine(float f)
 {
-    const float fs = 11025.0f;
+    const float fs = TN_FS;
     uint32_t M = (uint32_t)(5.0f * fs / f);
     if (M < TN_W) M = TN_W;
     if (M > 1536u) M = 1536u;
@@ -136,7 +139,7 @@ static float tuner_estimate(void)
     if (best + 1u > last || best < 2u) return 0.0f;    /* (a neighbour each side for the interpolation) */
     const float a = tn_d[best - 1u], b = tn_d[best], c3 = tn_d[best + 1u], den = a - 2.0f * b + c3;
     const float tf = (float)best + ((den > 1e-9f || den < -1e-9f) ? 0.5f * (a - c3) / den : 0.0f);
-    return tn_refine(11025.0f / tf);
+    return tn_refine(TN_FS / tf);
 }
 
 /* ---- steadying the readings ---- */

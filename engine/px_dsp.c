@@ -61,6 +61,9 @@ static inline float px_tanh(float x)                   /* rational, err < 1e-3 o
     return x * (27.0f + x2) / (27.0f + 9.0f * x2);
 }
 static inline float px_abs(float x) { return x < 0.0f ? -x : x; }
+#ifndef PH_VSCALE
+#define PH_VSCALE 0.05f                                 /* PHASE 90: engine units to the FET's drain volts (v115) */
+#endif
 static inline float lfo_sin(float ph)                  /* parabolic sine, ph in [0,1) -> -1..1 */
 {
     if (ph < 0.5f) return 16.0f * ph * (0.5f - ph);
@@ -777,7 +780,7 @@ static void rc_dyn(px_engine *e)
         if (p->order[i] == PX_B_GATE) break;
         if (p->order[i] == PX_B_PITCH && p->on[PX_B_PITCH]) e->suppressor.hold += (unsigned)(0.100f * sr);
     }
-    e->hum_mode = active && p->on[PX_B_GATE] ? q[2] / 26 : 0;
+    e->hum_mode = active && p->on[PX_B_GATE] ? (q[2] < 78 ? q[2] / 26 : 3) : 0;   /* v115: clamped (a value over 103 was mode 4: off) */
 
     q = p->p[PX_B_COMP];
     const int t = cmp_type(p->type[PX_B_COMP]);
@@ -955,8 +958,12 @@ static void rc_pitch(px_engine *e)
             o.ucl = 512; o.ujs = 4; o.ucs = 8; o.uomax = 1200; o.ulead = 256; o.uL = 384;   /* the up-shift's search is spread over 256 samples (a synchronous full search made late blocks on the pedal, a light one made the upper registers wobble) and its crossfade is 384 */
             td_init(&e->dt, 0.0, &o); e->dt_on = 1; e->dt_type = PX_PIT_PROPITCH;
         }
-        if (e->ps_rt > 1.0f) td_lowpass(&e->dt, 0.45f / e->ps_rt);   /* nothing may fold back over fs/2 after an up-shift */
-        else { for (int k = 0; k < 5; ++k) e->dt.aab[k] = 0.0f; e->dt.aaz[0] = e->dt.aaz[1] = 0.0f; }
+        {   /* nothing may fold back over fs/2 after an up-shift; v115: tuned for the higher of the current and target ratio, as WHAMMY does,
+               and td_run keeps it so while the ratio glides down (it was dropped at once: ~11 ms of aliasing going from up to down) */
+            const float rm = e->ps_r > e->ps_rt ? e->ps_r : e->ps_rt;
+            if (rm > 1.0f) { td_lowpass(&e->dt, 0.45f / rm); e->dt_rm = rm; }
+            else { for (int k = 0; k < 5; ++k) e->dt.aab[k] = 0.0f; e->dt.aaz[0] = e->dt.aaz[1] = 0.0f; e->dt_rm = 1.0f; }
+        }
     } break;
     case PX_PIT_WHAMMY: {
         float st = (f01(q[0]) - 0.5f) * 24.0f, m = f01(q[1]);
@@ -1043,7 +1050,7 @@ static void ap_set(px_ap *a, float sr, const uint8_t *q)
     bq_peak(&a->dyn, sr, 2900.0f, 1.0f, -7.0f * dq);                          /* the extra dip on the pick attack (blended by the attack detector) */
     if (body < 0.5f) { bq_peak(&a->b1, sr, 300.0f, 0.9f, -16.0f * (0.5f - body)); bq_ident(&a->b2); }   /* BODY below noon: the box cut out of the lows-mids */
     else { bq_lowshelf(&a->b1, sr, 160.0f, 10.0f * (body - 0.5f)); bq_highshelf(&a->b2, sr, 8000.0f, 6.0f * (body - 0.5f)); }   /* above: low body and air */
-    if (q[3] != a->notch) a->nt.z1 = a->nt.z2 = 0.0f;
+    if (q[3] && !a->notch) a->nt.z1 = a->nt.z2 = 0.0f;   /* v115: only when the notch comes on; a reset on every knob step clicked */
     a->notch = q[3];
     if (a->notch) { const float f = 80.0f * powf(50.0f, nt); bq_notch(&a->nt, sr, f, f * 0.125f, 24.0f); }   /* the feedback notch, 80 Hz .. 4 kHz, Q 8, 24 dB */
     a->amt = dq;
@@ -1535,7 +1542,7 @@ static void rc_mod(px_engine *e)
         e->ph_lo = (1.0f / 24000.0f) / cap;
         e->ph_hi = (2.0f * 0.005367f / (2.021f * 2.021f)) / cap;
         e->mod_base = 3.25f - 5.1f + 2.021f;
-        e->mod_sweep = 0.30f * f01(q[1]);
+        e->mod_sweep = 0.16f * f01(q[1]);   /* v115: was 0.30; above DEPTH 57 the overdrive went negative, the FETs cut off and the sweep stalled */
         const float input_pole = 1.0f / (2.0f * sr * 480000.0f * 10e-9f);
         const float output_pole = PI_F * 22.0f / sr;
         e->ph_in_k = input_pole / (1.0f + input_pole);
@@ -2366,12 +2373,17 @@ static __attribute__((noinline)) void ps_voice_run(const float *buf, int w, floa
 }
 /* PITCH's shifters: POLY OCT, WHAMMY, HARMONY, DETUNE */
 /* WHAMMY on the time-domain voice: feathered to the dry near unison, the anti-alias filter follows the larger of the ratio and its target (its own function: td_run's frame stays small) */
+static void td_aa_track(px_engine *e, float r, float rt)   /* the shifter's anti-alias low-pass, for the higher of the current and target ratio */
+{
+    const float rm = r > rt ? r : rt;
+    if (rm > 1.0f) { if (px_abs(rm - e->dt_rm) > 0.004f * rm) { td_lowpass(&e->dt, 0.45f / rm); e->dt_rm = rm; } }
+    else if (e->dt_rm > 1.0f) { for (int k = 0; k < 5; ++k) e->dt.aab[k] = 0.0f; e->dt.aaz[0] = e->dt.aaz[1] = 0.0f; e->dt_rm = 1.0f; }
+}
 static __attribute__((noinline)) void td_whammy_run(px_engine *e, float *xb, int n0, float strim)
 {
     const float mm = e->psh.mix, rt = e->ps_rt, gl = e->ps_glide; float r = e->ps_r;
-    float blend = e->ps_whammy_blend; const float rm = r > rt ? r : rt;
-    if (rm > 1.0f) { if (px_abs(rm - e->dt_rm) > 0.004f * rm) { td_lowpass(&e->dt, 0.45f / rm); e->dt_rm = rm; } }
-    else if (e->dt_rm > 1.0f) { for (int k = 0; k < 5; ++k) e->dt.aab[k] = 0.0f; e->dt.aaz[0] = e->dt.aaz[1] = 0.0f; e->dt_rm = 1.0f; }
+    float blend = e->ps_whammy_blend;
+    td_aa_track(e, r, rt);
     for (int k = 0; k < n0; ++k) {
         r += (rt - r) * gl; td_set_ratio(&e->dt, r);
         const float x = xb[k], wet = td_sample(&e->dt, x);
@@ -2384,6 +2396,7 @@ static __attribute__((noinline)) void td_run(px_engine *e, float *xb, int n0, fl
 {
     const float mm = e->psh.mix, rt = e->ps_rt, gl = e->ps_glide; float r = e->ps_r;
     if (e->dt_type == PX_PIT_WHAMMY) { td_whammy_run(e, xb, n0, strim); return; }
+    td_aa_track(e, r, rt);                               /* v115 */
     for (int k = 0; k < n0; ++k) {
         r += (rt - r) * gl; td_set_ratio(&e->dt, r);
         const float x = xb[k], wet = td_sample(&e->dt, x);
@@ -2879,7 +2892,9 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                     for (int i = 0; i < 4; i++) {
                         float conductance = e->ph_lo;
                         if (overdrive > 0.0f) {
-                            const float vds = e->ph_vds[i];
+                            /* v115: the FET sees the drain voltage at a tenth of the engine level, and either polarity alike:
+                             * the signed, full-scale Vds let picking strength move the notches and added 10 % 2nd and 3rd harmonics */
+                            const float vds = PH_VSCALE * px_abs(e->ph_vds[i]);
                             const float slope = vds <= overdrive ? overdrive - 0.5f * vds
                                 : 0.5f * overdrive * overdrive * (1.0f + 0.004f * vds) / vds;
                             conductance += e->ph_hi * slope;
@@ -2979,7 +2994,8 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
             e->g_lim_g += (tg - e->g_lim_g) * (tg < e->g_lim_g ? 0.35f : 0.0004f);
             x *= e->g_lim_g;
         }
-        {   /* v36: soft limiter instead of a hard clip: transparent up to 0.8, then rounds off smoothly to 1.2 */
+        {   /* v36: soft limiter instead of a hard clip: transparent up to 0.8, then rounds off smoothly to 1.2 (above full scale on purpose:
+             * the firmware's soft knee, px_knee.h, takes the output the rest of the way and stays below 1.0; v115 review) */
             float a = px_abs(x);
             if (a > 0.8f) { float y = 0.8f + 0.4f * px_tanh((a - 0.8f) * 2.5f); x = x > 0.0f ? y : -y; }
         }

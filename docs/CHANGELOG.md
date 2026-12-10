@@ -4,6 +4,22 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX v115 · build 1015
+
+Gig fixes from a review of all the sound processing. **Presets are kept.** PITCH SHIFT, WHAMMY and PHASE 90 sound different; everything else is unchanged.
+
+- **PITCH SHIFT and WHAMMY stay clean.** After about 6 minutes of use they turned harsh and kept getting worse (DROP D and momentary Whammy included); bypassing the block didn't help. They now sound the same after hours as at power-on.
+- **PHASE 90 reworked.** The sweep no longer follows how hard you pick, the added grit (about 10 % harmonics on a loud note) is gone, and DEPTH no longer stalls the sweep above 57: the swoosh is smooth over the whole knob.
+- **PITCH SHIFT:** no burst of aliasing when going from a shift up to a shift down.
+- **ACOUSTIC PRE:** turning NOTCH no longer clicks.
+- **Tuner:** reads true; it was about 0.7 cents flat (it assumed 44 100 Hz, the pedal runs at 44 117.6 Hz).
+- **Range Master** and the **noise gate's HUM** setting: out-of-range stored values are handled safely.
+
+| Pedal | Firmware file |
+|---|---|
+| Donner Pocket X | `PocketX_1015.fwsc` |
+| M-VAVE BlackBox | `BlackBox_1015.fwsc` |
+
 ## YAFX v114 · build 1014
 
 Fixes from a review of the firmware, and a BYPASS you can't miss. **The sound processing (engine) is unchanged; presets are kept.**
