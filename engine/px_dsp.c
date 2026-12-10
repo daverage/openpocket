@@ -309,6 +309,7 @@ static const tdef T_SFX[PX_SFX_COUNT] = {
 /* SYNTH block (Synth2): POLY OCT FUZZ, and the tombstones of every retired v29..v73 type ("" name: the UI skips it, the
  * engine bypasses it, its stored settings are kept; px_dsp.h) */
 static const char *const PN_OCT_FUZZ[] = {"DOWN", "UP", "FUZZ", "TONE", "LEVEL"};
+static const char *const PN_CN[] = {"GAIN", "BASS", "MID", "TREBLE", "LEVEL"};   /* DRIVE CONTINUUM: LEVEL -12..+12 dB */
 static const char *const PN_ORGAN[] = {"REGISTER", "PERC", "SUSTAIN", "TONE", "LEVEL"};
 static const char *const PN_BS_PAD[] = {"TONE", "ATTACK", "RELEASE", "CHORUS", "LEVEL"};
 static const char *const PN_BS_CHOIR[] = {"VOWEL", "ATTACK", "RELEASE", "CHORUS", "LEVEL"};
@@ -340,7 +341,7 @@ static const tdef T_BST[PX_BST_COUNT] = {
     {"", 0, 0}, {"ACOUSTIC PRE", 5, PN_AP}, {"SIGNATURE", 5, PN_SIGNATURE},
     {"RANGE MASTER", 4, PN_RM}, {"SIXPENCE", 2, PN_SIXPENCE}
 };
-static const tdef T_DRV[PX_DRV_COUNT] = {{"FUZZ FACE", 5, PN_FF}, {"POLY OCT FUZZ", 5, PN_OCT_FUZZ}, {"ACOUSTIC DRIVE", 5, PN_AD}};   /* v99 */
+static const tdef T_DRV[PX_DRV_COUNT] = {{"FUZZ FACE", 5, PN_FF}, {"POLY OCT FUZZ", 5, PN_OCT_FUZZ}, {"ACOUSTIC DRIVE", 5, PN_AD}, {"CONTINUUM", 5, PN_CN}};   /* v99; CONTINUUM appended */
 static const tdef T_FLT[PX_FLT_COUNT] = {{"FIXED WAH", 3, PN_VW}, {"ENVELOPE WAH", 4, PN_AWAH}, {"AUTO WAH", 4, PN_LWAH}};   /* v99 */
 /* v75: the SFX types that moved to the BST block and the BST type each became (-1: still an SFX type). The one place that lists them
  * (docs/pxedit.js MOVED is the browser's copy). */
@@ -616,6 +617,7 @@ int px_param_text(int b, int t, int k, int v, char *buf)
     case PX_B_DRIVE:
         if (t == PX_DRV_FUZZFACE && k == 2) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 < 34 ? "SINGLE" : v2 < 67 ? "P90" : "HUMBKR"); return 1; }   /* PICKUP */
         if (t == PX_DRV_FUZZFACE && k == 4) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 > 50 ? "SILICON" : "GERMAN"); return 1; }   /* TRANSISTOR */
+        if (t == PX_DRV_CONTINUUM && k == 4) { put_int(buf, (int)((x - 0.5f) * 24.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }   /* LEVEL in dB */
         if (t == PX_DRV_ACOUSTIC && k == 4) { put_int(buf, (int)((x - 0.5f) * 24.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }   /* LEVEL in dB */
         break;
     case PX_B_FILTER:
@@ -1600,12 +1602,14 @@ static void ofz_reset(px_engine *e)
     bq_reset(&e->ofz.fuzz.t1);
     e->ofz.fuzz.dcs = e->ofz.lp = 0.0f;
 }
+static void cn_reset(px_cn *c);                       /* DRIVE CONTINUUM (engine/px_continuum.h, included below) */
+static void cn_set(px_cn *c, float sr, const uint8_t *q);
 static void rc_drv(px_engine *e)
 {
     const uint8_t *q = e->cur.p[PX_B_DRIVE];
     const float sr = e->sr;
     const int t = e->cur.type[PX_B_DRIVE] % PX_DRV_COUNT;
-    if (t != e->ofz.type) { if (t == PX_DRV_OCTFUZZ) ofz_reset(e); e->ofz.type = t; }
+    if (t != e->ofz.type) { if (t == PX_DRV_OCTFUZZ) ofz_reset(e); if (t == PX_DRV_CONTINUUM) cn_reset(&e->cn); e->ofz.type = t; }
     switch (t) {
     case PX_DRV_OCTFUZZ: {                             /* DOWN, UP, FUZZ, TONE, LEVEL */
         const float a = f01(q[0]), b = f01(q[1]), d = f01(q[3]), f = f01(q[4]);
@@ -1619,6 +1623,7 @@ static void rc_drv(px_engine *e)
         e->ofz.out = f < 0.5f ? 4.0f * f * f : db2lin(syn_fuzz_level_db(f));
     } break;
     case PX_DRV_ACOUSTIC: ad_set(&e->ad, sr, q); break;   /* v76: DRIVE, BLEND, PIEZO, TONE, LEVEL */
+    case PX_DRV_CONTINUUM: cn_set(&e->cn, sr, q); break;   /* GAIN, BASS, MID, TREBLE, LEVEL */
     default: pxp_ff_set(&e->ff, (float)q[0], (float)q[1], (float)q[2], (float)q[3], (float)q[4]); break;   /* FUZZ, VOLUME, PICKUP, BIAS, TRANSISTOR */
     }
 }
@@ -2019,6 +2024,7 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
             if (b == PX_B_PITCH && p->type[b] == PX_PIT_LOWEST_HQ) lowest_pitch_reset(e);
             if (b == PX_B_SYN && p->type[b] == PX_SYN_ORGAN) { memset(&e->erb_syn, 0, sizeof e->erb_syn); e->syn_lp = 0.0f; }
             if (b == PX_B_DRIVE && p->type[b] == PX_DRV_OCTFUZZ) ofz_reset(e);
+            if (b == PX_B_DRIVE && p->type[b] == PX_DRV_CONTINUUM) { cn_reset(&e->cn); cn_set(&e->cn, e->sr, p->p[b]); }   /* from silence */
             if (b == PX_B_SFX && p->type[b] == PX_SFX_ACSIM) { memset(&e->as, 0, sizeof e->as); as_set(&e->as, e->sr, p->p[b]); }   /* v101: from silence */
             if (b == PX_B_SYN && px_syn_bs(p->type[b])) {
                 bs_reset(e);
@@ -2082,6 +2088,7 @@ static void px_tick(px_engine *e)
 
 /* ========================================================== processing ===== */
 #include "px_drive_os.h"                          /* v98: the clippers, the x2/x4 half-band oversampling and the 12AX7 triode stage */
+#include "px_continuum.h"                         /* DRIVE CONTINUUM: one preamp from chime to high gain */
 static inline float rd_fracf(const float *buf, int mask, float pos)   /* pos in [0, mask+1) (the pitch shifters: float, their
                                                                          splice search is sensitive to the last bits) */
 {
@@ -2694,6 +2701,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         /* v40.4: the blocks that run over the block pass by pass (above); the others sample by sample, below */
         if (sblk == PX_B_SYN && (syn_t == PX_SYN_ORGAN || syn_t == PX_SYN_HAMMOND)) { organ_run(e, xb, n, strim); goto faded; }
         if (sblk == PX_B_SYN && px_syn_bs(syn_t)) { bs_run(e, syn_t, xb, n, strim); goto faded; }
+        if (sblk == PX_B_DRIVE && drv_t == PX_DRV_CONTINUUM) { cn_block(&e->cn, sr, xb, n, strim); goto faded; }
         if (sblk == PX_B_DRIVE && drv_t == PX_DRV_FUZZFACE) { pxp_ff_block(&e->ff, xb, n, strim); e->dn = ((n - 1) & 1) ? 1e-15f : -1e-15f; goto faded; }   /* v107: over the block */
         if (sblk == PX_B_DRIVE && drv_t == PX_DRV_OCTFUZZ) {   /* v99 (was SYNTH): the octaves on its own bank, the Fuzz Face clipper, tone, level */
 #if PX_WP4_ERB

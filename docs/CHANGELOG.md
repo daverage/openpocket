@@ -4,6 +4,17 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.10.0
+
+A new amp in the DRIVE block. **Presets are kept; every other sound is unchanged.**
+
+- **DRIVE CONTINUUM: one amp from chime to high gain.** GAIN moves continuously through three amps fitted to captures of the real ones (the fitted amps of OpenPocket v34): a Vox AC15 Top Boost at 0, a Marshall JCM900 at 50 and a Peavey 5150 at 100. It is one preamp whose stage gains, biases and filters, tone stack and power stage move together (the 5150's fourth stage fades in over the top half), not a switch between amps; the loudness stays the same over the whole GAIN knob. Controls: GAIN, BASS, MID, TREBLE, LEVEL (±12 dB). Put a cab sim (or an amp's power section and cabinet) after the pedal.
+
+| Pedal | Firmware file |
+|---|---|
+| Donner Pocket X | `PocketX_0.10.0.fwsc` |
+| M-VAVE BlackBox | `BlackBox_0.10.0.fwsc` |
+
 ## YAFX 0.9.0
 
 Gig fixes from a review of all the sound processing, and real version numbers. **Presets are kept.** PITCH SHIFT, WHAMMY and PHASE 90 sound different; everything else is unchanged.

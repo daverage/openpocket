@@ -13,6 +13,7 @@ static const px_level_law PX_LEVEL_LAW[] = {
     {PX_B_DRIVE, 0, 1, {-24.00f, -19.97f, 0.00f, 5.98f, 11.98f}},   /* FUZZ FACE VOLUME */
     {PX_B_DRIVE, 1, 4, {-24.00f, -12.04f, 0.00f, 3.00f, 6.00f}},   /* POLY OCT FUZZ LEVEL */
     {PX_B_DRIVE, 2, 4, {-12.00f, -6.00f, 0.00f, 6.00f, 12.00f}},   /* ACOUSTIC DRIVE LEVEL */
+    {PX_B_DRIVE, 3, 4, {-12.00f, -6.00f, 0.00f, 6.00f, 12.00f}},   /* CONTINUUM LEVEL */
     {PX_B_COMP, 0, 2, {-9.00f, -4.50f, 0.00f, 4.48f, 8.98f}},   /* SQUASH LEVEL */
     {PX_B_COMP, 1, 2, {-4.26f, -2.41f, 0.00f, 2.98f, 6.42f}},   /* STUDIO LEVEL */
     {PX_B_COMP, 2, 1, {-4.15f, -2.36f, 0.00f, 2.92f, 6.31f}},   /* OPTO LA-2 LEVEL */

@@ -49,6 +49,7 @@ export const COST = {
   "DRV:FUZZ FACE": 35.0,
   "DRV:POLY OCT FUZZ": 44.0,
   "DRV:ACOUSTIC DRIVE": 7.6,
+  "DRV:CONTINUUM": 19.0,   // host time x POLY OCT FUZZ's reading (an earlier version read 32 % for 2.88 ms; this one 1.5 ms)
   "FLT:FIXED WAH": 1.0,
   "FLT:ENVELOPE WAH": 4.3,
   "FLT:AUTO WAH": 4.4,

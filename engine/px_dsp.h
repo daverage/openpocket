@@ -42,7 +42,7 @@ enum { PX_B_GATE, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_SFX, PX_B_EQ, PX_B_MOD, 
        PX_B_BST, PX_NBLK };   /* v75: BST (PRE / BOOST) is appended last, so older presets keep their indices; it is processed where the preset's order puts it (by default after the gate) */
 enum { PX_BST_RANGEMASTER_LEGACY, PX_BST_EPBOOST, PX_BST_MAXIMIZER, PX_BST_VOXWAH, PX_BST_ENHANCE, PX_BST_FUZZFACE,
        PX_BST_ACOUSTIC, PX_BST_SIGNATURE, PX_BST_RANGEMASTER, PX_BST_SIXPENCE, PX_BST_COUNT };   /* stored BOOST / PREAMP type IDs (v99: VOXWAH and FUZZFACE reserved) */
-enum { PX_DRV_FUZZFACE, PX_DRV_OCTFUZZ, PX_DRV_ACOUSTIC, PX_DRV_COUNT };   /* v99 DRIVE / FUZZ: FUZZ FACE (was BST), POLY OCT FUZZ (was SYN), ACOUSTIC DRIVE (was SFX) */
+enum { PX_DRV_FUZZFACE, PX_DRV_OCTFUZZ, PX_DRV_ACOUSTIC, PX_DRV_CONTINUUM, PX_DRV_COUNT };   /* CONTINUUM: appended (engine/px_continuum.h) */   /* v99 DRIVE / FUZZ: FUZZ FACE (was BST), POLY OCT FUZZ (was SYN), ACOUSTIC DRIVE (was SFX) */
 enum { PX_FLT_VOXWAH, PX_FLT_ENVWAH, PX_FLT_AUTOWAH, PX_FLT_COUNT };      /* v99 FILTER: FIXED WAH (was BST), ENVELOPE WAH, AUTO WAH (were SFX) */
 #define PX_NPAR 5
 
@@ -183,6 +183,19 @@ typedef struct {
     float model_gain, model_step;
 } px_as;
 typedef struct { float x[6], y[6]; } px_hb;           /* v38: a half-band filter's all-pass sections (x2 up or down) */
+/* DRIVE CONTINUUM (engine/px_continuum.h): the oversampling filters, four stages, the tone stack and power stage, the glides; about 600 bytes */
+#ifndef CN_OS
+#define CN_OS 2                                       /* the preamp's oversampling (2 or 4: 4 is -36 dB of aliasing against -29, for 1.6x the time) */
+#endif
+typedef struct { float b0, b1, a1, x1, y1; } px_cnop;  /* a first-order section */
+typedef struct {
+    px_hb os[4];                                       /* os_up / os_down (at x2 only [0] and [3] run) */
+    px_cnop lp[4], hp[4];
+    px_bq tight, bright, bass, mid, treb, pres, res, voice;
+    float sg[4], sb[4], so[4], env[4], w4;
+    float g, gt, tb, tbt, tm, tmt, tt, ttt, level, comp, sagk, sag, pw, pwn, envk, bk;
+    int fresh;
+} px_cn;
 
 typedef struct {
     px_bq hp, shelf, lp, mid, t1, t2, t3;
@@ -320,6 +333,7 @@ typedef struct px_engine_s {
     uint8_t bst_edit_pending, bst_applied[PX_NPAR];
     px_as as;                                          /* v101 SFX ACOUSTIC SIM (engine/px_acsim.h) */
     px_ad ad;                                          /* SFX ACOUSTIC DRIVE (v76): four biquads and the oversampling filter, about 450 bytes */
+    px_cn cn;                                          /* DRIVE CONTINUUM (engine/px_continuum.h) */
     px_ff ff;                                          /* BST FUZZ FACE: the two-transistor circuit, solved per sample (engine/px_pedals.h) */
     px_range_master range_master;
     px_sixpence sixpence;

@@ -94,6 +94,8 @@ $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/fuzzface_test.c 
 run_summary 1 build/fuzzface_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/acoustic_test.c firmware/px_math.c -lm -o build/acoustic_test
 run_summary 1 build/acoustic_test
+$CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/continuum_test.c firmware/px_math.c -lm -o build/continuum_test
+run_summary 1 build/continuum_test
 # v101 SFX ACOUSTIC SIM (engine/px_acsim.h): blend and body responses, multiband decay and attack, bounded, no click
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/acsim_test.c firmware/px_math.c -lm -o build/acsim_test
 run_summary 1 build/acsim_test

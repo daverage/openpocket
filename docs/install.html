@@ -60,14 +60,12 @@
     </details>
   </section>
 
-  <section class="card" id="whatsnew" data-version="0.9.0">
-    <h2>What’s new in 0.9.0</h2>
+  <section class="card" id="whatsnew" data-version="0.10.0">
+    <h2>What’s new in 0.10.0</h2>
     <ul>
-      <li>Version numbers are now major.minor.patch: this release is 0.9.0 (it was v115, build 1015).</li>
-      <li>Factory preset 20 is now called -1 STEP (it was DROP D; same sound: PITCH SHIFT −2 semitones).</li>
-      <li>PITCH SHIFT and WHAMMY no longer turn harsh after a few minutes of playing.</li>
-      <li>PHASE 90 reworked: a smooth sweep that no longer follows your picking, over the whole DEPTH range.</li>
-      <li>Also: no aliasing burst on PITCH SHIFT, no click on the ACOUSTIC PRE notch, and the tuner reads true. Presets are kept.</li>
+      <li>DRIVE CONTINUUM: one amp whose GAIN moves from a fitted AC15 Top Boost (chime) through a JCM900 (crunch) to a 5150 (high gain), at the same loudness over the whole knob.</li>
+      <li>Controls: GAIN, BASS, MID, TREBLE, LEVEL. Use a cab sim after the pedal.</li>
+      <li>Presets are kept; every other sound is unchanged.</li>
     </ul>
     <div class="row links"><a href="guide.html?doc=CHANGELOG">Release notes</a><a href="guide.html?doc=USB-AUDIO#reamp-mode-v110">Reamp guide</a><a href="guide.html?doc=SOUNDS-AND-CONTROLS">Pedal controls guide</a></div>
   </section>
@@ -186,7 +184,7 @@ async function loadManifest() {
     if (!SEMVER_RE.test(String(m.version)) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version}`;
-    if (cmpVersion(m.version, "0.9.0") < 0) $("whatsnew").hidden = true;
+    if (cmpVersion(m.version, "0.10.0") < 0) $("whatsnew").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;
